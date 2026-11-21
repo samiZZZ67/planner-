@@ -306,7 +306,7 @@ describe('Telegram Book Delivery Content Structure & 7 Sections Suite', () => {
   });
 
   describe('2. Delivery Execution & Duplicate Delivery Prevention', () => {
-    it('dispatches all message parts to Telegram Bot API with parse_mode HTML', async () => {
+    it('sends one complete day Markdown document followed by the quiz URL', async () => {
       const dispatchedBodies: any[] = [];
       const dispatchedDocuments: Array<{ filename: string; content: string }> = [];
       vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -345,9 +345,21 @@ describe('Telegram Book Delivery Content Structure & 7 Sections Suite', () => {
       expect(delivery.status).toBe('completed');
       expect(delivery.telegramMessageIds.length).toBeGreaterThanOrEqual(1);
       expect(dispatchedBodies.length + dispatchedDocuments.length).toBe(delivery.telegramMessageIds.length);
-      expect(dispatchedDocuments[0].filename).toMatch(/\.md$/);
-      expect(dispatchedDocuments[0].content).toContain('## [PDF Page 10]');
+      expect(dispatchedDocuments[0].filename).toBe('day1.md');
+      expect(dispatchedDocuments[0].content).toContain('# 1. Reading Information');
+      expect(dispatchedDocuments[0].content).toContain('- **Book:** Atomic Habits: An Easy & Proven Way to Build Good Habits');
+      expect(dispatchedDocuments[0].content).toContain('- **Author:** James Clear');
+      expect(dispatchedDocuments[0].content).toContain('- **Reading day:** Day 1');
+      expect(dispatchedDocuments[0].content).toContain('- **PDF pages:** 10–11');
+      expect(dispatchedDocuments[0].content).toContain('# 2. Original Content');
+      expect(dispatchedDocuments[0].content).toContain('### [PDF Page 10]');
       expect(dispatchedDocuments[0].content).toContain('Habits are the compound interest of self-improvement.');
+      expect(dispatchedDocuments[0].content).toContain('## 3. Core Concepts');
+      expect(dispatchedDocuments[0].content).toContain('## 4. Concept Explanations');
+      expect(dispatchedDocuments[0].content).toContain('## 11. Review & Continuity');
+      expect(dispatchedDocuments[0].content).not.toContain('/quiz?assignmentId=');
+      expect(dispatchedBodies).toHaveLength(1);
+      expect(dispatchedBodies[0].text).toContain('/quiz?assignmentId=');
       expect(dispatchedBodies[0].parse_mode).toBe('HTML');
       expect(dispatchedBodies[0].chat_id).toBe('@SamSpac');
     });

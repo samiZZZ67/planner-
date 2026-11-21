@@ -827,46 +827,58 @@ export function splitTelegramText(text: string, max = 3500): string[] {
 
 const MAX_MARKDOWN_DOCUMENT_BYTES = 40 * 1024 * 1024;
 
-/** Build verbatim, page-labelled Markdown documents directly from extracted PDF text. */
-export function createOriginalBookMarkdownFiles(
+/** Build one complete dayN.md from verbatim source pages and separately generated study sections. */
+export function createLearningDocumentMarkdownFile(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
-): TelegramMarkdownFile[] {
+  studySections: string,
+): TelegramMarkdownFile {
   const orderedPages = orderCompleteAssignmentPages(assignment, pages);
-  const groups: string[][] = [];
-  let currentGroup: string[] = [];
-  let currentBytes = 0;
-  const encoder = new TextEncoder();
-
-  for (const page of orderedPages) {
-    const text = sanitizeUtf8(page.text || '');
-    const section = `## [PDF Page ${page.pdfPage}]\n\n${text}`;
-    const sectionBytes = encoder.encode(section).byteLength;
-    if (sectionBytes > MAX_MARKDOWN_DOCUMENT_BYTES) {
-      throw new Error(`Extracted text for PDF page ${page.pdfPage} is too large to send as a Telegram Markdown document.`);
-    }
-    if (currentGroup.length && currentBytes + sectionBytes + 2 > MAX_MARKDOWN_DOCUMENT_BYTES) {
-      groups.push(currentGroup);
-      currentGroup = [];
-      currentBytes = 0;
-    }
-    currentGroup.push(section);
-    currentBytes += sectionBytes + (currentGroup.length > 1 ? 2 : 0);
+  const originalPages = orderedPages.map(page => `### [PDF Page ${page.pdfPage}]\n\n${sanitizeUtf8(page.text || '')}`).join('\n\n---\n\n');
+  const content = [
+    '# 1. Reading Information',
+    `- **Book:** ${sanitizeUtf8(book.title)}`,
+    `- **Author:** ${sanitizeUtf8(book.author || 'Not listed in the book record')}`,
+    `- **Reading day:** Day ${assignment.dayNumber}`,
+    `- **PDF pages:** ${assignment.startPdfPage}–${assignment.endPdfPage}`,
+    '---',
+    '# 2. Original Content',
+    originalPages,
+    '---',
+    sanitizeUtf8(studySections).trim(),
+  ].join('\n\n').trim() + '\n';
+  if (/\/quiz\?assignmentId=/i.test(content)) {
+    throw new Error('The learning document contains a quiz URL. Keep the quiz link in its separate Telegram message.');
   }
-  if (currentGroup.length) groups.push(currentGroup);
+  const bytes = new TextEncoder().encode(content).byteLength;
+  if (bytes <= 0 || bytes > MAX_MARKDOWN_DOCUMENT_BYTES) {
+    throw new Error('The complete learning document is empty or exceeds Telegram’s Markdown document size limit.');
+  }
+  return { filename: `day${assignment.dayNumber}.md`, content };
+}
 
-  const slug = book.title
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 70) || 'book';
-  const pageRange = `pages-${assignment.startPdfPage}-${assignment.endPdfPage}`;
-  return groups.map((sections, index) => ({
-    filename: `${slug}-day-${assignment.dayNumber}-${pageRange}${groups.length > 1 ? `-part-${String(index + 1).padStart(2, '0')}` : ''}.md`,
-    content: sections.join('\n\n'),
-  }));
+function formatTelegramQuizLink(assignment: BookAssignmentRecord): string {
+  const quizUrl = `${getAppOrigin()}/quiz?assignmentId=${encodeURIComponent(assignment.id)}`;
+  return `Quiz for Day ${assignment.dayNumber}: ${quizUrl}`;
+}
+
+function isCompleteLearningDocument(file: TelegramMarkdownFile, dayNumber: number): boolean {
+  return file.filename === `day${dayNumber}.md`
+    && /^# 1\. Reading Information\s/m.test(file.content)
+    && /^# 2\. Original Content\s/m.test(file.content)
+    && /^## 3\. Core Concepts\s/m.test(file.content)
+    && /^## 11\. Review & Continuity\s/m.test(file.content);
+}
+
+async function createAssignmentLearningDocument(
+  book: BookRecord,
+  assignment: BookAssignmentRecord,
+  pages: BookPageRecord[],
+): Promise<TelegramMarkdownFile> {
+  const { generateLearningDocumentStudySections } = await import('./books/learningContent');
+  const sections = await generateLearningDocumentStudySections(book, assignment, pages);
+  return createLearningDocumentMarkdownFile(book, assignment, pages, sections);
 }
 
 function buildAssignmentTelegramContent(
@@ -1083,59 +1095,50 @@ export async function publishApprovedAssignment(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
-  previousAssignment?: BookAssignmentRecord,
-  enrichment?: EnrichedReadingContent
+  _previousAssignment?: BookAssignmentRecord,
+  _enrichment?: EnrichedReadingContent
 ) {
-  if (!process.env.VITEST) {
-    try {
-      const { getOrGenerateLearningPackage } = await import('./books/learningContent');
-      assignment.learningPackage = await getOrGenerateLearningPackage(userId, book, assignment, pages);
-    } catch (error) {
-      console.warn('[Telegram] Learning package preparation warning:', error);
-    }
+  if (assignment.status !== 'approved' || !assignment.studyNotes) {
+    throw new Error('Only assignments with approved study notes can be published.');
   }
-  const previousDelivery = previousAssignment ? await getAssignmentDelivery(userId, previousAssignment.id) : null;
-  const postedPrevious = previousDelivery?.status === 'completed' ? previousAssignment : undefined;
-
-  let activeEnrichment = enrichment;
-  if (!activeEnrichment && !process.env.VITEST) {
-    try {
-      activeEnrichment = await researchReadingEnrichment({
-        book,
-        assignment,
-        pages,
-        studyNotes: assignment.studyNotes,
-        previousAssignments: previousAssignment ? [previousAssignment] : undefined,
-      });
-    } catch (enrichErr: any) {
-      console.warn('[Telegram] External enrichment lookup non-fatal warning:', enrichErr.message);
-    }
-  }
-
-  const markdownFiles = createOriginalBookMarkdownFiles(book, assignment, pages);
-  const parts = formatReadingAssignment(book, assignment, pages, postedPrevious, activeEnrichment, false);
   let delivery = await getAssignmentDelivery(userId, assignment.id);
   if (delivery?.status === 'completed') return delivery;
   if (delivery && delivery.status !== 'pending') {
     if (delivery.status === 'uncertain' || !delivery.safeToRetry) throw Object.assign(new Error('A previous delivery may have sent part of this assignment. Check the Telegram channel and delivery record before retrying.'), { delivery });
     if (delivery.retryAfterAt && delivery.retryAfterAt > Date.now()) throw Object.assign(new Error(`Telegram asked us to retry after ${new Date(delivery.retryAfterAt).toISOString()}.`), { delivery });
   }
-  if (!delivery) {
-    const imagePage = pages.find(page => page.visualPreview?.filename);
-    delivery = await createDelivery(
-      userId,
-      book.id,
-      assignment.id,
-      parts,
-      imagePage?.visualPreview ? { filename: imagePage.visualPreview.filename, page: imagePage.pdfPage } : undefined,
-      markdownFiles,
-    );
+
+  let markdownFiles = delivery?.markdownFiles || [];
+  if (!markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber))) {
+    if (!process.env.VITEST) {
+      try {
+        const { getOrGenerateLearningPackage } = await import('./books/learningContent');
+        assignment.learningPackage = await getOrGenerateLearningPackage(userId, book, assignment, pages);
+      } catch (error) {
+        console.warn('[Telegram] Learning package preparation warning:', error);
+      }
+    }
+    const learningDocument = await createAssignmentLearningDocument(book, assignment, pages);
+    markdownFiles = delivery && (delivery.nextMarkdownFile || 0) > 0
+      ? [...markdownFiles, learningDocument]
+      : [learningDocument];
   }
+
+  const parts = delivery && delivery.nextPart > 0 ? delivery.messageParts : [formatTelegramQuizLink(assignment)];
+  if (!delivery) {
+    delivery = await createDelivery(userId, book.id, assignment.id, parts, undefined, markdownFiles);
+  } else if (!delivery.markdownFiles?.length || !delivery.markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber)) || delivery.nextPart === 0) {
+    delivery = await saveDelivery({
+      ...delivery,
+      messageParts: parts,
+      markdownFiles,
+      nextMarkdownFile: (delivery.nextMarkdownFile || 0) > 0 ? delivery.nextMarkdownFile : 0,
+      updatedAt: Date.now(),
+    });
+  }
+
   if (!delivery.markdownFiles?.length) {
-    const migratedMessageParts = delivery.nextPart === 0 && delivery.messageParts.some(part => part.includes('Original Extracted Text'))
-      ? parts
-      : delivery.messageParts;
-    delivery = await saveDelivery({ ...delivery, messageParts: migratedMessageParts, markdownFiles, nextMarkdownFile: 0, updatedAt: Date.now() });
+    throw new Error('The learning document could not be prepared for Telegram delivery.');
   }
   const claimed = await claimDelivery(delivery);
   if (!claimed) throw new Error('Another request is already processing this Telegram delivery, or the saved delivery can no longer be retried.');
@@ -1191,49 +1194,15 @@ export async function publishLoadPlanPagesToTelegram(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
-  previousAssignment?: BookAssignmentRecord,
-  enrichment?: EnrichedReadingContent,
+  _previousAssignment?: BookAssignmentRecord,
+  _enrichment?: EnrichedReadingContent,
   options: { forceRetryBlockedDelivery?: boolean } = {}
 ) {
-  if (!process.env.VITEST) {
-    try {
-      const { getOrGenerateLearningPackage } = await import('./books/learningContent');
-      assignment.learningPackage = await getOrGenerateLearningPackage(userId, book, assignment, pages);
-    } catch (error) {
-      console.warn('[Telegram] Learning package preparation warning:', error);
-    }
-  }
-  let activeEnrichment = enrichment;
-  if (!activeEnrichment && !process.env.VITEST) {
-    try {
-      activeEnrichment = await researchReadingEnrichment({
-        book,
-        assignment,
-        pages,
-        studyNotes: assignment.studyNotes,
-        previousAssignments: previousAssignment ? [previousAssignment] : undefined,
-      });
-    } catch (enrichErr: any) {
-      console.warn('[Telegram] External enrichment lookup non-fatal warning:', enrichErr.message);
-    }
-  }
-
-  const markdownFiles = createOriginalBookMarkdownFiles(book, assignment, pages);
-  const parts = formatLoadPlanPages(book, assignment, pages, previousAssignment, activeEnrichment, false);
   let delivery = await getAssignmentDelivery(userId, assignment.id);
-  if (!delivery) {
-    const imagePage = pages.find(page => page.visualPreview?.filename);
-    delivery = await createDelivery(
-      userId,
-      book.id,
-      assignment.id,
-      parts,
-      imagePage?.visualPreview ? { filename: imagePage.visualPreview.filename, page: imagePage.pdfPage } : undefined,
-      markdownFiles,
-    );
-  } else if (delivery.status === 'completed') {
+  if (delivery?.status === 'completed') {
     return { delivery, channel: delivery.channel || 'Previously delivered Telegram channel', bot: delivery.bot || 'Previously used Telegram bot', messageCount: delivery.telegramMessageIds.length, telegramMessageIds: delivery.telegramMessageIds };
-  } else if (delivery.status !== 'pending') {
+  }
+  if (delivery && delivery.status !== 'pending') {
     const blockedDelivery = delivery.status === 'uncertain' || (delivery.status === 'failed' && !delivery.safeToRetry);
     const forceRetryBlockedDelivery = options.forceRetryBlockedDelivery === true && blockedDelivery;
     if ((delivery.status === 'uncertain' || !delivery.safeToRetry) && !forceRetryBlockedDelivery) {
@@ -1242,12 +1211,36 @@ export async function publishLoadPlanPagesToTelegram(
     if (delivery.retryAfterAt && delivery.retryAfterAt > Date.now()) throw Object.assign(new Error(`Telegram asked us to retry after ${new Date(delivery.retryAfterAt).toISOString()}.`), { delivery });
   }
 
-  if (!delivery.markdownFiles?.length) {
-    const migratedMessageParts = delivery.nextPart === 0 && delivery.messageParts.some(part => part.includes('Original Extracted Text'))
-      ? parts
-      : delivery.messageParts;
-    delivery = await saveDelivery({ ...delivery, messageParts: migratedMessageParts, markdownFiles, nextMarkdownFile: 0, updatedAt: Date.now() });
+  let markdownFiles = delivery?.markdownFiles || [];
+  if (!markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber))) {
+    if (!process.env.VITEST) {
+      try {
+        const { getOrGenerateLearningPackage } = await import('./books/learningContent');
+        assignment.learningPackage = await getOrGenerateLearningPackage(userId, book, assignment, pages);
+      } catch (error) {
+        console.warn('[Telegram] Learning package preparation warning:', error);
+      }
+    }
+    const learningDocument = await createAssignmentLearningDocument(book, assignment, pages);
+    markdownFiles = delivery && (delivery.nextMarkdownFile || 0) > 0
+      ? [...markdownFiles, learningDocument]
+      : [learningDocument];
   }
+
+  const parts = delivery && delivery.nextPart > 0 ? delivery.messageParts : [formatTelegramQuizLink(assignment)];
+  if (!delivery) {
+    delivery = await createDelivery(userId, book.id, assignment.id, parts, undefined, markdownFiles);
+  } else if (!delivery.markdownFiles?.length || !delivery.markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber)) || delivery.nextPart === 0) {
+    delivery = await saveDelivery({
+      ...delivery,
+      messageParts: parts,
+      markdownFiles,
+      nextMarkdownFile: (delivery.nextMarkdownFile || 0) > 0 ? delivery.nextMarkdownFile : 0,
+      updatedAt: Date.now(),
+    });
+  }
+
+  if (!delivery.markdownFiles?.length) throw new Error('The learning document could not be prepared for Telegram delivery.');
 
   const allowBlockedRetry = options.forceRetryBlockedDelivery === true
     && (delivery.status === 'uncertain' || (delivery.status === 'failed' && !delivery.safeToRetry));
