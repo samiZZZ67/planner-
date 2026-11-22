@@ -1416,3 +1416,41 @@ body {
   .quiz-page > header > div > div:last-child { gap: 5px; }
   .quiz-page > header > div > div:last-child > span { padding-inline: 7px; font-size: 10px; }
 }
+
+.chat-quick-actions {
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-border-bright) transparent;
+  -webkit-overflow-scrolling: touch;
+  border-bottom: 1px solid var(--v-glass-border-subtle);
+  background: var(--v-glass-bg-subtle);
+}
+.chat-quick-actions::-webkit-scrollbar { height: 3px; }
+.chat-quick-actions::-webkit-scrollbar-track { background: transparent; }
+.chat-quick-actions::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--surface-border-bright); }
+.chat-quick-action {
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
+  min-height: 36px;
+  padding: 4px 11px;
+  gap: 4px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 11px;
+}
+.chat-quick-action--timer { border-color: var(--accent); color: var(--accent); }
+@media (pointer: coarse) {
+  .chat-quick-action { min-height: 44px; }
+}

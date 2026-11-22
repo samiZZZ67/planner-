@@ -2703,54 +2703,39 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
           )}
 
           {/* ── 2. Quick Action Chips ── */}
-          <div
-            style={{
-              padding: '8px 16px',
-              borderBottom: '1px solid var(--v-glass-border-subtle)',
-              display: 'flex',
-              gap: 8,
-              overflowX: 'auto',
-              WebkitOverflowScrolling: 'touch',
-              background: 'var(--v-glass-bg-subtle)',
-            }}
-          >
+          <div className="chat-quick-actions">
             <button
               type="button"
               onClick={() => handleSendMessage('What tasks do I still have today?')}
-              className="v-pill-btn"
-              style={{ padding: '4px 11px', fontSize: 11, whiteSpace: 'nowrap', gap: 4 }}
+              className="v-pill-btn chat-quick-action"
             >
               🎯 Current Tasks
             </button>
             <button
               type="button"
               onClick={() => handleSendMessage('How much time do I have left today?')}
-              className="v-pill-btn"
-              style={{ padding: '4px 11px', fontSize: 11, whiteSpace: 'nowrap', gap: 4 }}
+              className="v-pill-btn chat-quick-action"
             >
               ⏱️ Time Left
             </button>
             <button
               type="button"
               onClick={() => handleSendMessage('Summarize my progress this week.')}
-              className="v-pill-btn"
-              style={{ padding: '4px 11px', fontSize: 11, whiteSpace: 'nowrap', gap: 4 }}
+              className="v-pill-btn chat-quick-action"
             >
               📊 Weekly Progress
             </button>
             <button
               type="button"
               onClick={() => handleSendMessage('Start the timer for 45 minutes.')}
-              className="v-pill-btn"
-              style={{ padding: '4px 11px', fontSize: 11, whiteSpace: 'nowrap', gap: 4, borderColor: '#ffffff', color: '#ffffff' }}
+              className="v-pill-btn chat-quick-action chat-quick-action--timer"
             >
               ⚡ 45m Timer
             </button>
             <button
               type="button"
               onClick={() => handleSendMessage('Explain how offline synchronization works.')}
-              className="v-pill-btn"
-              style={{ padding: '4px 11px', fontSize: 11, whiteSpace: 'nowrap', gap: 4 }}
+              className="v-pill-btn chat-quick-action"
             >
               🔄 Offline Sync
             </button>
