@@ -58,7 +58,7 @@ import { FormattedMessage } from '@/components/Chat/FormattedMessage';
 
 
 import { TelegramQuickSend } from './TelegramQuickSend';
-import { apiFetch } from '@/lib/api/apiClient';
+import { apiFetch, getApiUrl } from '@/lib/api/apiClient';
 import {
   WakeWordManager,
   type VoiceAssistantLifecycleState,
@@ -183,8 +183,21 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
   if (externalSignal?.aborted) abortFromCaller();
   else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const requestUrl = /^https?:\/\//i.test(url) ? url : getApiUrl(url);
+  let isCrossOrigin = false;
+  if (typeof window !== 'undefined') {
+    try {
+      isCrossOrigin = new URL(requestUrl, window.location.href).origin !== window.location.origin;
+    } catch {
+      // Let fetch report malformed request URLs through the normal error path.
+    }
+  }
   try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
+    const res = await fetch(requestUrl, {
+      ...options,
+      credentials: isCrossOrigin ? 'omit' : options.credentials || 'include',
+      signal: controller.signal,
+    });
     return res;
   } finally {
     clearTimeout(timeoutId);
@@ -194,14 +207,14 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
 
 function formatFetchError(err: any): string {
   if (err?.name === 'AbortError') {
-    return '⏱️ Request timed out (60s). The FreeLLM API service may still be booting up (free tier cold start). Please click Retry in a few moments.';
+    return '⏱️ The Sam’s Space AI request timed out. The backend or model service may still be waking up. Please retry in a few moments.';
   }
   const msg = err?.message || String(err);
   if (/unexpected token '<'/i.test(msg) || /<!doctype/i.test(msg) || /<html/i.test(msg)) {
-    return '🔄 The external gateway returned a temporary web service page while initializing. Your 730M token Gemini engine is actively connected — please send your message again or click Retry.';
+    return '🔄 The Sam’s Space API returned a web page instead of an API response. Check that NEXT_PUBLIC_API_URL points to the Sam’s Space API service.';
   }
   if (/failed to fetch/i.test(msg) || err instanceof TypeError) {
-    return '⚠️ Unable to reach the FreeLLM service endpoint ("Failed to fetch"). If your deployed backend on Render is waking up from sleep, it typically takes 30-50s. Please wait a moment and click Retry.';
+    return '⚠️ Unable to reach the Sam’s Space API. Check NEXT_PUBLIC_API_URL, backend availability, and the backend CLIENT_URL setting for this website origin.';
   }
   return msg;
 }

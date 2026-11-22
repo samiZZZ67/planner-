@@ -1,7 +1,7 @@
 /**
  * API Client Utility
- * Automatically handles NEXT_PUBLIC_API_URL resolution, cross-origin credentials,
- * and Bearer token authentication so phone and PC can communicate with the backend.
+ * Automatically handles NEXT_PUBLIC_API_URL resolution and Bearer authentication
+ * so the website and installed clients can communicate with the app backend.
  */
 
 export function getApiUrl(path: string): string {
@@ -36,10 +36,23 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     }
   }
 
+  let defaultCredentials: RequestCredentials = 'include';
+  if (typeof window !== 'undefined') {
+    try {
+      if (new URL(url, window.location.href).origin !== window.location.origin && headers.has('Authorization')) {
+        // Cross-origin API calls authenticate with the explicit Bearer token;
+        // omitting cookies avoids third-party-cookie and credentialed-CORS failures.
+        defaultCredentials = 'omit';
+      }
+    } catch {
+      // Keep the same-origin default and let fetch report malformed URLs.
+    }
+  }
+
   const finalOptions: RequestInit = {
     ...options,
     headers,
-    credentials: options.credentials || 'include',
+    credentials: options.credentials || defaultCredentials,
   };
 
   return fetch(url, finalOptions);

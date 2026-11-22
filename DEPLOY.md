@@ -51,14 +51,14 @@ Add the following environment variables in your Render Web Service dashboard und
 | `CLIENT_URL` | Optional | `https://your-planner.vercel.app,http://localhost:3000` | Allowed origin(s) for CORS and Socket.IO. Set if frontend is on Vercel. Defaults to `*` if empty. |
 | `NEXT_PUBLIC_API_URL` | Optional | `https://sams-space-backend.onrender.com` | Public URL of this backend. Used if frontend is separated or pointing to Render. |
 | `APP_URL` | Optional | `https://your-planner.onrender.com` | Public app URL used when generating Telegram links. |
-| `FREE_LLM_API_URL` | Optional | `https://free-llm-api-7fue.onrender.com/v1` | OpenAI-compatible FreeLLM gateway base URL, including `/v1`; moon assistant only. |
-| `FREE_LLM_API_KEY` | Required for gateway chat | (secret) | FreeLLM gateway unified API key. Set on Sam'Space backend only; never in browser storage. `RELAY_TOKEN` is not this key. |
+| `FREE_LLM_API_URL` | Optional | `https://free-llm-api-7fue.onrender.com/v1` | OpenAI-compatible FreeLLM gateway base URL, including `/v1`; website Moon assistant and Telegram Mini App. |
+| `FREE_LLM_API_KEY` | Required for gateway chat | (secret) | FreeLLM gateway unified API key for website/Mini App chat. Set on Sam'Space backend only; direct Telegram bot chat uses Gemini/Groq keys instead. `RELAY_TOKEN` is not this key. |
 | `FREE_LLM_MODEL` | Optional | `auto` | Default gateway model. |
-| `GEMINI_API_KEY_1` | Optional | `AIzaSy...` | Primary Google Gemini API key for AI assistant & day planner. |
+| `GEMINI_API_KEY_1` | Optional | `AIzaSy...` | Primary Google Gemini API key for AI assistant, day planner, and direct Telegram bot chat. |
 | `GEMINI_API_KEY_2` | Optional | `AIzaSy...` | Secondary Gemini API key (automatic fallback). |
 | `GEMINI_API_KEY_3` | Optional | `AIzaSy...` | Tertiary Gemini API key. |
 | `GEMINI_MODEL` | Optional | `gemini-3.5-flash` | Gemini model name (`gemini-3.5-flash`, `gemini-3.8-flash`). |
-| `GROQ_API_KEY_1` | Optional | `gsk_...` | Primary Groq API key for zero-latency AI fallback. |
+| `GROQ_API_KEY_1` | Optional | `gsk_...` | Primary Groq API key for AI fallback and direct Telegram bot chat. |
 | `GROQ_MODEL` | Optional | `openai/gpt-oss-20b` | Groq model name (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`). |
 | `OPENAI_API_KEY` | Optional | (secret) | Enables neural Moon voice output (`gpt-4o-mini-tts`, with `tts-1-hd` fallback). Keep server-side only. If unset or unavailable, playback falls back to the browser's installed speech voice. Speech API usage may incur charges. |
 | `ELEVENLABS_API_KEY` | Optional | (secret) | Enables ElevenLabs speech synthesis. Keep server-side only. |
@@ -90,7 +90,7 @@ Book deliveries attach one `dayN.md` learning document containing reading inform
 
 ### Telegram direct AI chat
 
-Authorized users can chat with Moon in a private conversation with the Planner bot. Send `/start`, then send a text message; use `/model` to open the paginated model buttons, `/new` to start another conversation, `/history` to browse saved chats, and `/help` to see the commands. The chat uses the existing FreeLLM gateway and Planner context. Each Telegram user ID has its own selected model and saved conversation history in Neon (with the app's local data store as fallback).
+Authorized users can chat with Moon in a private conversation with the Planner bot. Send `/start`, then send a text message; use `/model` to choose the website AI settings, automatic Groq-to-Gemini fallback, or a configured Gemini/Groq key, `/new` to start another conversation, `/history` to browse saved chats, and `/help` to see the commands. Direct bot chat uses the website's Gemini/Groq provider keys and provider settings, plus Planner context; it does not use the FreeLLM gateway. Configure at least one Gemini or Groq key on the same backend service that receives Telegram's webhook. Each Telegram user ID has its own provider preference and saved conversation history in Neon (with the app's local data store as fallback).
 
 ### Telegram AI Mini App
 

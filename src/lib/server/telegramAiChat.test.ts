@@ -5,7 +5,7 @@ const testState = vi.hoisted(() => ({
   sentText: [] as string[],
   sentKeyboards: [] as Array<{ chatId: string; text: string; keyboard: unknown }>,
   response: 'AI reply',
-  lastCompletion: null as null | { messages: unknown[]; model: string },
+  lastCompletion: null as null | { prompt: string; systemInstruction?: string; requestedProviderId?: string; jsonMode?: boolean },
 }));
 
 vi.mock('./neon', () => ({ getDb: () => null }));
@@ -35,17 +35,31 @@ vi.mock('./telegram', async importOriginal => {
     }),
   };
 });
-vi.mock('./freellm/gateway', () => ({
-  checkGatewayStatus: vi.fn(async () => ({
-    online: true,
-    catalog: [
-      { id: 'auto', name: 'Auto', provider: 'Router', capabilities: ['text'], contextWindow: 1000, description: '' },
-      { id: 'test/fast-model', name: 'Fast model', provider: 'Test', capabilities: ['text'], contextWindow: 1000, description: '' },
+vi.mock('./ai/providers', () => ({
+  getAIProvidersStatus: vi.fn(() => ({
+    activeProviderId: 'groq-1',
+    fallbackEnabled: true,
+    providers: [
+      { id: 'groq-1', name: 'Groq Cloud (Key 1)', provider: 'groq', configured: true, model: 'openai/gpt-oss-20b', availableModels: [], isRateLimited: false },
     ],
+    totalTokensUsed: { prompt: 0, completion: 0, total: 0 },
   })),
-  sendChatCompletionWithFallback: vi.fn(async ({ messages, model }: { messages: unknown[]; model: string }) => {
-    testState.lastCompletion = { messages, model };
-    return { content: testState.response, model, providerUsed: 'test' };
+  executeAIRequestWithFallback: vi.fn(async (
+    prompt: string,
+    systemInstruction?: string,
+    requestedProviderId?: string,
+    options?: { jsonMode?: boolean },
+  ) => {
+    testState.lastCompletion = { prompt, systemInstruction, requestedProviderId, jsonMode: options?.jsonMode };
+    return {
+      text: testState.response,
+      provider: 'Groq Cloud (Key 1)',
+      model: 'openai/gpt-oss-20b',
+      keyIndex: 1,
+      tokensUsed: { prompt: 0, completion: 0, total: 0 },
+      latencyMs: 1,
+      fallbackUsed: false,
+    };
   }),
 }));
 vi.mock('./moonBookTools', () => ({ getMoonApplicationContext: vi.fn(async () => 'Planner context') }));
@@ -67,12 +81,12 @@ describe('Telegram direct AI chat', () => {
 
   afterEach(() => vi.clearAllMocks());
 
-  it('keeps conversations isolated by Telegram user and persists the selected model and context', async () => {
+  it('keeps conversations isolated by Telegram user and persists the selected provider and context', async () => {
     const firstUser = await getTelegramAiChatState('101');
     const secondUser = await getTelegramAiChatState('202');
     expect(firstUser.activeConversationId).not.toBe(secondUser.activeConversationId);
 
-    await handleTelegramAiCallback('101', '101', 'callback-1', 'tgai:model:test/fast-model');
+    await handleTelegramAiCallback('101', '101', 'callback-1', 'tgai:model:groq-1');
     await handleTelegramAiText('101', '101', 'Remember this detail.');
 
     const savedFirstUser = await getTelegramAiChatState('101');
@@ -80,11 +94,12 @@ describe('Telegram direct AI chat', () => {
     const firstConversation = savedFirstUser.conversations.find(item => item.id === savedFirstUser.activeConversationId)!;
     const secondConversation = savedSecondUser.conversations.find(item => item.id === savedSecondUser.activeConversationId)!;
 
-    expect(savedFirstUser.selectedModel).toBe('test/fast-model');
+    expect(savedFirstUser.selectedModel).toBe('groq-1');
     expect(firstConversation.messages.map(message => message.content)).toEqual(['Remember this detail.', 'AI reply']);
     expect(secondConversation.messages).toEqual([]);
-    expect(testState.lastCompletion?.model).toBe('test/fast-model');
-    expect(testState.lastCompletion?.messages.at(-1)).toMatchObject({ role: 'user', content: 'Remember this detail.' });
+    expect(testState.lastCompletion?.requestedProviderId).toBe('groq-1');
+    expect(testState.lastCompletion?.jsonMode).toBe(false);
+    expect(testState.lastCompletion?.prompt).toContain('User: Remember this detail.');
   });
 
   it('shows saved chats and splits long AI responses into Telegram-sized text messages', async () => {
