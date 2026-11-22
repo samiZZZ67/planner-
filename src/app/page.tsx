@@ -56,6 +56,11 @@ const TAB_LABELS: Record<TabType, string> = {
   books: 'Book Planner', analytics: 'Analytics', settings: 'Settings',
 };
 
+const SESSION_TOKEN_KEY = 'np_session_token';
+const ACTIVE_TAB_SESSION_KEY = 'np_active_tab_session';
+const LAST_ACTIVITY_KEY = 'np_session_last_activity';
+const SESSION_IDLE_LIMIT_MS = 60 * 60 * 1000;
+
 /* Spinner shown while a lazy chunk loads */
 function TabSpinner() {
   return (
@@ -86,6 +91,22 @@ export default function SamsSpaceApp() {
   const [avatarUrl,       setAvatarUrl]       = useState('/icons/icon-192.png');
   const [returnBookId,    setReturnBookId]    = useState<string | null>(null);
   const [returnAssignId,  setReturnAssignId]  = useState<string | null>(null);
+
+  const clearAuthSession = useCallback((revokeSharedCredentials: boolean) => {
+    sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY);
+    setIsAuthenticated(false);
+    if (!revokeSharedCredentials) return;
+
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+    localStorage.removeItem(LAST_ACTIVITY_KEY);
+    void apiFetch('/api/logout', { method: 'POST' }).catch(() => undefined);
+  }, []);
+
+  const beginAuthSession = useCallback(() => {
+    sessionStorage.setItem(ACTIVE_TAB_SESSION_KEY, '1');
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+    setIsAuthenticated(true);
+  }, []);
 
   /* ── Draggable AI Button ── */
   const [btnPos,    setBtnPos]    = useState<{ x: number; y: number } | null>(null);
@@ -204,18 +225,39 @@ export default function SamsSpaceApp() {
 
     /* Auth check */
     (async () => {
-      const token = localStorage.getItem('np_session_token');
-      if (!token) { setIsAuthenticated(false); return; }
+      const token = localStorage.getItem(SESSION_TOKEN_KEY);
+      const hasActiveTabSession = sessionStorage.getItem(ACTIVE_TAB_SESSION_KEY) === '1';
+      if (!token || !hasActiveTabSession) {
+        if (!token) sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY);
+        setIsAuthenticated(false);
+        return;
+      }
+
+      const lastActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
+      if (!lastActivity || Date.now() - lastActivity >= SESSION_IDLE_LIMIT_MS) {
+        clearAuthSession(true);
+        return;
+      }
+
       try {
         const res = await apiFetch('/api/auth/verify', { method: 'GET' });
         if (res.ok) {
           const data = await res.json().catch(() => null);
-          if (data?.authenticated) { setIsAuthenticated(true); return; }
+          if (data?.authenticated) {
+            localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+            setIsAuthenticated(true);
+            return;
+          }
         }
-        localStorage.removeItem('np_session_token');
-        setIsAuthenticated(false);
+        clearAuthSession(true);
       } catch {
-        setIsAuthenticated(!!token); // offline: trust local token
+        const currentActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
+        if (currentActivity && Date.now() - currentActivity < SESSION_IDLE_LIMIT_MS) {
+          localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+          setIsAuthenticated(true); // Keep an active local session available offline.
+        } else {
+          clearAuthSession(true);
+        }
       }
     })();
 
@@ -224,7 +266,62 @@ export default function SamsSpaceApp() {
       NAV_EVENTS  .forEach(ev => window.removeEventListener(ev, handleNav));
       TIMER_EVENTS.forEach(ev => window.removeEventListener(ev, handleTimer));
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [clearAuthSession]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let lastLocalActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY)) || 0;
+    let lastPersistedActivity = lastLocalActivity;
+
+    const checkSessionActivity = (recordActivity: boolean) => {
+      const now = Date.now();
+      const sharedActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY)) || 0;
+      const latestActivity = Math.max(lastLocalActivity, sharedActivity);
+      if (!latestActivity || now - latestActivity >= SESSION_IDLE_LIMIT_MS) {
+        clearAuthSession(true);
+        return;
+      }
+
+      if (recordActivity) lastLocalActivity = now;
+      if (now - lastPersistedActivity >= 15_000 || recordActivity) {
+        const activityAt = Math.max(lastLocalActivity, sharedActivity);
+        localStorage.setItem(LAST_ACTIVITY_KEY, String(activityAt));
+        lastPersistedActivity = activityAt;
+      }
+    };
+
+    const handleActivity = () => checkSessionActivity(true);
+    const handleResume = () => checkSessionActivity(true);
+    const handleVisibility = () => {
+      if (!document.hidden) checkSessionActivity(true);
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_TOKEN_KEY && !event.newValue) {
+        clearAuthSession(false);
+      }
+    };
+
+    const idleCheck = window.setInterval(() => checkSessionActivity(false), 15_000);
+    window.addEventListener('pointerdown', handleActivity, { passive: true });
+    window.addEventListener('keydown', handleActivity);
+    window.addEventListener('touchstart', handleActivity, { passive: true });
+    window.addEventListener('scroll', handleActivity, { passive: true });
+    window.addEventListener('focus', handleResume);
+    window.addEventListener('storage', handleStorage);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(idleCheck);
+      window.removeEventListener('pointerdown', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('scroll', handleActivity);
+      window.removeEventListener('focus', handleResume);
+      window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isAuthenticated, clearAuthSession]);
 
   /* ── Theme Toggle ── */
   const toggleTheme = useCallback(() => {
@@ -238,10 +335,8 @@ export default function SamsSpaceApp() {
 
   /* ── Logout ── */
   const handleLogout = useCallback(async () => {
-    localStorage.removeItem('np_session_token');
-    setIsAuthenticated(false);
-    try { await apiFetch('/api/logout', { method: 'POST' }); } catch { /* offline ok */ }
-  }, []);
+    clearAuthSession(true);
+  }, [clearAuthSession]);
 
   /* ── Keyboard Shortcuts (PC only) ── */
   useEffect(() => {
@@ -308,7 +403,7 @@ export default function SamsSpaceApp() {
 
   /* ── Auth Gate ── */
   if (!isAuthenticated) {
-    return <MasterLockScreen onUnlock={() => setIsAuthenticated(true)} theme={theme} />;
+    return <MasterLockScreen onUnlock={beginAuthSession} theme={theme} />;
   }
 
   /* ── Active AI Chat (full-screen on mobile, side-panel on PC) ── */

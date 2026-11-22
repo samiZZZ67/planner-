@@ -7,7 +7,7 @@ import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import {
   CalendarRange, CheckCircle2, AlertCircle, Sparkles, Clock, Save,
   ChevronLeft, ChevronRight, FileText, Target, BookOpen, Video, ShieldAlert,
-  History, Check
+  History, Check, Trash2
 } from 'lucide-react';
 import type { WeeklyPlan, Task, TimeLog, MonthlyPlan } from '@/types';
 import { countWords, getWeekBounds } from '@/lib/plan/weeklyPlanUtils';
@@ -18,6 +18,8 @@ interface WeeklyPlanScreenProps {
   currentDate: string;
   isPhone: boolean;
 }
+
+const getCurrentTimestamp = () => Date.now();
 
 export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps) {
   const [selectedDate, setSelectedDate] = useState<string>(currentDate);
@@ -40,6 +42,7 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
 
   // History & Metrics
   const [allWeeklyPlans, setAllWeeklyPlans] = useState<WeeklyPlan[]>([]);
+  const [deletingWeekId, setDeletingWeekId] = useState<string | null>(null);
   const [weekTasks, setWeekTasks] = useState<Task[]>([]);
   const [weekTimeLogs, setTimeLogs] = useState<TimeLog[]>([]);
   const [monthlyPlan, setMonthlyPlan] = useState<MonthlyPlan | null>(null);
@@ -191,6 +194,32 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
       throw err;
     } finally {
       setGeneratingReport(false);
+    }
+  };
+
+  const handleDeleteWeeklyPlan = async (plan: WeeklyPlan) => {
+    const range = formatEthiopianDateRange(plan.startDate, plan.endDate);
+    if (!window.confirm(`Delete the weekly prompt for ${range}? This cannot be undone.`)) return;
+
+    const deletedAt = getCurrentTimestamp();
+    setDeletingWeekId(plan.id);
+    try {
+      const storedPlan = await db.weeklyPlans.get(plan.id);
+      if (!storedPlan) return;
+
+      await db.weeklyPlans.put({
+        ...storedPlan,
+        deleted: true,
+        updatedAt: deletedAt,
+        synced: 0,
+      });
+      syncEngine.notifyLocalMutation();
+      await syncEngine.triggerSync();
+      await loadWeekData();
+    } catch (error) {
+      setValidationError(error instanceof Error ? `Could not delete weekly prompt: ${error.message}` : 'Could not delete weekly prompt.');
+    } finally {
+      setDeletingWeekId(null);
     }
   };
 
@@ -539,9 +568,32 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
                       ({w.wordCount} words)
                     </span>
                   </div>
-                  <span style={{ fontSize: 12, color: 'var(--text-primary)', fontWeight: 600 }}>
-                    {w.completionPercentage !== undefined ? `${w.completionPercentage}% completed` : 'Saved'}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-primary)', fontWeight: 600 }}>
+                      {w.completionPercentage !== undefined ? `${w.completionPercentage}% completed` : 'Saved'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={event => {
+                        event.stopPropagation();
+                        void handleDeleteWeeklyPlan(w);
+                      }}
+                      disabled={deletingWeekId === w.id}
+                      aria-label={`Delete weekly prompt for ${w.startDate} to ${w.endDate}`}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 5,
+                        padding: '6px 9px', borderRadius: 8,
+                        border: '1px solid rgba(239,68,68,0.32)',
+                        background: 'rgba(239,68,68,0.08)',
+                        color: 'var(--danger-color, #ef4444)',
+                        fontSize: 11, fontWeight: 700, cursor: deletingWeekId === w.id ? 'wait' : 'pointer',
+                        opacity: deletingWeekId === w.id ? 0.6 : 1,
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      {deletingWeekId === w.id ? 'Deleting…' : 'Delete'}
+                    </button>
+                  </div>
                 </div>
               );
             })}
