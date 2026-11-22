@@ -1,0 +1,153 @@
+.addBookPanel {
+  overflow: hidden;
+  padding: 0;
+}
+
+.addBookHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+}
+
+.addBookToggle {
+  display: inline-flex;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  background: var(--surface-elevated);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.addBookToggle:hover {
+  background: var(--surface-hover);
+}
+
+.addBookToggle:focus-visible,
+.bookDisclosure:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+.addBookTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.addBookIcon,
+.savedBookIcon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--surface-border);
+  border-radius: 11px;
+  color: var(--accent-color);
+  background: var(--surface-elevated);
+}
+
+.addBookIcon {
+  width: 36px;
+  height: 36px;
+  background: var(--accent-glow);
+}
+
+.addBookForm {
+  display: grid;
+  gap: 14px;
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--surface-border);
+}
+
+.addBookForm[hidden] {
+  display: none;
+}
+
+.savedBookTitle {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+}
+
+.savedBookIcon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--accent-glow);
+}
+
+.savedBookText {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.savedBookText strong,
+.savedBookText > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.savedBookText > span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.bookDisclosure {
+  display: inline-flex;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--accent-color);
+}
+
+.bookDetails {
+  display: grid;
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .addBookHeader {
+    padding: 12px 14px;
+  }
+
+  .addBookForm {
+    padding: 12px 14px 14px;
+  }
+
+  .savedBookTitle {
+    flex: 1 1 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .addBookToggle {
+    flex-basis: 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .bookDisclosure {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+}

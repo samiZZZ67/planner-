@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, BookOpen, Brain, CheckCircle2, ChevronDown, ChevronUp, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, LockKeyhole, Pencil, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react';
+import { BarChart3, BookOpen, Brain, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, LockKeyhole, Minus, Pencil, Plus, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
 import { notifyFeedback } from '@/lib/utils/actionFeedback';
+import styles from './BookPlannerScreen.module.css';
 import { BookAnalyticsModal } from './BookAnalyticsModal';
 import { BookReviewModal } from './BookReviewModal';
 import { LiveBookDeliveryCountdown } from './LiveBookDeliveryCountdown';
@@ -105,6 +106,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [fullBookReader, setFullBookReader] = useState<{ book: BookRecord; pages: BookPageRecord[]; missingPages: number[] } | null>(null);
   const [fullBookReaderLoadingId, setFullBookReaderLoadingId] = useState<string | null>(null);
   const [collapsedBooks, setCollapsedBooks] = useState<Set<string>>(new Set());
+  const [isAddBookExpanded, setIsAddBookExpanded] = useState(false);
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [bookDraft, setBookDraft] = useState<Partial<BookRecord>>({});
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
@@ -114,6 +116,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [baModalBook, setBaModalBook] = useState<BookRecord | null>(null);
   const [baModalTab, setBaModalTab] = useState<'overview' | 'pages' | 'schedule' | 'quiz'>('overview');
   const [reviewModalBook, setReviewModalBook] = useState<BookRecord | null>(null);
+  const initializedCollapsedBooksRef = useRef(false);
   const restoredAssignmentRef = useRef(false);
 
   const openBookAnalytics = useCallback(async (book: BookRecord, tab: 'overview' | 'pages' | 'schedule' | 'quiz' = 'overview') => {
@@ -191,6 +194,10 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
       if (!response.ok) throw new Error(data.error || 'Could not load books.');
       const loadedBooks: BookRecord[] = data.books || [];
       setBooks(loadedBooks);
+      if (!initializedCollapsedBooksRef.current) {
+        setCollapsedBooks(new Set(loadedBooks.filter(book => book.id !== initialBookId).map(book => book.id)));
+        initializedCollapsedBooksRef.current = true;
+      }
       // Fetch assignments for all loaded books so schedules resolve immediately and stay separated
       for (const b of loadedBooks) {
         void apiFetch(`/api/books/${encodeURIComponent(b.id)}/assignments`)
@@ -207,9 +214,17 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initialBookId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!initialBookId) return;
+    setCollapsedBooks(current => {
+      const next = new Set(current);
+      next.delete(initialBookId);
+      return next;
+    });
+  }, [initialBookId]);
   const automationPending = books.some(book => book.autoPublish !== false && (book.automationStatus === 'queued' || book.automationStatus === 'processing' || (!book.automationStatus && book.extractionStatus !== 'completed')));
   useEffect(() => {
     if (!automationPending) return;
@@ -599,8 +614,30 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         }}
       />
 
-      <form className="v-card" onSubmit={handleUpload} style={{ padding: 18, display: 'grid', gap: 14 }}>
-        <h3 style={{ margin: 0 }}>Add a book</h3>
+      <section className={`v-card ${styles.addBookPanel}`}>
+        <header className={styles.addBookHeader}>
+          <h3 className={styles.addBookTitle}>
+            <span className={styles.addBookIcon} aria-hidden="true"><BookOpen size={17} /></span>
+            <span>Add a book</span>
+          </h3>
+          <button
+            type="button"
+            className={styles.addBookToggle}
+            onClick={() => setIsAddBookExpanded(open => !open)}
+            aria-expanded={isAddBookExpanded}
+            aria-controls="book-add-form"
+            aria-label={`${isAddBookExpanded ? 'Collapse' : 'Expand'} Add a book form`}
+          >
+            {isAddBookExpanded ? <Minus size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
+          </button>
+        </header>
+
+        <form
+          id="book-add-form"
+          className={styles.addBookForm}
+          hidden={!isAddBookExpanded}
+          onSubmit={handleUpload}
+        >
         <label style={fieldStyle}>PDF file<input name="pdf" type="file" accept="application/pdf,.pdf" required style={inputStyle} /></label>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12 }}>
           <label style={fieldStyle}>Title<input name="title" required maxLength={240} style={inputStyle} /></label>
@@ -645,16 +682,21 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         <button className="v-pill-btn" type="submit" disabled={isUploading} style={{ minHeight: 44, display: 'inline-flex', justifyContent: 'center', alignItems: 'center', gap: 8, cursor: isUploading ? 'wait' : 'pointer' }}>
           <FileUp size={17} /> {isUploading ? 'Saving PDF…' : 'Queue daily Telegram delivery'}
         </button>
-        {notice && <p role="status" style={{ margin: 0, color: 'var(--text-primary)', fontSize: 13 }}>{notice}</p>}
-        {error && <p role="alert" style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>{error}</p>}
-      </form>
+        </form>
+      </section>
 
       <div className="v-card" style={{ padding: 18, display: 'grid', gap: 14 }}>
         <h3 style={{ margin: 0 }}>Saved books</h3>
         {loading ? <p style={{ color: 'var(--text-muted)' }}>Loading…</p> : books.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>No books saved yet.</p> : books.map(book => (
           <article key={book.id} style={{ padding: 16, borderRadius: 16, border: '1px solid var(--v-glass-border)', display: 'grid', gap: 14, marginBottom: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <div><strong>{book.title}</strong><div style={{ color: 'var(--text-muted)', fontSize: 13 }}>{book.author}</div></div>
+              <div className={styles.savedBookTitle}>
+                <span className={styles.savedBookIcon} aria-hidden="true"><BookOpen size={19} /></span>
+                <span className={styles.savedBookText}>
+                  <strong>{book.title}</strong>
+                  <span>{book.author}</span>
+                </span>
+              </div>
               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{book.automationStatus === 'processing' ? 'Preparing daily posts…' : book.automationStatus === 'needs_review' ? 'Waiting for page review' : book.automationStatus === 'failed' ? 'Automation needs attention' : book.automationStatus === 'ready' ? 'Daily Telegram posts active' : 'Daily Telegram posts queued'}</span>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -675,7 +717,15 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                 <BarChart3 size={15} />
                 <span>BA (Book Analytics)</span>
               </button>
-              <button type="button" className="v-pill-btn" aria-expanded={!collapsedBooks.has(book.id)} onClick={() => setCollapsedBooks(current => { const next = new Set(current); if (next.has(book.id)) next.delete(book.id); else next.add(book.id); return next; })} style={{ padding: '7px 10px', display: 'inline-flex', gap: 6, alignItems: 'center' }}>{collapsedBooks.has(book.id) ? <><ChevronDown size={15} /> Expand</> : <><ChevronUp size={15} /> Collapse</>}</button>
+              <button
+                type="button"
+                className={`v-pill-btn ${styles.bookDisclosure}`}
+                aria-expanded={!collapsedBooks.has(book.id)}
+                aria-label={`${collapsedBooks.has(book.id) ? 'Expand' : 'Collapse'} ${book.title}`}
+                onClick={() => setCollapsedBooks(current => { const next = new Set(current); if (next.has(book.id)) next.delete(book.id); else next.add(book.id); return next; })}
+              >
+                {collapsedBooks.has(book.id) ? <Plus size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
+              </button>
               <button type="button" className="v-pill-btn" onClick={() => beginEdit(book)} style={{ padding: '7px 10px', display: 'inline-flex', gap: 6, alignItems: 'center' }}><Pencil size={14} /> Edit</button>
               <button type="button" className="v-pill-btn" disabled={deletingBookId === book.id} onClick={() => void removeBook(book)} style={{ padding: '7px 10px', display: 'inline-flex', gap: 6, alignItems: 'center', color: 'var(--text-secondary)', cursor: deletingBookId === book.id ? 'wait' : 'pointer' }}>
                 <Trash2 size={14} /> {deletingBookId === book.id ? 'Deleting…' : 'Delete'}
@@ -683,7 +733,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
             </div>
 
             {/* Current Reading Status Card */}
-            {(() => {
+            {!collapsedBooks.has(book.id) && (() => {
               const bookAssignments = assignmentsByBook[book.id] || [];
               const totalSelected = Math.max(1, book.endPage - book.startPage + 1);
               const pagesRead = Math.max(0, Math.min(totalSelected, (book.currentPage || book.startPage) - book.startPage));
@@ -772,7 +822,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
               );
             })()}
 
-            {!collapsedBooks.has(book.id) && <>
+            {!collapsedBooks.has(book.id) && <div className={styles.bookDetails}>
             {editingBookId === book.id && <section style={{ display: 'grid', gap: 12, padding: 14, borderRadius: 12, background: 'var(--v-glass-bg-subtle)', border: '1px solid var(--v-glass-border)' }}>
               <strong>Edit this book</strong>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12 }}>
@@ -981,7 +1031,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                 })()}
               </section>
             ))}
-            </>}
+            </div>}
           </article>
         ))}
       </div>
