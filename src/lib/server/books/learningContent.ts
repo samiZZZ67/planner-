@@ -200,7 +200,7 @@ const LEARNING_DOCUMENT_SECTION_TITLES = [
   'Review & Continuity',
 ] as const;
 
-function buildLearningDocumentFallback(
+export function buildLearningDocumentFallback(
   book: BookRecord,
   assignment: BookAssignmentRecord,
 ): string {

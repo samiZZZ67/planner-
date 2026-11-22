@@ -876,8 +876,8 @@ async function createAssignmentLearningDocument(
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
 ): Promise<TelegramMarkdownFile> {
-  const { generateLearningDocumentStudySections } = await import('./books/learningContent');
-  const sections = await generateLearningDocumentStudySections(book, assignment, pages);
+  const { buildLearningDocumentFallback } = await import('./books/learningContent');
+  const sections = buildLearningDocumentFallback(book, assignment);
   return createLearningDocumentMarkdownFile(book, assignment, pages, sections);
 }
 
@@ -1110,14 +1110,6 @@ export async function publishApprovedAssignment(
 
   let markdownFiles = delivery?.markdownFiles || [];
   if (!markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber))) {
-    if (!process.env.VITEST) {
-      try {
-        const { getOrGenerateLearningPackage } = await import('./books/learningContent');
-        assignment.learningPackage = await getOrGenerateLearningPackage(userId, book, assignment, pages);
-      } catch (error) {
-        console.warn('[Telegram] Learning package preparation warning:', error);
-      }
-    }
     const learningDocument = await createAssignmentLearningDocument(book, assignment, pages);
     markdownFiles = delivery && (delivery.nextMarkdownFile || 0) > 0
       ? [...markdownFiles, learningDocument]
@@ -1213,14 +1205,6 @@ export async function publishLoadPlanPagesToTelegram(
 
   let markdownFiles = delivery?.markdownFiles || [];
   if (!markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber))) {
-    if (!process.env.VITEST) {
-      try {
-        const { getOrGenerateLearningPackage } = await import('./books/learningContent');
-        assignment.learningPackage = await getOrGenerateLearningPackage(userId, book, assignment, pages);
-      } catch (error) {
-        console.warn('[Telegram] Learning package preparation warning:', error);
-      }
-    }
     const learningDocument = await createAssignmentLearningDocument(book, assignment, pages);
     markdownFiles = delivery && (delivery.nextMarkdownFile || 0) > 0
       ? [...markdownFiles, learningDocument]

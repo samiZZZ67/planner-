@@ -53,18 +53,9 @@ export async function runScheduledDeliveryCycle(now: number = Date.now()): Promi
   };
 
   try {
-    // ── 1. Automatic Book Publishing Preparation ──────────────────────
-    try {
-      result.automaticPreparation = await prepareAutomaticBookPublishing(now);
-      if (result.automaticPreparation?.status && result.automaticPreparation.status !== 'idle') {
-        console.log('[Scheduler] 📖 Automatic book preparation result:', result.automaticPreparation);
-      }
-    } catch (prepErr: any) {
-      console.error('[Scheduler] ⚠️ Error during automatic book preparation (non-fatal):', prepErr.message);
-      result.errors.push(`Automatic book preparation failed: ${prepErr instanceof Error ? prepErr.message : String(prepErr)}`);
-    }
-
-    // ── 2. Process Due Book Publishing Jobs ───────────────────────────
+    // Process already-approved due jobs before any potentially slow PDF or AI preparation.
+    // Newly prepared assignments are picked up by the next scheduler tick.
+    // ── 1. Process Due Book Publishing Jobs ───────────────────────────
     let dueBookJobs: Awaited<ReturnType<typeof claimDueBookPublishJobs>> = [];
     try {
       const staleBookJobCount = await countStaleBookPublishJobs(now);
@@ -114,16 +105,6 @@ export async function runScheduledDeliveryCycle(now: number = Date.now()): Promi
 
         console.log(`[Scheduler] 🚀 Dispatching Day ${assignment.dayNumber} of "${book.title}" to Telegram...`);
         let telegramMessageIds: number[] = [];
-
-        if (!assignment.learningPackage && !process.env.VITEST) {
-          try {
-            const { getOrGenerateLearningPackage } = await import('../books/learningContent');
-            const pkg = await getOrGenerateLearningPackage(job.userId, book, assignment, pages);
-            assignment.learningPackage = pkg;
-          } catch (lpErr: any) {
-            console.warn('[Scheduler] Auto learning package generation warning:', lpErr?.message);
-          }
-        }
 
         if (assignment.status === 'approved' && assignment.studyNotes) {
           try {
@@ -278,6 +259,17 @@ export async function runScheduledDeliveryCycle(now: number = Date.now()): Promi
           }
         }
       }
+    }
+
+    // ── 2. Automatic Book Publishing Preparation ──────────────────────
+    try {
+      result.automaticPreparation = await prepareAutomaticBookPublishing(now);
+      if (result.automaticPreparation?.status && result.automaticPreparation.status !== 'idle') {
+        console.log('[Scheduler] 📖 Automatic book preparation result:', result.automaticPreparation);
+      }
+    } catch (prepErr: any) {
+      console.error('[Scheduler] ⚠️ Error during automatic book preparation (non-fatal):', prepErr.message);
+      result.errors.push(`Automatic book preparation failed: ${prepErr instanceof Error ? prepErr.message : String(prepErr)}`);
     }
 
     // ── 3. Process Due Scheduled Messages ─────────────────────────────
