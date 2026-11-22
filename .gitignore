@@ -41,3 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /.data/
+.agents/
+skills.json
+skills-lock.json

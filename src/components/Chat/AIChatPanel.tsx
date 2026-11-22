@@ -1839,7 +1839,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
               width: isPhone ? '280px' : '260px',
               height: '100%',
               background: isDark ? 'rgba(12, 10, 24, 0.98)' : 'rgba(248, 250, 252, 0.98)',
-              borderRight: isDark ? '1px solid rgba(168, 85, 247, 0.25)' : '1px solid rgba(15, 23, 42, 0.12)',
+              borderRight: '1px solid var(--surface-border)',
               display: 'flex',
               flexDirection: 'column',
               position: isPhone ? 'absolute' : 'relative',
@@ -1865,8 +1865,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
-                  background: isDark ? 'linear-gradient(135deg, rgba(168, 85, 247, 0.3), rgba(56, 189, 248, 0.3))' : 'rgba(15, 23, 42, 0.06)',
-                  borderColor: isDark ? 'rgba(192, 132, 252, 0.4)' : 'rgba(15, 23, 42, 0.16)',
+                  background: 'var(--accent-glow)',
+                  borderColor: 'var(--surface-border-bright)',
                   color: 'var(--text-primary)',
                 }}
               >
@@ -1927,8 +1927,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 6,
-                        background: isActive ? (isDark ? 'rgba(168, 85, 247, 0.25)' : 'rgba(168, 85, 247, 0.15)') : 'transparent',
-                        border: isActive ? (isDark ? '1px solid rgba(192, 132, 252, 0.4)' : '1px solid rgba(168, 85, 247, 0.35)') : '1px solid transparent',
+                        background: isActive ? 'var(--accent-glow)' : 'transparent',
+                        border: isActive ? '1px solid var(--surface-border-bright)' : '1px solid transparent',
                         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                         transition: 'all 0.15s ease',
                       }}
@@ -2084,8 +2084,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                 style={{
                   width: 34,
                   height: 34,
-                  background: isSidebarOpen ? (isDark ? 'rgba(168, 85, 247, 0.25)' : 'rgba(168, 85, 247, 0.15)') : 'transparent',
-                  borderColor: isSidebarOpen ? (isDark ? 'rgba(192, 132, 252, 0.5)' : 'rgba(168, 85, 247, 0.4)') : 'var(--v-glass-border)',
+                  background: isSidebarOpen ? 'var(--accent-glow)' : 'transparent',
+                  borderColor: isSidebarOpen ? 'var(--surface-border-bright)' : 'var(--v-glass-border)',
                 }}
                 title={isSidebarOpen ? "Collapse sidebar" : "Open previous conversations"}
                 aria-label="Toggle conversation history sidebar"
@@ -2259,7 +2259,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     style={{
                       width: '100%',
                       background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                      border: '1px solid ' + (isDark ? 'rgba(168, 85, 247, 0.35)' : 'rgba(15, 23, 42, 0.18)'),
+                      border: '1px solid var(--surface-border)',
                       color: 'var(--text-primary)',
                       borderRadius: 6,
                       padding: '6px 8px',
@@ -2285,7 +2285,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     style={{
                       width: '100%',
                       background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                      border: '1px solid ' + (isDark ? 'rgba(168, 85, 247, 0.35)' : 'rgba(15, 23, 42, 0.18)'),
+                      border: '1px solid var(--surface-border)',
                       color: 'var(--text-primary)',
                       borderRadius: 6,
                       padding: '6px 8px',
@@ -2326,7 +2326,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                         style={{
                           flex: 1,
                           background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                          border: '1px solid ' + (isDark ? 'rgba(168, 85, 247, 0.25)' : 'rgba(15, 23, 42, 0.15)'),
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
                           padding: '4px 8px',

@@ -248,7 +248,7 @@ function QuizContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-6">
+      <div className="quiz-page min-h-screen bg-black text-white flex flex-col items-center justify-center p-6">
         <div className="w-16 h-16 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mb-4 animate-pulse">
           <BookOpen className="w-8 h-8 text-white" />
         </div>
@@ -263,7 +263,7 @@ function QuizContent() {
 
   if (error || !book || !assignment || questions.length === 0) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-6">
+      <div className="quiz-page min-h-screen bg-black text-white flex flex-col items-center justify-center p-6">
         <div className="max-w-md w-full bg-neutral-900 border border-neutral-700 rounded-2xl p-6 text-center shadow-xl">
           <div className="w-14 h-14 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-7 h-7 text-neutral-300" />
@@ -293,7 +293,7 @@ function QuizContent() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-gray-100 selection:bg-white selection:text-black pb-24">
+    <div className="quiz-page min-h-screen bg-black text-gray-100 selection:bg-white selection:text-black pb-24">
       {/* Top Header */}
       <header className="sticky top-0 z-40 bg-neutral-900/90 backdrop-blur-md border-b border-neutral-800 px-4 py-3">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
@@ -593,7 +593,7 @@ export default function DedicatedQuizPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-black text-white flex items-center justify-center p-6">
+        <div className="quiz-page min-h-screen bg-black text-white flex items-center justify-center p-6">
           <div className="flex items-center gap-3 text-sm text-neutral-400">
             <Loader2 className="w-5 h-5 animate-spin text-white" />
             <span>Loading quiz interface...</span>

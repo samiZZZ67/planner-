@@ -170,111 +170,69 @@ export function Header({
   const { activeTimer, formattedCountdown, isFocus, isTimerRunning, pauseTimer, resumeTimer, stopTimer } = useTimer();
 
   return (
-    <header
-      style={{
-        width: '100%',
-        maxWidth: 980,
-        margin: '0 auto',
-        padding: isPC ? '20px 24px 10px' : '12px 16px 6px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
-        position: 'relative',
-        zIndex: 40,
-        flexWrap: 'wrap',
-      }}
-    >
+    <header className={`app-header ${isPC ? 'is-desktop' : 'is-mobile'}`}>
       {/* ── Logo / AI Chat Trigger ── */}
-      <button
-        type="button"
-        onClick={onOpenAIChat}
-        className="v-pill-btn"
-        style={{ padding: '6px 16px', minHeight: 38, cursor: 'pointer', gap: 10 }}
-        title="Open Sam's AI"
-        aria-label="Open Sam's AI"
-      >
-        <span
-          style={{
-            width: 22, height: 22, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
-            border: '1.5px solid var(--surface-border-bright)',
-            boxShadow: '0 0 10px var(--accent-glow)',
-          }}
+      <div className="app-header__identity">
+        <button
+          type="button"
+          onClick={onOpenAIChat}
+          className="app-brand"
+          title="Open Sam's AI"
+          aria-label="Open Sam's AI"
         >
-          <img
-            src={avatarUrl}
-            alt=""
-            aria-hidden
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            onError={() => setAvatarUrl('/icons/icon-192.png')}
-          />
-        </span>
-        <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '0.03em', fontFamily: 'var(--font-heading)' }}>
-          Sam&rsquo;Space
-        </span>
-      </button>
+          <span className="app-brand__avatar">
+            <img
+              src={avatarUrl}
+              alt=""
+              aria-hidden
+              onError={() => setAvatarUrl('/icons/icon-192.png')}
+            />
+          </span>
+          <span className="app-brand__copy">
+            <span className="app-brand__name">Sam&rsquo;Space</span>
+            <span className="app-brand__tagline">Personal workspace</span>
+          </span>
+        </button>
 
-      {/* ── Active Pomodoro Pill (PC) ── */}
-      {activeTimer && (
-        <div
-          className="v-pill-btn"
-          style={{
-            padding: '6px 12px 6px 10px', minHeight: 38,
-            borderColor: isFocus ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.14)',
-            background: isFocus ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.055)',
-            gap: 8, flexWrap: 'nowrap',
-          }}
-          aria-label={`Pomodoro timer: ${activeTimer.taskTitle}`}
-        >
-          <span
-            style={{
-              width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
-              background: isFocus ? '#fff' : 'var(--text-muted)',
-              animation: 'timerPulse 1.4s ease-in-out infinite',
-            }}
-          />
-          <span
-            style={{
-              fontSize: 12, fontWeight: 600, maxWidth: 110,
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              color: 'var(--text-primary)',
-            }}
-          >
-            {activeTimer.taskTitle}
-          </span>
-          <span
-            style={{
-              fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 800, flexShrink: 0,
-              color: isFocus ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            {isFocus ? '🎯' : '☕'} {formattedCountdown}
-          </span>
-          <div style={{ display: 'flex', gap: 4, flexShrink: 0, marginLeft: 2 }}>
-            <button
-              type="button"
-              onClick={isTimerRunning ? pauseTimer : resumeTimer}
-              className="v-circle-btn"
-              style={{ width: 26, height: 26 }}
-              aria-label={isTimerRunning ? 'Pause timer' : 'Resume timer'}
+        {/* ── Active Pomodoro Pill (PC) ── */}
+        {isPC && activeTimer && (
+          <div className="app-header__timer">
+            <span className={`timer-state-dot${isFocus ? '' : ' is-break'}`} aria-hidden="true" />
+            <span className="app-header__timer-label">{activeTimer.taskTitle}</span>
+            <span
+              className="app-header__timer-count"
+              role="timer"
+              aria-live="off"
+              aria-label={`${isFocus ? 'Focus' : 'Break'} timer, ${formattedCountdown} remaining`}
             >
-              {isTimerRunning ? <Pause size={11} /> : <Play size={11} />}
-            </button>
-            <button
-              type="button"
-              onClick={stopTimer}
-              className="v-circle-btn"
-              style={{ width: 26, height: 26 }}
-              aria-label="Stop timer"
-            >
-              <Square size={11} />
-            </button>
+              {formattedCountdown}
+            </span>
+            <div className="app-header__timer-controls">
+              <button
+                type="button"
+                onClick={isTimerRunning ? pauseTimer : resumeTimer}
+                className="v-circle-btn"
+                style={{ width: 26, height: 26 }}
+                aria-label={isTimerRunning ? 'Pause timer' : 'Resume timer'}
+              >
+                {isTimerRunning ? <Pause size={11} /> : <Play size={11} />}
+              </button>
+              <button
+                type="button"
+                onClick={stopTimer}
+                className="v-circle-btn"
+                style={{ width: 26, height: 26 }}
+                aria-label="Stop timer"
+              >
+                <Square size={11} />
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* ── Right Controls ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+      <div className="app-header__controls">
         <SyncBadge sync={sync} onOpenLogin={onOpenLogin} />
 
         {onOpenSettings && (

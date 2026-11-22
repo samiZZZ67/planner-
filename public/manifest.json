@@ -1,11 +1,11 @@
 {
   "name": "Sam'Space",
   "short_name": "Sam'Space",
-  "description": "Sam'Space - Personal productivity and workspace with offline-first sync and analytics.",
+  "description": "A private, offline-first workspace for daily plans, tasks, notes, and reading.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090a10",
-  "theme_color": "#090a10",
+  "background_color": "#11120f",
+  "theme_color": "#11120f",
   "orientation": "any",
   "icons": [
     {

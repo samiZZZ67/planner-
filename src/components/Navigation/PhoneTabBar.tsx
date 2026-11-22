@@ -32,44 +32,34 @@ const TABS: { id: TabType; label: string; icon: React.ReactNode }[] = [
 ];
 
 export function PhoneTabBar({ currentTab, onSelectTab }: PhoneTabBarProps) {
+  const activeButtonRef = React.useRef<HTMLButtonElement>(null);
   const {
     activeTimer, formattedCountdown, isFocus,
     isTimerRunning, pauseTimer, resumeTimer, stopTimer,
   } = useTimer();
 
+  React.useEffect(() => {
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    activeButtonRef.current?.scrollIntoView({ behavior, block: 'nearest', inline: 'nearest' });
+  }, [currentTab]);
+
   return (
-    <div
-      style={{
-        position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 50,
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)',
-        paddingInline: 8,
-        gap: 6,
-        pointerEvents: 'none',
-      }}
-    >
+    <div className="phone-nav-shell">
       {/* Floating Pomodoro Timer Pill */}
       {activeTimer && (
         <div
-          className="v-pill-btn"
-          style={{
-            pointerEvents: 'auto',
-            padding: '8px 14px',
-            background: isFocus ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.08)',
-            borderColor: isFocus ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.16)',
-            display: 'flex', alignItems: 'center', gap: 10,
-            maxWidth: 'min(92vw, 420px)',
-            boxShadow: '0 8px 30px rgba(0,0,0,0.5)',
-            flexShrink: 0,
-          }}
+          className="v-pill-btn phone-nav-timer"
+          role="group"
+          aria-label={`Pomodoro timer for ${activeTimer.taskTitle}`}
+          style={{ padding: '7px 10px', gap: 8, maxWidth: 'min(92vw, 420px)', flexShrink: 0 }}
         >
           {/* Pulse dot */}
           <span
             style={{
               width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
-              background: isFocus ? '#fff' : 'var(--text-muted)',
-              animation: 'timerPulse 1.4s ease-in-out infinite',
+              background: isFocus ? 'var(--accent)' : 'var(--text-muted)',
             }}
+            aria-hidden="true"
           />
           {/* Task name */}
           <span
@@ -88,8 +78,11 @@ export function PhoneTabBar({ currentTab, onSelectTab }: PhoneTabBarProps) {
               color: isFocus ? 'var(--text-primary)' : 'var(--text-secondary)',
               flexShrink: 0,
             }}
+            role="timer"
+            aria-live="off"
+            aria-label={`${isFocus ? 'Focus' : 'Break'} timer, ${formattedCountdown} remaining`}
           >
-            {isFocus ? '🎯' : '☕'} {formattedCountdown}
+            {formattedCountdown}
           </span>
           {/* Controls */}
           <div style={{ display: 'flex', gap: 4, flexShrink: 0, marginLeft: 'auto' }}>
@@ -116,23 +109,7 @@ export function PhoneTabBar({ currentTab, onSelectTab }: PhoneTabBarProps) {
       )}
 
       {/* Floating Capsule Dock */}
-      <nav
-        className="v-dock"
-        aria-label="Phone Navigation"
-        style={{
-          width: '100%',
-          maxWidth: 480,
-          height: 62,
-          display: 'flex',
-          alignItems: 'center',
-          overflowX: 'auto',
-          WebkitOverflowScrolling: 'touch',
-          scrollbarWidth: 'none',
-          padding: '0 6px',
-          gap: 2,
-          pointerEvents: 'auto',
-        }}
-      >
+      <nav className="v-dock phone-tab-bar" aria-label="Main navigation">
         {TABS.map(({ id, label, icon }) => {
           const isActive = currentTab === id;
           return (
@@ -140,34 +117,14 @@ export function PhoneTabBar({ currentTab, onSelectTab }: PhoneTabBarProps) {
               key={id}
               type="button"
               onClick={() => onSelectTab(id)}
+              className="phone-tab-button"
+              ref={isActive ? activeButtonRef : undefined}
               aria-label={label}
               aria-current={isActive ? 'page' : undefined}
-              style={{
-                display: 'flex', flexDirection: 'column',
-                alignItems: 'center', justifyContent: 'center',
-                gap: 3, padding: '6px 10px',
-                borderRadius: 14,
-                border: isActive
-                  ? '1.5px solid rgba(255,255,255,0.32)'
-                  : '1px solid transparent',
-                background: isActive ? 'rgba(255,255,255,0.10)' : 'transparent',
-                color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
-                cursor: 'pointer',
-                transition: 'background 0.15s ease, color 0.15s ease, border-color 0.15s ease',
-                minWidth: 56, flexShrink: 0,
-                outline: 'none',
-                WebkitTapHighlightColor: 'transparent',
-              }}
+              title={label}
             >
-              {icon}
-              <span
-                style={{
-                  fontSize: 10, fontWeight: isActive ? 700 : 600,
-                  letterSpacing: '0.02em', lineHeight: 1,
-                }}
-              >
-                {label}
-              </span>
+              <span aria-hidden="true">{icon}</span>
+              <span>{label}</span>
             </button>
           );
         })}

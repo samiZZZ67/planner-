@@ -51,10 +51,12 @@ const VALID_TABS: TabType[] = [
 ];
 
 const TAB_LABELS: Record<TabType, string> = {
-  todo: 'To-Do', plan: 'Day Plan', weekly: 'Weekly', monthly: 'Monthly',
-  add_task: 'Add Task', note: 'Note', diary: 'Diary', category: 'Category',
+  todo: 'To-Do List', plan: 'Day Planner', weekly: 'Weekly Plan', monthly: 'Monthly Plan',
+  add_task: 'Add Task', note: 'Notes', diary: 'Diary', category: 'Categories',
   books: 'Book Planner', analytics: 'Analytics', settings: 'Settings',
 };
+
+const TABS_WITH_SCREEN_HEADING = new Set<TabType>(['diary', 'analytics', 'settings']);
 
 const SESSION_TOKEN_KEY = 'np_session_token';
 const ACTIVE_TAB_SESSION_KEY = 'np_active_tab_session';
@@ -362,6 +364,12 @@ export default function SamsSpaceApp() {
     return () => window.removeEventListener('keydown', handler);
   }, [isPC, activeTimer, isTimerRunning, pauseTimer, resumeTimer, isLoginOpen]);
 
+  useEffect(() => {
+    if (!isMounted || !isAuthenticated) return;
+    window.scrollTo(0, 0);
+    document.getElementById('main-content')?.focus({ preventScroll: true });
+  }, [currentTab, isAuthenticated, isMounted]);
+
   /* ── Loading Splash ── */
   if (!isMounted || isAuthenticated === null) {
     return (
@@ -369,7 +377,7 @@ export default function SamsSpaceApp() {
         position: 'fixed', inset: 0, zIndex: 100,
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
-        background: '#0b0b0d', gap: 20,
+        background: 'var(--bg-void)', gap: 20,
       }}>
         <style>{`
           @keyframes splashPulse {
@@ -382,7 +390,7 @@ export default function SamsSpaceApp() {
           overflow: 'hidden', padding: 3,
           background: 'rgba(255,255,255,0.08)',
           border: '1px solid rgba(255,255,255,0.18)',
-          boxShadow: '0 0 40px rgba(201,201,204,0.14)',
+          boxShadow: '0 0 32px var(--accent-glow)',
           animation: 'splashPulse 2s ease-in-out infinite',
         }}>
           <img
@@ -392,7 +400,7 @@ export default function SamsSpaceApp() {
           />
         </div>
         <span style={{
-          color: 'rgba(255,255,255,0.6)', fontSize: 12,
+          color: 'var(--text-muted)', fontSize: 12,
           fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase',
         }}>
           Loading…
@@ -421,9 +429,8 @@ export default function SamsSpaceApp() {
 
   /* ── Main App ── */
   return (
-    <div
-      style={{ minHeight: '100dvh', position: 'relative', background: 'var(--bg-void)', overflowX: 'hidden' }}
-    >
+    <div className="app-root">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <ActionFeedbackHost />
       <div className="vision-room-bg" />
       <UpdateBanner />
@@ -440,17 +447,7 @@ export default function SamsSpaceApp() {
       />
 
       {/* Workspace */}
-      <div
-        style={{
-          position: 'relative', zIndex: 10,
-          width: '100%',
-          maxWidth: currentTab === 'analytics' ? 1060 : 980,
-          margin: '0 auto',
-          padding: isPhone ? '10px 12px 108px' : '18px 22px 72px',
-          display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-          transition: 'max-width 0.25s ease',
-        }}
-      >
+      <div className="app-workspace">
         {/* PC Vertical Dock */}
         {isPC && (
           <PCSidebar
@@ -460,44 +457,20 @@ export default function SamsSpaceApp() {
           />
         )}
 
-        {/* Glass Window */}
+        {/* Main workspace */}
         <main
-          className="v-window"
-          role="main"
+          id="main-content"
+          className="app-content-window"
           aria-label={TAB_LABELS[currentTab]}
-          style={{
-            flex: 1,
-            maxWidth: currentTab === 'analytics' ? 900 : 800,
-            width: '100%',
-            transition: 'max-width 0.25s ease',
-          }}
+          tabIndex={-1}
         >
-          {/* Scrollable Tab Strip */}
-          <div
-            className="v-tabs"
-            role="tablist"
-            aria-label="Application sections"
-          >
-            {VALID_TABS.map(id => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={currentTab === id}
-                aria-controls={`panel-${id}`}
-                className={`v-tab-btn${currentTab === id ? ' active' : ''}`}
-                onClick={() => setCurrentTab(id)}
-              >
-                {TAB_LABELS[id]}
-              </button>
-            ))}
-          </div>
-
+          {!TABS_WITH_SCREEN_HEADING.has(currentTab) && (
+            <h1 className="app-screen-heading">{TAB_LABELS[currentTab]}</h1>
+          )}
           {/* Screen Content */}
           <div
-            id={`panel-${currentTab}`}
-            role="tabpanel"
-            style={{ padding: isPhone ? '18px 14px 24px' : '28px 30px 36px' }}
+            id="screen-content"
+            className="app-screen-content"
           >
             <ErrorBoundary fallbackLabel={`${TAB_LABELS[currentTab]} encountered an error`}>
               <Suspense fallback={<TabSpinner />}>

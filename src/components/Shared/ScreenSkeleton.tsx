@@ -25,7 +25,7 @@ function Bone({ w = '100%', h = 16, r = 8, style }: SkeletonProps) {
         width: typeof w === 'number' ? w : w,
         height: h,
         borderRadius: r,
-        background: 'linear-gradient(90deg, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.055) 100%)',
+        background: 'linear-gradient(90deg, var(--surface-elevated) 0%, var(--surface-hover) 50%, var(--surface-elevated) 100%)',
         backgroundSize: '200% 100%',
         animation: 'skeletonShimmer 1.6s infinite ease-in-out',
         flexShrink: 0,
@@ -68,7 +68,7 @@ export function ScreenSkeleton({ rows = 4, showHeader = true }: ScreenSkeletonPr
             padding: '14px 16px',
             borderRadius: 16,
             border: '1px solid var(--surface-border)',
-            background: 'rgba(255,255,255,0.03)',
+            background: 'var(--v-glass-bg-subtle)',
             display: 'flex', flexDirection: 'column', gap: 10,
           }}
         >

@@ -444,8 +444,8 @@ export function AIPlanModal({
                   className="v-card"
                   style={{
                     padding: '12px 16px',
-                    background: 'rgba(56, 189, 248, 0.06)',
-                    borderColor: 'rgba(56, 189, 248, 0.3)',
+                    background: 'var(--accent-glow)',
+                    borderColor: 'var(--surface-border-bright)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,

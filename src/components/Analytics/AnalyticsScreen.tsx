@@ -550,9 +550,9 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                 fontWeight: 700,
                 padding: '3px 10px',
                 borderRadius: 999,
-                background: 'rgba(56, 189, 248, 0.15)',
+                background: 'var(--accent-glow)',
                 color: 'var(--accent-color)',
-                border: '1px solid var(--accent-glow)',
+                border: '1px solid var(--surface-border-bright)',
               }}
             >
               LIVE SYNC

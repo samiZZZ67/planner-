@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: "Sam'Space",
-  description: "Sam'Space - Personal productivity and workspace with cloud sync.",
+  description: "A private, offline-first workspace for daily plans, tasks, notes, and reading.",
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#000000',
+  themeColor: '#11120f',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
@@ -43,7 +43,7 @@ export default function RootLayout({
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className="h-full overflow-x-hidden font-body antialiased selection:bg-white selection:text-black">
+      <body className="h-full overflow-x-hidden font-body antialiased">
         {children}
       </body>
     </html>

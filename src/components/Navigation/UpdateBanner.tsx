@@ -21,9 +21,8 @@ export function UpdateBanner() {
     <div
       role="alert"
       style={{
-        background: 'linear-gradient(135deg, rgba(139,92,246,0.25), rgba(99,102,241,0.2))',
-        borderBottom: '1px solid rgba(139,92,246,0.3)',
-        backdropFilter: 'blur(12px)',
+        background: 'var(--surface-elevated)',
+        borderBottom: '1px solid var(--surface-border)',
         padding: '10px 20px',
         display: 'flex',
         alignItems: 'center',
@@ -34,7 +33,7 @@ export function UpdateBanner() {
         zIndex: 50,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'rgba(255,255,255,0.85)', fontWeight: 500 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 }}>
         <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />
         <span>New version of Sam'Space is ready — reload to update.</span>
       </div>

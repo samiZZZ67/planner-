@@ -236,9 +236,9 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
           {[32, 120, 32].map((w, i) => (
             <div key={i} style={{
               width: w, height: 36, borderRadius: 18,
-              background: 'rgba(255,255,255,0.07)',
+              background: 'var(--v-glass-bg-subtle)',
               animation: 'skeletonShimmer 1.6s infinite ease-in-out',
-              backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.055) 100%)',
+              backgroundImage: 'linear-gradient(90deg, var(--surface-elevated) 0%, var(--surface-hover) 50%, var(--surface-elevated) 100%)',
               backgroundSize: '200% 100%',
             }} />
           ))}
@@ -246,9 +246,9 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
         {[1,2,3,4].map(i => (
           <div key={i} style={{
             height: 72, borderRadius: 16,
-            background: 'rgba(255,255,255,0.04)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 100%)',
+            background: 'var(--v-glass-bg-subtle)',
+            border: '1px solid var(--surface-border)',
+            backgroundImage: 'linear-gradient(90deg, var(--surface-elevated) 0%, var(--surface-hover) 50%, var(--surface-elevated) 100%)',
             backgroundSize: '200% 100%',
             animation: `skeletonShimmer ${1.4 + i * 0.1}s infinite ease-in-out`,
           }} />
@@ -297,8 +297,8 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
           className="v-card"
           style={{
             padding: '12px 18px',
-            background: 'rgba(56, 189, 248, 0.08)',
-            borderColor: 'rgba(56, 189, 248, 0.3)',
+            background: 'var(--accent-glow)',
+            borderColor: 'var(--surface-border-bright)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',

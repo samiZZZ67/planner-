@@ -2623,7 +2623,7 @@ export function FreeLLMAssistant({
                           gap: 4,
                           padding: '4px 6px',
                           borderRadius: 8,
-                          background: isDark ? 'rgba(168, 85, 247, 0.2)' : 'rgba(168, 85, 247, 0.12)',
+                          background: 'var(--accent-glow)',
                         }}
                       >
                         <input
@@ -2779,8 +2779,8 @@ export function FreeLLMAssistant({
             <div
               style={{
                 padding: '12px 16px',
-                background: isDark ? 'rgba(20, 16, 36, 0.98)' : 'rgba(248, 250, 252, 0.98)',
-                borderBottom: '1px solid ' + (isDark ? 'rgba(168, 85, 247, 0.35)' : 'rgba(168, 85, 247, 0.25)'),
+                background: 'var(--surface-elevated)',
+                borderBottom: '1px solid var(--surface-border)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 10,

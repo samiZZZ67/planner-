@@ -717,18 +717,18 @@ export function TodoListScreen({
                   background: task.isCompleted
                     ? 'rgba(34, 197, 94, 0.05)'
                     : isCurrentTimerTask
-                    ? 'rgba(56, 189, 248, 0.08)'
+                    ? 'var(--accent-glow)'
                     : 'var(--v-glass-bg)',
                   border: `1.5px solid ${
                     task.isCompleted
                       ? 'rgba(34, 197, 94, 0.3)'
                       : isCurrentTimerTask
-                      ? 'rgba(56, 189, 248, 0.5)'
+                      ? 'var(--accent)'
                       : 'var(--v-glass-border)'
                   }`,
                   borderRadius: 14,
                   transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  boxShadow: isCurrentTimerTask ? '0 0 16px rgba(56, 189, 248, 0.2)' : 'var(--v-glass-shadow)',
+                  boxShadow: isCurrentTimerTask ? '0 0 0 2px var(--accent-glow)' : 'none',
                 }}
               >
                 {/* Main Row: Checkbox, Color bar, Title, and Pomodoro Button */}

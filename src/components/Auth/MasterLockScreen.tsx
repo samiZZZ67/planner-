@@ -56,7 +56,7 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))',
         background: 'var(--bg-void)',
-        backgroundImage: 'radial-gradient(ellipse at 50% -20%, rgba(201,201,204,0.07), transparent 50%)',
+        backgroundImage: 'radial-gradient(ellipse at 50% -20%, rgba(200,221,160,0.055), transparent 50%)',
       }}
     >
       <div className="vision-room-bg" />
@@ -68,7 +68,7 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
           padding: '40px 32px',
           display: 'flex', flexDirection: 'column', alignItems: 'center',
           position: 'relative', zIndex: 10,
-          borderRadius: 28,
+          borderRadius: 18,
           animation: 'vScaleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
@@ -125,6 +125,7 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
         {/* Error */}
         {error && (
           <div
+            id="lock-error"
             role="alert"
             style={{
               width: '100%', padding: '10px 14px', borderRadius: 12, marginBottom: 18,
