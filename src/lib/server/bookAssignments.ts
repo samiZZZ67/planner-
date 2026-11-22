@@ -78,7 +78,7 @@ export async function updateBookAssignment(assignment: BookAssignmentRecord) {
   const sql = getDb();
   if (sql) {
     await ensureSchema(sql);
-    const rows = await sql`UPDATE book_assignments SET status = ${assignment.status}, data = ${JSON.stringify(assignment)}::jsonb,
+    const rows = await sql`UPDATE book_assignments SET status = ${assignment.status}, scheduled_date = ${assignment.scheduledDate}, data = ${JSON.stringify(assignment)}::jsonb,
       updated_at = ${assignment.updatedAt} WHERE id = ${assignment.id} AND book_id = ${assignment.bookId} AND user_id = ${assignment.userId} RETURNING id`;
     if (!rows.length) throw new Error('Reading assignment not found.');
   }

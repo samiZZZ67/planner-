@@ -4,8 +4,62 @@ import { getSessionUser } from '@/lib/server/auth';
 import { getBook, listBookPages, updateBook } from '@/lib/server/books';
 import { listBookAssignments, updateBookAssignment } from '@/lib/server/bookAssignments';
 import { publishApprovedAssignment, publishLoadPlanPagesToTelegram } from '@/lib/server/telegram';
-import { listBookPublishJobs, updateBookPublishJob } from '@/lib/server/bookScheduler';
+import { listBookPublishJobs, rescheduleBookPublishJob, updateBookPublishJob } from '@/lib/server/bookScheduler';
 import { orderCompleteAssignmentPages } from '@/lib/server/books/sourceCoverage';
+import { getZonedDateString } from '@/lib/date/bookDeliverySchedule';
+import { normalizeTimeString } from '@/lib/date/ethiopianTime';
+import type { BookRecord } from '@/lib/books/types';
+
+function addScheduleDays(date: string, days: number) {
+  const shifted = new Date(`${date}T12:00:00.000Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + days);
+  return shifted.toISOString().slice(0, 10);
+}
+
+async function continueDailyScheduleAfterOverride(userId: string, book: BookRecord) {
+  const assignments = await listBookAssignments(userId, book.id);
+  const assignmentsByDay = new Map<number, typeof assignments>();
+
+  for (const assignment of assignments) {
+    const day = assignmentsByDay.get(assignment.dayNumber) || [];
+    day.push(assignment);
+    assignmentsByDay.set(assignment.dayNumber, day);
+  }
+
+  const pendingDays = [...assignmentsByDay.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, dayAssignments]) => dayAssignments.filter(assignment =>
+      assignment.status !== 'completed' &&
+      assignment.status !== 'superseded' &&
+      assignment.deliveryStatus !== 'cancelled' &&
+      assignment.deliveryStatus !== 'sent',
+    ))
+    .filter(dayAssignments => dayAssignments.length > 0);
+
+  let scheduledDate = addScheduleDays(getZonedDateString(Date.now(), book.timezone), 1);
+  for (const dayAssignments of pendingDays) {
+    for (const assignment of dayAssignments) {
+      if (assignment.scheduledDate === scheduledDate) continue;
+
+      const postingTime = normalizeTimeString(assignment.postingTime || book.postingTime || '08:00');
+      const updated = await updateBookAssignment({
+        ...assignment,
+        scheduledDate,
+        postingTime,
+        updatedAt: Date.now(),
+      });
+
+      if (
+        updated.status === 'approved' &&
+        !['failed', 'cancelled', 'sending'].includes(updated.deliveryStatus || '')
+      ) {
+        await rescheduleBookPublishJob(userId, book, updated, scheduledDate, postingTime);
+      }
+    }
+
+    scheduledDate = addScheduleDays(scheduledDate, 1);
+  }
+}
 
 export async function POST(request: Request, context: RouteContext<'/api/books/[id]/assignments/[assignmentId]/publish'>) {
   const session = await getSessionUser(request);
@@ -114,6 +168,16 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
       }
     }
 
+    let scheduleWarning: string | undefined;
+    if (isSendNow) {
+      try {
+        await continueDailyScheduleAfterOverride(session.userId, updatedBook);
+      } catch (scheduleError) {
+        scheduleWarning = scheduleError instanceof Error ? scheduleError.message : 'Could not advance the remaining daily schedule.';
+        console.error('[Publish] Could not continue daily schedule after manual override:', scheduleWarning);
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       delivery,
@@ -121,6 +185,7 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
       bot,
       book: updatedBook,
       quizSession: null,
+      scheduleWarning,
     });
   } catch (error) {
     const failure = error as Error & { delivery?: unknown };
