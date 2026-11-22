@@ -277,6 +277,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
   const [allMonthlyPlans, setAllMonthlyPlans] = useState<MonthlyPlan[]>([]);
   const [monthWeeklyPlans, setMonthWeeklyPlans] = useState<WeeklyPlan[]>([]);
   const [monthTasks, setMonthTasks] = useState<Task[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Calculate completion percentage
   const completionPercentage = useMemo(() => {
@@ -287,6 +288,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
 
   // Load monthly plan
   const loadMonthData = async () => {
+    setIsLoading(true);
     // 1. Active monthly plan
     const existing = await db.monthlyPlans.get(selectedMonth);
     if (existing && !existing.deleted) {
@@ -321,6 +323,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
       .filter(t => t.date.startsWith(selectedMonth) && !t.deleted)
       .toArray();
     setMonthTasks(tasks);
+    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -410,6 +413,34 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
   };
 
   const completedTasksCount = monthTasks.filter(t => t.isCompleted).length;
+
+  if (isLoading) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <style>{`@keyframes skeletonShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}`}</style>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          {[32, 150, 32].map((w, i) => (
+            <div key={i} style={{
+              width: w, height: 36, borderRadius: 18,
+              backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.055) 100%)',
+              backgroundSize: '200% 100%',
+              animation: 'skeletonShimmer 1.6s infinite ease-in-out',
+            }} />
+          ))}
+        </div>
+        {[1, 2, 3].map(i => (
+          <div key={i} style={{
+            height: 90, borderRadius: 18,
+            background: 'rgba(255,255,255,0.03)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.07) 50%, rgba(255,255,255,0.03) 100%)',
+            backgroundSize: '200% 100%',
+            animation: `skeletonShimmer ${1.5 + i * 0.1}s infinite ease-in-out`,
+          }} />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

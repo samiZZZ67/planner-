@@ -674,11 +674,29 @@ export function TodoListScreen({
       {/* ── 5. Individual Task Boxes ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {sortedTasks.length === 0 ? (
-          <div className="v-card" style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            <ListChecks size={36} style={{ marginBottom: 12, opacity: 0.35 }} />
-            <p style={{ fontSize: 14, margin: 0 }}>No tasks scheduled for {dayName.toLowerCase()}.</p>
-            <p style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
-              Click <strong>Full Form</strong> or <strong>Quick Add</strong> above to plan your focus slots.
+          <div
+            style={{
+              padding: '48px 24px',
+              textAlign: 'center',
+              display: 'flex', flexDirection: 'column',
+              alignItems: 'center', gap: 12,
+            }}
+          >
+            <div style={{
+              width: 56, height: 56, borderRadius: '50%',
+              background: 'rgba(255,255,255,0.055)',
+              border: '1px solid var(--surface-border)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              marginBottom: 4,
+            }}>
+              <ListChecks size={24} style={{ opacity: 0.45, color: 'var(--text-primary)' }} />
+            </div>
+            <p style={{ fontSize: 15, fontWeight: 600, margin: 0, color: 'var(--text-secondary)' }}>
+              Clear day
+            </p>
+            <p style={{ fontSize: 13, margin: 0, color: 'var(--text-muted)', maxWidth: '28ch', lineHeight: 1.5 }}>
+              No tasks for {dayName.toLowerCase()} — use <strong style={{ color: 'var(--text-secondary)' }}>Quick Add</strong> above
+              or switch to <strong style={{ color: 'var(--text-secondary)' }}>Add Task</strong> tab.
             </p>
           </div>
         ) : (

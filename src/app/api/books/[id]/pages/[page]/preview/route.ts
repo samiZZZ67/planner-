@@ -1,3 +1,4 @@
+import type { RouteContext } from '@/types';
 import fs from 'node:fs/promises';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';

@@ -335,3 +335,9 @@ export interface AIMessageItem {
   actions?: any[];
   userId?: string;
 }
+
+// Next.js Route Handler Context Type
+// Provides typed params from dynamic route segments
+export type RouteContext<_Path extends string = string> = {
+  params: Promise<Record<string, string>>;
+};

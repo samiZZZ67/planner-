@@ -44,12 +44,15 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
   const [weekTimeLogs, setTimeLogs] = useState<TimeLog[]>([]);
   const [monthlyPlan, setMonthlyPlan] = useState<MonthlyPlan | null>(null);
 
+  const [isLoading, setIsLoading] = React.useState(true);
+
   const wordCount = useMemo(() => countWords(prompt), [prompt]);
   const wordsNeeded = Math.max(0, 100 - wordCount);
   const isWordCountValid = wordCount >= 100;
 
   // Load weekly plan & metrics
   const loadWeekData = async () => {
+    setIsLoading(true);
     // 1. Load active plan for selected week
     const existing = await db.weeklyPlans.get(weekInfo.weekId);
     if (existing && !existing.deleted) {
@@ -91,6 +94,7 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
     // 5. Load associated monthly plan
     const mPlan = await db.monthlyPlans.get(weekInfo.monthId);
     setMonthlyPlan(mPlan || null);
+    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -195,6 +199,35 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
   const completionPct = weekTasks.length > 0 ? Math.round((completedTasksCount / weekTasks.length) * 100) : 0;
   const totalMinutesLogged = weekTimeLogs.reduce((acc, l) => acc + (l.minutes || 0), 0);
   const totalHoursLogged = Math.round((totalMinutesLogged / 60) * 10) / 10;
+
+  if (isLoading) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          {[32, 120, 32].map((w, i) => (
+            <div key={i} style={{
+              width: w, height: 36, borderRadius: 18,
+              background: 'rgba(255,255,255,0.07)',
+              animation: 'skeletonShimmer 1.6s infinite ease-in-out',
+              backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.055) 100%)',
+              backgroundSize: '200% 100%',
+            }} />
+          ))}
+        </div>
+        {[1,2,3,4].map(i => (
+          <div key={i} style={{
+            height: 72, borderRadius: 16,
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 100%)',
+            backgroundSize: '200% 100%',
+            animation: `skeletonShimmer ${1.4 + i * 0.1}s infinite ease-in-out`,
+          }} />
+        ))}
+        <style>{`@keyframes skeletonShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}`}</style>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

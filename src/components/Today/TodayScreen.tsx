@@ -1,3 +1,7 @@
+/**
+ * @deprecated Superseded by TodoListScreen. Retained for reference.
+ * Do not add new features here.
+ */
 'use client';
 
 import React, { useState, useEffect } from 'react';

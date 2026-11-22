@@ -1,6 +1,15 @@
 'use client';
 
+/**
+ * FreeLLMAssistant — Multimodal AI Chat Assistant with Voice, Image & Video Generation.
+ *
+ * Architecture note: Types live in ./types.ts, pure utils in ./utils.ts.
+ * This file owns all stateful logic and render.
+ */
+
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+
+
 import {
   Moon,
   Sparkles,
@@ -46,6 +55,8 @@ import {
   Edit2,
 } from 'lucide-react';
 import { FormattedMessage } from '@/components/Chat/FormattedMessage';
+
+
 import { TelegramQuickSend } from './TelegramQuickSend';
 import { apiFetch } from '@/lib/api/apiClient';
 import {

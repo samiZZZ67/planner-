@@ -1,3 +1,4 @@
+import type { RouteContext } from '@/types';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';
 import { getBook, listBookPages } from '@/lib/server/books';
