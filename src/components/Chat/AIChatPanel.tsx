@@ -9,7 +9,7 @@ import {
   Maximize2, Minimize2, Check, CheckSquare, PlusCircle,
   Menu, Plus, Search, Edit2, Square, Mic, MicOff,
   Volume2, VolumeX, Paperclip, FileText, Image as ImageIcon,
-  Play, Pause, LoaderCircle, Sliders, Headphones, Radio, Copy
+  Play, Pause, LoaderCircle, Sliders, Headphones, Radio, Copy, MoreHorizontal
 } from 'lucide-react';
 import type { Task, Section, WeeklyPlan, MonthlyPlan, AIConversation, AIMessageItem } from '@/types';
 import { apiFetch } from '@/lib/api/apiClient';
@@ -130,6 +130,29 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
   // ── Layout & Sidebar States ──
   const [isMaximized, setIsMaximized] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(!isPhone);
+  const headerActionsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!headerActionsRef.current?.contains(event.target as Node)) {
+        if (headerActionsRef.current) headerActionsRef.current.open = false;
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !headerActionsRef.current?.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      headerActionsRef.current.open = false;
+      headerActionsRef.current.querySelector('summary')?.focus();
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape, true);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape, true);
+    };
+  }, []);
 
   // ── Conversation & History States ──
   const [conversations, setConversations] = useState<AIConversation[]>([]);
@@ -2065,17 +2088,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
         {/* ── Main Chat Stream Area ── */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0 }}>
           {/* ── 1. Sam's AI Header ── */}
-          <div
-            style={{
-              padding: '14px 18px',
-              borderBottom: '1.5px solid var(--v-glass-border-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div className="chat-panel-header">
+            <div className="chat-panel-header__identity">
               {/* Single Functional Sidebar Hamburger Button */}
               <button
                 type="button"
@@ -2117,91 +2131,82 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                 />
               </div>
 
-              <div style={{ minWidth: 0 }}>
+              <div className="chat-panel-header__brand">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="font-bloody" style={{ fontSize: 16, fontWeight: 700, letterSpacing: '0.02em' }}>
+                  <span className="font-bloody chat-panel-header__title" style={{ fontSize: 16, fontWeight: 700, letterSpacing: '0.02em' }}>
                     Sam’s AI
                   </span>
                   <span style={{ fontSize: 9.5, padding: '1px 6px', borderRadius: 4, background: 'var(--accent-glow)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', fontWeight: 600 }}>
                     AI
                   </span>
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div className="chat-panel-header__subtitle">
                   Sam'Space · {activeProviderName}
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-              {/* Hands-Free Live Voice Call Toggle */}
-              <button
-                type="button"
-                onClick={toggleLiveVoiceCall}
-                className="v-circle-btn"
-                style={{
-                  width: 32,
-                  height: 32,
-                  color: isLiveCallActive ? '#ffffff' : undefined,
-                  borderColor: isLiveCallActive ? 'rgba(255, 255, 255, 0.6)' : undefined,
-                  background: isLiveCallActive ? 'rgba(255, 255, 255, 0.2)' : undefined,
-                  boxShadow: isLiveCallActive ? '0 0 12px rgba(255, 255, 255, 0.3)' : undefined,
-                }}
-                title={isLiveCallActive ? "End Live Voice Call" : "Start Live Voice Call (Hands-Free Duplex)"}
-                aria-label="Live Voice Call"
-              >
-                <Headphones size={13} />
-              </button>
-
-              {/* Voice & Speech Settings Toggle */}
-              <button
-                type="button"
-                onClick={() => setIsVoiceSettingsOpen(prev => !prev)}
-                className="v-circle-btn"
-                style={{
-                  width: 32,
-                  height: 32,
-                  color: isVoiceSettingsOpen ? '#ffffff' : undefined,
-                  borderColor: isVoiceSettingsOpen ? 'rgba(255, 255, 255, 0.4)' : undefined,
-                  background: isVoiceSettingsOpen ? 'rgba(255, 255, 255, 0.15)' : undefined,
-                }}
-                title="Voice & Speech Settings"
-                aria-label="Voice & Speech Settings"
-              >
-                <Volume2 size={13} />
-              </button>
-
-              {/* Expand / Minimize Toggle */}
-              <button
-                type="button"
-                onClick={() => setIsMaximized(prev => !prev)}
-                className="v-circle-btn"
-                style={{ width: 32, height: 32 }}
-                title={isMaximized ? "Restore window" : "Maximize window"}
-                aria-label="Maximize / Minimize"
-              >
-                {isMaximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-              </button>
-
-              {/* Close Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  stopLiveVoiceCall();
-                  onClose();
-                }}
-                className="v-circle-btn"
-                style={{ width: 32, height: 32 }}
-                title="Close Sam’s AI (Esc)"
-                aria-label="Close"
-              >
-                <X size={14} />
-              </button>
-            </div>
+            <details className="chat-panel-header__actions" ref={headerActionsRef}>
+              <summary className="v-circle-btn chat-panel-header__trigger" aria-label="AI panel actions" title="AI panel actions">
+                <MoreHorizontal size={18} />
+              </summary>
+              <div className="chat-panel-header__action-list" role="group" aria-label="AI panel actions">
+                <button
+                  type="button"
+                  className={`chat-panel-header__action${isLiveCallActive ? ' is-active' : ''}`}
+                  onClick={() => {
+                    if (headerActionsRef.current) headerActionsRef.current.open = false;
+                    toggleLiveVoiceCall();
+                  }}
+                  aria-pressed={isLiveCallActive}
+                >
+                  <Headphones size={15} />
+                  <span>{isLiveCallActive ? 'End live voice call' : 'Start live voice call'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`chat-panel-header__action${isVoiceSettingsOpen ? ' is-active' : ''}`}
+                  onClick={() => {
+                    if (headerActionsRef.current) headerActionsRef.current.open = false;
+                    setIsVoiceSettingsOpen(prev => !prev);
+                  }}
+                  aria-expanded={isVoiceSettingsOpen}
+                  aria-controls="voice-settings-drawer"
+                >
+                  <Volume2 size={15} />
+                  <span>{isVoiceSettingsOpen ? 'Close voice settings' : 'Voice & speech settings'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="chat-panel-header__action"
+                  onClick={() => {
+                    if (headerActionsRef.current) headerActionsRef.current.open = false;
+                    setIsMaximized(prev => !prev);
+                  }}
+                >
+                  {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                  <span>{isMaximized ? 'Restore window' : 'Maximize window'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="chat-panel-header__action chat-panel-header__action--close"
+                  onClick={() => {
+                    if (headerActionsRef.current) headerActionsRef.current.open = false;
+                    stopLiveVoiceCall();
+                    onClose();
+                  }}
+                >
+                  <X size={15} />
+                  <span>Close Sam’s AI</span>
+                </button>
+              </div>
+            </details>
           </div>
 
           {/* Voice Settings Drawer */}
           {isVoiceSettingsOpen && (
             <div
+              id="voice-settings-drawer"
               style={{
                 padding: '12px 16px',
                 background: isDark ? 'rgba(20, 20, 35, 0.95)' : 'rgba(245, 247, 250, 0.97)',
