@@ -1,15 +1,15 @@
-import { sendChatCompletionWithFallback, getGatewayConfig } from './freellm/gateway';
+import { executeAIRequestWithFallback } from './ai/providers';
 import { sanitizeUtf8 } from './telegramFormatter';
 import type { BookAssignmentRecord, BookPageRecord, BookRecord, BookStudyNotes } from '../books/types';
 
 function parseJson(content: string) {
   const start = content.indexOf('{');
   const end = content.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('FreeLLM did not return study notes as JSON.');
+  if (start < 0 || end <= start) throw new Error('The website AI provider did not return study notes as JSON.');
   try {
     return JSON.parse(content.slice(start, end + 1));
   } catch {
-    throw new Error('FreeLLM returned invalid study-note JSON. No notes were saved.');
+    throw new Error('The website AI provider returned invalid study-note JSON. No notes were saved.');
   }
 }
 
@@ -34,16 +34,16 @@ export function validateStudyNotes(raw: any, assignment: BookAssignmentRecord): 
   })) : [];
   const notes = sanitizeUtf8(String(raw?.notes || '').trim());
   if (!summary || summary.length > 1600 || keyConcepts.length === 0 || !notes || notes.length > 5000) {
-    throw new Error('FreeLLM returned incomplete study notes. No notes were saved.');
+    throw new Error('The website AI provider returned incomplete study notes. No notes were saved.');
   }
   if (definitions.some((item: any) => !item.term || !item.explanation || !inRange(item.pdfPage))) {
-    throw new Error('FreeLLM returned a definition with an invalid page citation. No notes were saved.');
+    throw new Error('The website AI provider returned a definition with an invalid page citation. No notes were saved.');
   }
   if (!example.situation || !example.conceptInAction || !example.lesson || (example.kind === 'source' ? !inRange(example.pdfPage) || !/source|book|pdf page/i.test(example.sourceDisclosure) : !/hypothetical|illustrative/i.test(example.sourceDisclosure))) {
     throw new Error('Use a page-cited real example from the book, or clearly label a practical application as illustrative. No notes were saved.');
   }
   if (questions.length < 2 || questions.length > 25 || questions.some(item => !item.question || !item.answer || !item.pdfPages.length || item.pdfPages.some(page => !inRange(page)))) {
-    throw new Error('FreeLLM returned review questions without valid source page citations. No notes were saved.');
+    throw new Error('Sam’s AI returned review questions without valid source page citations. No notes were saved.');
   }
   return { summary, keyConcepts, definitions, example, questions, notes };
 }
@@ -53,6 +53,7 @@ export async function generateAssignmentStudyNotes(options: {
   assignment: BookAssignmentRecord;
   pages: BookPageRecord[];
   model?: string;
+  preferredProvider?: string;
 }) {
   const { book, assignment, pages } = options;
   if (!pages.length) {
@@ -105,19 +106,16 @@ export async function generateAssignmentStudyNotes(options: {
     }));
   }
 
-  const model = options.model?.trim() || getGatewayConfig().defaultModel || 'auto';
   try {
-    const result = await sendChatCompletionWithFallback({
-      model,
-      temperature: 0.2,
-      messages: [
-        { role: 'system', content: 'Write supplemental study material grounded only in the supplied original page text. Never replace, rewrite, quote extensively from, or insert content into the source reading. Return only valid JSON: {"summary":"concise concept summary","keyConcepts":["..."],"definitions":[{"term":"...","explanation":"...","pdfPage":number}],"example":{"kind":"source or illustrative","situation":"...","conceptInAction":"...","lesson":"...","sourceDisclosure":"...","pdfPage":number},"questions":[{"question":"...","answer":"...","pdfPages":[number]}],"notes":"concise study notes"}. Prefer a real-world case or example explicitly described in the supplied book pages; set kind to source, include its supplied PDF page in pdfPage, and identify it as an example from the source. Never invent details or present an unverified event as fact. If the supplied text has no real case, give a useful practical application of the concept, set kind to illustrative, and disclose that it is hypothetical/illustrative. Include 2 or 3 answerable review questions with source PDF pages. Cite only supplied PDF page numbers.' },
-        { role: 'user', content: JSON.stringify({ book: { title: sanitizeUtf8(book.title), author: sanitizeUtf8(book.author || '') }, assignment: { day: assignment.dayNumber, date: assignment.scheduledDate, pageRange: [assignment.startPdfPage, assignment.endPdfPage], concepts: assignment.concepts }, sourcePages: sampledPages.map(page => ({ pdfPage: page.pdfPage, text: sanitizeUtf8(page.text) })) }) },
-      ],
-    });
-    const fields = validateStudyNotes(parseJson(result.content), assignment);
+    const result = await executeAIRequestWithFallback(
+      JSON.stringify({ book: { title: sanitizeUtf8(book.title), author: sanitizeUtf8(book.author || '') }, assignment: { day: assignment.dayNumber, date: assignment.scheduledDate, pageRange: [assignment.startPdfPage, assignment.endPdfPage], concepts: assignment.concepts }, sourcePages: sampledPages.map(page => ({ pdfPage: page.pdfPage, text: sanitizeUtf8(page.text) })) }),
+      'Write supplemental study material grounded only in the supplied original page text. Never replace, rewrite, quote extensively from, or insert content into the source reading. Return only valid JSON: {"summary":"concise concept summary","keyConcepts":["..."],"definitions":[{"term":"...","explanation":"...","pdfPage":number}],"example":{"kind":"source or illustrative","situation":"...","conceptInAction":"...","lesson":"...","sourceDisclosure":"...","pdfPage":number},"questions":[{"question":"...","answer":"...","pdfPages":[number]}],"notes":"concise study notes"}. Prefer a real-world case or example explicitly described in the supplied book pages; set kind to source, include its supplied PDF page in pdfPage, and identify it as an example from the source. Never invent details or present an unverified event as fact. If the supplied text has no real case, give a useful practical application of the concept, set kind to illustrative, and disclose that it is hypothetical/illustrative. Include 2 or 3 answerable review questions with source PDF pages. Cite only supplied PDF page numbers.',
+      options.preferredProvider,
+      { jsonMode: true },
+    );
+    const fields = validateStudyNotes(parseJson(result.text), assignment);
     const studyNotes: BookStudyNotes = { ...fields, generatedByModel: result.model, generatedAt: Date.now() };
-    return { studyNotes, model: result.model, provider: result.providerUsed };
+    return { studyNotes, model: result.model, provider: result.provider };
   } catch (err: any) {
     console.warn(`[StudyNotes] AI study notes generation error (${err?.message}); constructing grounded fallback:`, err);
     // Grounded deterministic fallback

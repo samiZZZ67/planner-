@@ -335,11 +335,10 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     setNotice('');
     setGeneratingPlanBookId(book.id);
     try {
-      const model = localStorage.getItem('np_freellm_selected_model') || 'auto';
       const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/assignments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model }),
+        body: JSON.stringify({}),
         signal: controller.signal,
       });
       const data = await response.json();

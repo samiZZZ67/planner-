@@ -3,8 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';
 import { getBook, listBookPages, updateBook } from '@/lib/server/books';
 import { listBookAssignments, replaceDraftAssignments } from '@/lib/server/bookAssignments';
-import { generateConceptReadingPlan, generateFlexibleReadingPlan } from '@/lib/server/readingPlan';
-import { getModelById } from '@/lib/server/freellm/catalog';
+import { generateConceptReadingPlan } from '@/lib/server/readingPlan';
 
 export async function GET(request: Request, context: RouteContext<'/api/books/[id]/assignments'>) {
   const session = await getSessionUser(request);
@@ -48,13 +47,7 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
     return NextResponse.json({ error: `All pages up to ${book.endPage} are already completed and delivered.` }, { status: 400 });
   }
 
-  const model = typeof body.model === 'string' ? body.model.trim() : 'auto';
-  if (model !== 'auto') {
-    const modelInfo = getModelById(model);
-    if (!modelInfo || !modelInfo.capabilities.some(capability => capability === 'text' || capability === 'reasoning')) {
-      return NextResponse.json({ error: 'Choose a text-capable model from the existing FreeLLM model list.' }, { status: 400 });
-    }
-  }
+  const preferredProvider = typeof body.preferredProvider === 'string' ? body.preferredProvider.trim() : undefined;
 
   try {
     const pages = await listBookPages(session.userId, id, book.startPage, book.endPage);
@@ -63,7 +56,7 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
       pages,
       sectionsPerDay,
       postingTimes,
-      model,
+      preferredProvider,
       startFromPage: startPlanningPage,
       signal: request.signal,
     });

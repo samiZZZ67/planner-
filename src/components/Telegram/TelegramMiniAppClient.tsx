@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Script from 'next/script';
-import { AlertTriangle, LoaderCircle, Moon, RotateCcw } from 'lucide-react';
-import { FreeLLMAssistant } from '@/components/FreeLLM/FreeLLMAssistant';
+import { AlertTriangle, LoaderCircle, RotateCcw, Sparkles } from 'lucide-react';
+import { AIChatPanel } from '@/components/Chat/AIChatPanel';
+import { getApiUrl } from '@/lib/api/apiClient';
 
 interface TelegramWebApp {
   initData: string;
@@ -15,6 +16,7 @@ interface TelegramWebApp {
   disableVerticalSwipes?: () => void;
   onEvent?: (eventType: string, handler: () => void) => void;
   offEvent?: (eventType: string, handler: () => void) => void;
+  close?: () => void;
 }
 
 declare global {
@@ -32,9 +34,9 @@ function LoadingScreen({ label }: { label: string }) {
   return (
     <div className="telegram-mini-app-gate">
       <div className="telegram-mini-app-card">
-        <span className="telegram-mini-app-mark"><Moon size={20} /></span>
+        <span className="telegram-mini-app-mark"><Sparkles size={20} /></span>
         <LoaderCircle className="telegram-mini-app-spinner" size={19} />
-        <div className="telegram-mini-app-title">AI Models</div>
+        <div className="telegram-mini-app-title">Sam’s AI</div>
         <div className="telegram-mini-app-copy">{label}</div>
       </div>
     </div>
@@ -51,7 +53,7 @@ export function TelegramMiniAppClient() {
     if (!webApp) {
       setAuthState({
         status: 'error',
-        message: 'Open AI Models from the Planner bot in Telegram to start a secure session.',
+        message: 'Open Sam’s AI from the Planner bot in Telegram to start a secure session.',
       });
       return;
     }
@@ -74,10 +76,13 @@ export function TelegramMiniAppClient() {
 
     setAuthState({ status: 'loading' });
     try {
-      const response = await fetch('/api/telegram/mini-app/auth', {
+      const authUrl = getApiUrl('/api/telegram/mini-app/auth');
+      const isCrossOrigin = new URL(authUrl, window.location.href).origin !== window.location.origin;
+      const response = await fetch(authUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+        // Cross-origin Mini Apps use the returned bearer token; cookies may be blocked in Telegram WebViews.
+        credentials: isCrossOrigin ? 'omit' : 'include',
         cache: 'no-store',
         body: JSON.stringify({ initData: webApp.initData }),
       });
@@ -156,7 +161,7 @@ export function TelegramMiniAppClient() {
           <div className="telegram-mini-app-gate">
             <div className="telegram-mini-app-card">
               <span className="telegram-mini-app-mark"><AlertTriangle size={20} /></span>
-              <div className="telegram-mini-app-title">Could not open AI Models</div>
+              <div className="telegram-mini-app-title">Could not open Sam’s AI</div>
               <div className="telegram-mini-app-copy">{authState.message}</div>
               <button className="telegram-mini-app-retry" onClick={() => setAttempt(value => value + 1)}>
                 <RotateCcw size={15} /> Try again
@@ -165,7 +170,13 @@ export function TelegramMiniAppClient() {
           </div>
         )}
         {authState.status === 'ready' && (
-          <FreeLLMAssistant isPhone miniAppMode theme={authState.theme} />
+          <AIChatPanel
+            isOpen
+            onClose={() => window.Telegram?.WebApp?.close?.()}
+            currentDate={new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Addis_Ababa' })}
+            isPhone
+            theme={authState.theme}
+          />
         )}
       </main>
       <style jsx global>{`

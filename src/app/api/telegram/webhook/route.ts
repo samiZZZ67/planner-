@@ -28,7 +28,7 @@ async function sendStartExperience(chatId: string | number, firstName?: string):
   const greeting = firstName ? ` ${escapeTelegramHtml(firstName)}` : '';
   await sendTelegramMessageWithKeyboard(
     String(chatId),
-    `<b>Welcome${greeting}!</b>\nChat with Moon here, or choose a website AI provider. Your conversations are saved privately to your Telegram account.\n\nSend any message to begin. Use /help to see commands.`,
+    `<b>Welcome${greeting}!</b>\nChat with Sam’s AI here, or choose a website AI provider. The bot uses the same Planner AI tools as the website. Your conversations are saved privately to your Telegram account.\n\nSend any message to begin. Use /help to see commands.`,
     [
       [{ text: 'Choose AI provider', callback_data: 'tgai:models:0' }],
       [{ text: 'New chat', callback_data: 'tgai:new' }, { text: 'Chat help', callback_data: 'tgai:help' }],

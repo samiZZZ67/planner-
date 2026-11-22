@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { sendChatCompletionWithFallback } from './freellm/gateway';
-import { getGatewayConfig } from './freellm/gateway';
+import { executeAIRequestWithFallback } from './ai/providers';
 import { defaultPostingTimes, type BookAssignmentRecord, type BookConcept, type BookPageRecord, type BookRecord } from '../books/types';
 
 export interface PlannedSection extends BookConcept {
@@ -12,11 +11,11 @@ export interface PlannedSection extends BookConcept {
 function parseJson(content: string): any {
   const start = content.indexOf('{');
   const end = content.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('The selected FreeLLM model did not return the required JSON plan.');
+  if (start < 0 || end <= start) throw new Error('The selected website AI provider did not return the required JSON plan.');
   try {
     return JSON.parse(content.slice(start, end + 1));
   } catch {
-    throw new Error('The selected FreeLLM model returned an invalid JSON plan. No assignments were saved.');
+    throw new Error('The selected website AI provider returned an invalid JSON plan. No assignments were saved.');
   }
 }
 
@@ -39,30 +38,30 @@ function pageBatches(pages: BookPageRecord[]) {
 }
 
 export function validateChunkSections(raw: any, pages: BookPageRecord[], firstId: number): PlannedSection[] {
-  if (!Array.isArray(raw?.sections) || raw.sections.length === 0) throw new Error('FreeLLM did not identify any reading sections. No schedule was saved.');
+  if (!Array.isArray(raw?.sections) || raw.sections.length === 0) throw new Error('Sam’s AI did not identify any reading sections. No schedule was saved.');
   const sections: PlannedSection[] = [];
   let nextPage = pages[0].pdfPage;
   for (const item of raw.sections) {
     const startPage = Number(item.startPage);
     const endPage = Number(item.endPage);
     if (!Number.isInteger(startPage) || !Number.isInteger(endPage) || startPage !== nextPage || endPage < startPage || endPage > pages[pages.length - 1].pdfPage) {
-      throw new Error('FreeLLM returned section ranges with a gap, overlap, or out-of-range page. No schedule was saved.');
+      throw new Error('Sam’s AI returned section ranges with a gap, overlap, or out-of-range page. No schedule was saved.');
     }
     const title = String(item.title || '').trim().slice(0, 180);
     const concept = String(item.concept || '').trim().slice(0, 700);
     const estimatedMinutes = Number(item.estimatedMinutes);
     if (!title || !concept || !Number.isFinite(estimatedMinutes) || estimatedMinutes < 1 || estimatedMinutes > 1440) {
-      throw new Error('FreeLLM returned an incomplete concept section. No schedule was saved.');
+      throw new Error('Sam’s AI returned an incomplete concept section. No schedule was saved.');
     }
     sections.push({ id: `section-${firstId + sections.length}`, title, concept, estimatedMinutes: Math.ceil(estimatedMinutes), startPage, endPage });
     nextPage = endPage + 1;
   }
-  if (nextPage !== pages[pages.length - 1].pdfPage + 1) throw new Error('FreeLLM did not assign every selected PDF page to a concept section. No schedule was saved.');
+  if (nextPage !== pages[pages.length - 1].pdfPage + 1) throw new Error('Sam’s AI did not assign every selected PDF page to a concept section. No schedule was saved.');
   return sections;
 }
 
 export function validateDayGroups(raw: any, sections: PlannedSection[], durationDays: number, studyMinutes: number) {
-  if (!Array.isArray(raw?.days) || raw.days.length === 0) throw new Error('FreeLLM did not return reading days. No schedule was saved.');
+  if (!Array.isArray(raw?.days) || raw.days.length === 0) throw new Error('Sam’s AI did not return reading days. No schedule was saved.');
   const orderedIds = sections.map(section => section.id);
   const seen: string[] = [];
   const days: Array<{ dayNumber: number; sectionIds: string[]; rationale: string; sections: PlannedSection[]; estimatedMinutes: number }> = raw.days.map((day: any) => {
@@ -70,11 +69,11 @@ export function validateDayGroups(raw: any, sections: PlannedSection[], duration
     const sectionIds: string[] = Array.isArray(day.sectionIds) ? day.sectionIds.map((id: unknown) => String(id)) : [];
     const rationale = String(day.rationale || '').trim().slice(0, 600);
     if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > durationDays || !sectionIds.length || !rationale) {
-      throw new Error('FreeLLM returned an invalid day assignment. No schedule was saved.');
+      throw new Error('Sam’s AI returned an invalid day assignment. No schedule was saved.');
     }
     seen.push(...sectionIds);
     const selected = sectionIds.map(id => sections.find(section => section.id === id));
-    if (selected.some(section => !section)) throw new Error('FreeLLM referenced an unknown concept section. No schedule was saved.');
+    if (selected.some(section => !section)) throw new Error('Sam’s AI referenced an unknown concept section. No schedule was saved.');
     const concrete = selected as PlannedSection[];
     const pageSorted = [...concrete].sort((a, b) => a.startPage - b.startPage);
     for (let i = 1; i < pageSorted.length; i += 1) {
@@ -84,7 +83,7 @@ export function validateDayGroups(raw: any, sections: PlannedSection[], duration
     return { dayNumber, sectionIds, rationale, sections: pageSorted, estimatedMinutes: minutes };
   }).sort((a: any, b: any) => a.dayNumber - b.dayNumber);
 
-  if (new Set(days.map((day: any) => day.dayNumber)).size !== days.length) throw new Error('FreeLLM returned duplicate day numbers. No schedule was saved.');
+  if (new Set(days.map((day: any) => day.dayNumber)).size !== days.length) throw new Error('Sam’s AI returned duplicate day numbers. No schedule was saved.');
   if (seen.length !== orderedIds.length || seen.some((id, index) => id !== orderedIds[index])) {
     throw new Error('The proposed day plan did not include every concept section exactly once in book order. No schedule was saved.');
   }
@@ -106,6 +105,7 @@ export interface ConceptReadingPlanOptions {
   sectionsPerDay?: number;
   postingTimes?: string[];
   model?: string;
+  preferredProvider?: string;
   startFromPage?: number;
   signal?: AbortSignal;
 }
@@ -257,10 +257,9 @@ export async function generateConceptReadingPlan(options: ConceptReadingPlanOpti
   const durationDays = Math.max(1, book.durationDays || 30);
   const targetTotalSections = Math.min(relevantPages.length, durationDays * sectionsPerDay);
 
-  const model = options.model?.trim() || getGatewayConfig().defaultModel || 'auto';
   let sections: PlannedSection[] = [];
-  let modelUsed = model;
-  let providerUsed = 'FreeLLM';
+  let modelUsed = 'grounded-section-fallback';
+  let providerUsed = "Sam's AI fallback";
 
   // Analyze extracted source in bounded batches for books of any size. The
   // fallback below follows headings and concept boundaries rather than equal page slices.
@@ -269,26 +268,18 @@ export async function generateConceptReadingPlan(options: ConceptReadingPlanOpti
       const batches = pageBatches(relevantPages);
       for (const batch of batches) {
         if (options.signal?.aborted) throw new Error('Operation was cancelled by the user.');
-        const result = await sendChatCompletionWithFallback({
-          model,
-          temperature: 0.1,
-          messages: [
-            {
-              role: 'system',
-              content: 'Analyze only the supplied page text. Identify coherent concepts, chapter or section boundaries, and how difficult each concept is to study. Do not rewrite or reproduce the source text. Return only valid JSON: {"sections":[{"startPage":number,"endPage":number,"title":"...","concept":"...","estimatedMinutes":number}]}. The sections must partition every supplied PDF page exactly once, in order, and must not split an explanation mid-concept. Estimate minutes for careful reading of the source pages.',
-            },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                book: { title: book.title, author: book.author },
-                pages: batch.map(page => ({ pdfPage: page.pdfPage, text: page.text })),
-              }),
-            },
-          ],
-        });
+        const result = await executeAIRequestWithFallback(
+          JSON.stringify({
+            book: { title: book.title, author: book.author },
+            pages: batch.map(page => ({ pdfPage: page.pdfPage, text: page.text })),
+          }),
+          'Analyze only the supplied page text. Identify coherent concepts, chapter or section boundaries, and how difficult each concept is to study. Do not rewrite or reproduce the source text. Return only valid JSON: {"sections":[{"startPage":number,"endPage":number,"title":"...","concept":"...","estimatedMinutes":number}]}. The sections must partition every supplied PDF page exactly once, in order, and must not split an explanation mid-concept. Estimate minutes for careful reading of the source pages.',
+          options.preferredProvider,
+          { jsonMode: true },
+        );
         modelUsed = result.model;
-        providerUsed = result.providerUsed;
-        const parsed = parseJson(result.content);
+        providerUsed = result.provider;
+        const parsed = parseJson(result.text);
         sections.push(...validateChunkSections(parsed, batch, sections.length + 1));
       }
     } catch (aiErr: any) {
@@ -395,6 +386,7 @@ export async function generateFlexibleReadingPlan(options: {
   sectionsPerDay?: number;
   postingTimes?: string[];
   model?: string;
+  preferredProvider?: string;
   startFromPage?: number;
   signal?: AbortSignal;
 }) {

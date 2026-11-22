@@ -15,7 +15,6 @@ if (keyPropertiesFile.exists()) {
 android {
     namespace = "com.samsspace.sams_space"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

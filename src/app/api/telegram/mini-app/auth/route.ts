@@ -43,7 +43,7 @@ export async function POST(request: Request) {
       }, { status: 403 });
     }
 
-    // The planner and FreeLLM history currently use the existing single-owner account.
+    // The planner and main Sam's AI history use the existing single-owner account.
     // The allowlist ensures only approved Telegram accounts receive that session.
     const token = await createSessionToken('owner', MINI_APP_SESSION_TTL_MS);
     const response = NextResponse.json({ ok: true, token, expiresInSeconds: MINI_APP_SESSION_TTL_MS / 1000 });

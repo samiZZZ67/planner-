@@ -122,7 +122,7 @@ export async function configureTelegramMiniAppMenuButton(): Promise<void> {
   await telegramCall<boolean>('setChatMenuButton', {
     menu_button: {
       type: 'web_app',
-      text: 'AI Models',
+      text: "Sam's AI",
       web_app: { url },
     },
   });
@@ -133,8 +133,8 @@ export async function sendTelegramMiniAppLaunchMessage(chatId: string | number):
   const url = getTelegramMiniAppUrl();
   return sendTelegramMessageWithKeyboard(
     String(chatId),
-    'Open Planner AI to choose a model and continue your conversations.',
-    [[{ text: 'Open AI Models', web_app: { url } }]],
+    'Open Sam’s AI to chat and manage your Planner tasks.',
+    [[{ text: "Open Sam's AI", web_app: { url } }]],
   );
 }
 

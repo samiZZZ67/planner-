@@ -4,7 +4,6 @@ import { extractPdfRange } from './books/pdfExtraction';
 import { listBookAssignments, replaceDraftAssignments, updateBookAssignment } from './bookAssignments';
 import { generateConceptReadingPlan } from './readingPlan';
 import { generateAssignmentStudyNotes, validateStudyNotes } from './studyNotes';
-import { getModelById } from './freellm/catalog';
 import { checkTelegramChannel, listRecentTelegramSends, listTelegramDeliveries, publishApprovedAssignment, publishLoadPlanPagesToTelegram, sendTelegramTextToChannel, setTelegramRuntimeConfig } from './telegram';
 import { getPublishingPaused, listBookPublishJobs, makeBookPublishJob, rescheduleBookPublishJob, setPublishingPaused, updateBookPublishJob, upsertBookPublishJob } from './bookScheduler';
 import type { BookAssignmentRecord, BookRecord } from '../books/types';
@@ -194,13 +193,6 @@ function selectedAssignment(assignments: BookAssignmentRecord[], date: string, t
   return uncompleted || assignments[0] || null;
 }
 
-function validateModel(model: string) {
-  const info = getModelById(model);
-  if (!info || !info.capabilities.some(capability => capability === 'text' || capability === 'reasoning')) {
-    throw new Error('Select a text-capable model from Moon’s existing configured FreeLLM model list.');
-  }
-}
-
 async function ownedBook(userId: string, text: string) {
   const books = await listBooks(userId);
   if (!books.length) throw new Error('You have no saved books yet. Add a PDF in Book Planner first.');
@@ -212,8 +204,9 @@ async function ownedBook(userId: string, text: string) {
 export async function executeMoonBookIntent(
   userId: string,
   text: string,
-  model: string,
-  messages?: any[]
+  _legacyModel?: string,
+  messages?: any[],
+  preferredProvider?: string,
 ): Promise<{ handled: boolean; content: string }> {
   const intent = detectMoonBookIntent(text);
   if (!intent) return { handled: false, content: '' };
@@ -258,8 +251,8 @@ export async function executeMoonBookIntent(
     return {
       handled: true,
       content: isReferential
-        ? `🚀 Previous Explanation Delivered to Telegram!\n\n• Recipient: ${result.channel}\n• Message Sent: "${previewSnippet}"\n• Telegram Message ID: ${result.messageId}\n• Delivery Receipt ID: ${result.receiptId}\n• Timestamp: ${new Date().toISOString()}\n\nMoon retrieved the previous explanation from your conversation and successfully delivered it via Telegram Bot API.`
-        : `🚀 Telegram Message Delivered Successfully!\n\n• Recipient: ${result.channel}\n• Message Sent: "${previewSnippet}"\n• Telegram Message ID: ${result.messageId}\n• Delivery Receipt ID: ${result.receiptId}\n• Timestamp: ${new Date().toISOString()}\n\nMoon confirmed acceptance directly via Telegram Bot API.`
+        ? `🚀 Previous Explanation Delivered to Telegram!\n\n• Recipient: ${result.channel}\n• Message Sent: "${previewSnippet}"\n• Telegram Message ID: ${result.messageId}\n• Delivery Receipt ID: ${result.receiptId}\n• Timestamp: ${new Date().toISOString()}\n\nSam’s AI retrieved the previous explanation from this conversation and confirmed acceptance from the Telegram Bot API.`
+        : `🚀 Telegram Message Delivered Successfully!\n\n• Recipient: ${result.channel}\n• Message Sent: "${previewSnippet}"\n• Telegram Message ID: ${result.messageId}\n• Delivery Receipt ID: ${result.receiptId}\n• Timestamp: ${new Date().toISOString()}\n\nSam’s AI confirmed acceptance directly from the Telegram Bot API.`
     };
   }
   if (intent === 'delivery_status') {
@@ -306,7 +299,7 @@ export async function executeMoonBookIntent(
     const books = await listBooks(userId);
     const rows = await Promise.all(books.map(async book => ({ book, assignments: await listBookAssignments(userId, book.id) })));
     const schedule = rows.flatMap(({ book, assignments }) => assignments.map(assignment => `${book.title} — ${assignment.scheduledDate}, PDF pages ${assignment.startPdfPage}–${assignment.endPdfPage}, ${assignment.status}${assignment.studyNotes ? ', notes saved' : ', notes not generated'}`));
-    return { handled: true, content: schedule.length ? `Saved reading schedule:\n${schedule.join('\n')}` : 'No reading assignments are saved yet. Extract a book and ask Moon to generate a reading plan.' };
+    return { handled: true, content: schedule.length ? `Saved reading schedule:\n${schedule.join('\n')}` : 'No reading assignments are saved yet. Extract a book and ask Sam’s AI to generate a reading plan.' };
   }
   if (intent === 'search_gutenberg') {
     const query = text.replace(/^(?:search|find|browse|lookup)?\s*(?:on\s+)?(?:gutenberg|gutendex|public domain)?\s*[:\-]?\s*/i, '').trim();
@@ -367,7 +360,7 @@ export async function executeMoonBookIntent(
     if (intent === 'send_load_plan') {
       return {
         handled: true,
-        content: `📖 No saved books found in Book Planner yet. Upload a PDF book and extract its pages first so Moon can send daily sections based on the load plan!\n\n💡 In the meantime, you can send any message directly using:\n\`Post to Telegram: your message\``,
+        content: `📖 No saved books found in Book Planner yet. Upload a PDF book and extract its pages first so Sam’s AI can send daily sections based on the load plan!\n\n💡 You can also send a message with:\n\`Post to Telegram: your message\``,
       };
     }
     throw error;
@@ -410,11 +403,10 @@ export async function executeMoonBookIntent(
   }
 
   if (intent === 'plan') {
-    validateModel(model);
     if (book.extractionStatus !== 'completed') throw new Error('Complete extraction and review OCR pages before generating the reading plan.');
     if (assignments.some(item => item.status === 'approved' || item.status === 'completed')) throw new Error('There are approved or completed assignments. I will preserve them; return them to draft before replacing the plan.');
     const pages = await listBookPages(userId, book.id, book.startPage, book.endPage);
-    const plan = await generateConceptReadingPlan({ book, pages, model });
+    const plan = await generateConceptReadingPlan({ book, pages, preferredProvider });
     await replaceDraftAssignments(userId, book.id, plan.assignments);
     await updateBook({ ...book, status: 'draft' });
     return { handled: true, content: `Created ${plan.assignments.length} draft reading assignments for ${book.title} using ${plan.model} via ${plan.provider}. ${plan.issues.join(' ')}`.trim() };
@@ -423,9 +415,8 @@ export async function executeMoonBookIntent(
   const targetDate = intent === 'prepare' || (intent === 'reschedule' && /\btomorrow\b/i.test(text)) ? tomorrow : today;
   let assignment = selectedAssignment(assignments, targetDate, text);
   if ((intent === 'prepare' || intent === 'send_load_plan' || intent === 'publish') && !assignment && book.extractionStatus === 'completed') {
-    validateModel(model);
     const pages = await listBookPages(userId, book.id, book.startPage, book.endPage);
-    const plan = await generateConceptReadingPlan({ book, pages, model });
+    const plan = await generateConceptReadingPlan({ book, pages, preferredProvider });
     await replaceDraftAssignments(userId, book.id, plan.assignments);
     assignments = plan.assignments;
     assignment = selectedAssignment(assignments, targetDate, text);
@@ -439,10 +430,9 @@ export async function executeMoonBookIntent(
   }
 
   if (intent === 'prepare' || intent === 'notes') {
-    validateModel(model);
     if (assignment.status === 'approved' || assignment.status === 'completed') return { handled: true, content: `Assignment for ${assignment.scheduledDate} is ${assignment.status}; I left its notes unchanged.` };
     const pages = await listBookPages(userId, book.id, assignment.startPdfPage, assignment.endPdfPage);
-    const generated = await generateAssignmentStudyNotes({ book, assignment, pages, model });
+    const generated = await generateAssignmentStudyNotes({ book, assignment, pages, preferredProvider });
     const saved = await updateBookAssignment({ ...assignment, studyNotes: generated.studyNotes, updatedAt: Date.now() });
     return { handled: true, content: `Prepared draft study notes for ${book.title}, ${saved.scheduledDate}, PDF pages ${saved.startPdfPage}–${saved.endPdfPage}, using ${generated.model} via ${generated.provider}. The assignment is still a draft; nothing was approved or published.` };
   }
@@ -507,7 +497,7 @@ export async function executeMoonBookIntent(
 
     return {
       handled: true,
-      content: `🚀 Telegram Delivery Confirmed!\n\nMoon has posted the extracted pages for Day ${assignment.dayNumber} directly to the Telegram bot channel.\n\n📖 Book: ${book.title}${book.author ? ` (${book.author})` : ''}\n📅 Reading Load Plan: Day ${assignment.dayNumber} · ${assignment.scheduledDate}\n📄 PDF Pages: ${assignment.startPdfPage}–${assignment.endPdfPage} (${pages.length} page${pages.length === 1 ? '' : 's'} sent)\n💡 Concepts: ${assignment.concepts?.map(c => c.title).join(', ') || 'General Reading'}\n📢 Channel: ${deliveryResult.channel}\n🤖 Bot: ${deliveryResult.bot}\n📬 Telegram Message ID(s): ${deliveryResult.telegramMessageIds.join(', ')}`,
+      content: `🚀 Telegram Delivery Confirmed!\n\nSam’s AI posted the extracted pages for Day ${assignment.dayNumber} directly to the Telegram bot channel.\n\n📖 Book: ${book.title}${book.author ? ` (${book.author})` : ''}\n📅 Reading Load Plan: Day ${assignment.dayNumber} · ${assignment.scheduledDate}\n📄 PDF Pages: ${assignment.startPdfPage}–${assignment.endPdfPage} (${pages.length} page${pages.length === 1 ? '' : 's'} sent)\n💡 Concepts: ${assignment.concepts?.map(c => c.title).join(', ') || 'General Reading'}\n📢 Channel: ${deliveryResult.channel}\n🤖 Bot: ${deliveryResult.bot}\n📬 Telegram Message ID(s): ${deliveryResult.telegramMessageIds.join(', ')}`,
     };
   }
 

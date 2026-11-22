@@ -4,7 +4,6 @@ import { getSessionUser } from '@/lib/server/auth';
 import { getBook, listBookPages } from '@/lib/server/books';
 import { listBookAssignments, updateBookAssignment } from '@/lib/server/bookAssignments';
 import { generateAssignmentStudyNotes, validateStudyNotes } from '@/lib/server/studyNotes';
-import { getModelById } from '@/lib/server/freellm/catalog';
 import { makeBookPublishJob, upsertBookPublishJob } from '@/lib/server/bookScheduler';
 
 async function getOwnedAssignment(userId: string, bookId: string, assignmentId: string) {
@@ -25,14 +24,10 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
     return NextResponse.json({ error: 'Approved or completed assignments are locked. Return this assignment to draft before regenerating its notes.' }, { status: 409 });
   }
   const body = await request.json().catch(() => ({}));
-  const model = typeof body.model === 'string' ? body.model.trim() : 'auto';
-  const modelInfo = getModelById(model);
-  if (!modelInfo || !modelInfo.capabilities.some(capability => capability === 'text' || capability === 'reasoning')) {
-    return NextResponse.json({ error: 'Choose a text-capable model from the existing FreeLLM model list.' }, { status: 400 });
-  }
+  const preferredProvider = typeof body.preferredProvider === 'string' ? body.preferredProvider.trim() : undefined;
   try {
     const pages = await listBookPages(session.userId, id, owned.assignment.startPdfPage, owned.assignment.endPdfPage);
-    const generated = await generateAssignmentStudyNotes({ book: owned.book, assignment: owned.assignment, pages, model });
+    const generated = await generateAssignmentStudyNotes({ book: owned.book, assignment: owned.assignment, pages, preferredProvider });
     const assignment = await updateBookAssignment({ ...owned.assignment, studyNotes: generated.studyNotes, updatedAt: Date.now() });
     return NextResponse.json({ assignment, model: generated.model, provider: generated.provider });
   } catch (error) {

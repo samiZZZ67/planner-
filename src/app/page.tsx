@@ -34,7 +34,6 @@ const BookPlannerScreen = lazy(() => import('@/components/Books/BookPlannerScree
 const AnalyticsScreen   = lazy(() => import('@/components/Analytics/AnalyticsScreen').then(m => ({ default: m.AnalyticsScreen })));
 const SettingsScreen    = lazy(() => import('@/components/Settings/SettingsScreen').then(m => ({ default: m.SettingsScreen })));
 const AIChatPanel       = lazy(() => import('@/components/Chat/AIChatPanel').then(m => ({ default: m.AIChatPanel })));
-const FreeLLMAssistant  = lazy(() => import('@/components/FreeLLM/FreeLLMAssistant').then(m => ({ default: m.FreeLLMAssistant })));
 
 /* ─────────────────────────────────────────────────── */
 
@@ -554,17 +553,6 @@ export default function SamsSpaceApp() {
 
       {/* AI Chat Panel */}
       {aiChatNode}
-
-      {/* FreeLLM Moon Assistant (always present, collapsed by default) */}
-      <Suspense fallback={null}>
-        <FreeLLMAssistant
-          isPhone={isPhone}
-          theme={theme}
-          currentTab={currentTab}
-          onNavigateTab={setCurrentTab}
-          currentDate={currentDate}
-        />
-      </Suspense>
     </div>
   );
 }

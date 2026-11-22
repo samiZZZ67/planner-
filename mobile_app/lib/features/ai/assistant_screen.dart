@@ -17,7 +17,6 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   final _scroll = ScrollController();
   final List<JsonMap> _messages = [];
   bool _loading = true, _sending = false;
-  String _assistant = 'sams_ai';
   String _conversationId = DateTime.now().millisecondsSinceEpoch.toString();
   String? _error;
 
@@ -55,7 +54,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
           .dio
           .get<Map<String, dynamic>>(
             '/api/ai/history',
-            queryParameters: {'assistant': _assistant},
+            queryParameters: {'assistant': 'sams_ai'},
           );
       final data = response.data ?? {};
       final conversations = (data['conversations'] as List? ?? [])
@@ -64,16 +63,10 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       if (conversations.isNotEmpty) {
         final conversation = conversations.first;
         _conversationId = conversation['id']?.toString() ?? _id();
-        if (_assistant == 'freellm') {
-          _messages.addAll(
-            (conversation['messages'] as List? ?? []).map(jsonMap),
-          );
-        } else {
-          final byConversation = jsonMap(data['messages']);
-          _messages.addAll(
-            (byConversation[_conversationId] as List? ?? []).map(jsonMap),
-          );
-        }
+        final byConversation = jsonMap(data['messages']);
+        _messages.addAll(
+          (byConversation[_conversationId] as List? ?? []).map(jsonMap),
+        );
       } else {
         _conversationId = _id();
       }
@@ -101,34 +94,23 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       'updatedAt': now,
       'createdAt': now,
     };
-    if (_assistant == 'freellm') {
-      await api.post<void>(
-        '/api/ai/history',
-        data: {
-          'assistant': 'freellm',
-          'action': 'save_conversation',
-          'conversation': {...conversation, 'messages': _messages},
-        },
-      );
-    } else {
+    await api.post<void>(
+      '/api/ai/history',
+      data: {
+        'assistant': 'sams_ai',
+        'action': 'save_conversation',
+        'conversation': conversation,
+      },
+    );
+    for (final message in _messages) {
       await api.post<void>(
         '/api/ai/history',
         data: {
           'assistant': 'sams_ai',
-          'action': 'save_conversation',
-          'conversation': conversation,
+          'action': 'save_message',
+          'message': message,
         },
       );
-      for (final message in _messages) {
-        await api.post<void>(
-          '/api/ai/history',
-          data: {
-            'assistant': 'sams_ai',
-            'action': 'save_message',
-            'message': message,
-          },
-        );
-      }
     }
   }
 
@@ -149,28 +131,25 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       _error = null;
     });
     try {
-      JsonMap? contextData;
-      if (_assistant == 'sams_ai') {
-        final date = traditionalDayKey();
-        final db = ref.read(localDatabaseProvider);
-        final tasks = await db.getRecords('tasks', dateKey: date);
-        final sections = await db.getRecords('sections');
-        contextData = {
-          'currentDate': date,
-          'todayTasks': tasks.where((e) => e['deleted'] != true).toList(),
-          'sections': sections.where((e) => e['deleted'] != true).toList(),
-        };
-      }
+      final date = traditionalDayKey();
+      final db = ref.read(localDatabaseProvider);
+      final tasks = await db.getRecords('tasks', dateKey: date);
+      final sections = await db.getRecords('sections');
+      final contextData = {
+        'currentDate': date,
+        'todayTasks': tasks.where((e) => e['deleted'] != true).toList(),
+        'sections': sections.where((e) => e['deleted'] != true).toList(),
+      };
       final response = await ref
           .read(apiClientProvider)
           .dio
           .post<Map<String, dynamic>>(
-            _assistant == 'freellm' ? '/api/ai/freellm/chat' : '/api/ai/chat',
+            '/api/ai/chat',
             data: {
               'messages': _messages
                   .map((m) => {'role': m['role'], 'content': m['content']})
                   .toList(),
-              'context': ?contextData,
+              'context': contextData,
               'stream': false,
             },
             options: Options(receiveTimeout: const Duration(minutes: 2)),
@@ -187,8 +166,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       };
       if (mounted) setState(() => _messages.add(assistantMessage));
       await _saveHistory();
-      if (_assistant == 'sams_ai' &&
-          (response.data?['actions'] as List? ?? []).isNotEmpty) {
+      if ((response.data?['actions'] as List? ?? []).isNotEmpty) {
         await ref.read(syncControllerProvider.notifier).sync();
         ref.invalidate(allTasksProvider);
       }
@@ -232,17 +210,9 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
-              DropdownButton<String>(
-                value: _assistant,
-                underline: const SizedBox.shrink(),
-                items: const [
-                  DropdownMenuItem(value: 'sams_ai', child: Text("Sam's AI")),
-                  DropdownMenuItem(value: 'freellm', child: Text('Moon AI')),
-                ],
-                onChanged: (value) {
-                  if (value != null) setState(() => _assistant = value);
-                  _loadHistory();
-                },
+              Text(
+                "Sam's AI",
+                style: Theme.of(context).textTheme.labelLarge,
               ),
               IconButton(
                 onPressed: _newConversation,
@@ -258,10 +228,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      _error ??
-                          (_assistant == 'sams_ai'
-                              ? 'Ask about your plan, progress, or next task.'
-                              : 'Ask a question or request an image or video from Moon AI.'),
+                      _error ?? 'Ask Sam’s AI about your plan, progress, or next task.',
                       textAlign: TextAlign.center,
                     ),
                   ),
