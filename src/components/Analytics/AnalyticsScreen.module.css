@@ -1,0 +1,107 @@
+.toolbar {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.toolbarTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.toolbarTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  line-height: 1;
+}
+
+.toolbarActions,
+.viewToolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewToolbar {
+  overflow-x: auto;
+  padding: 2px 1px 4px;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.viewToolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.iconButton,
+.viewButton {
+  display: inline-flex;
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: visible;
+}
+
+.viewButton:focus-visible,
+.iconButton:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+.dayToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+
+.dayToggle:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -2px;
+}
+
+.dayChevron {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  cursor: inherit;
+}
+
+@media (pointer: coarse) {
+  .iconButton,
+  .viewButton {
+    flex-basis: 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 420px) {
+  .toolbar {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .viewToolbar {
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+}

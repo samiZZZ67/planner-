@@ -1,0 +1,401 @@
+.overlay {
+  position: fixed;
+  z-index: 1400;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--text-primary);
+  background: var(--v-app-bg, #101114);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px clamp(14px, 2.6vw, 36px);
+  border-bottom: 1px solid var(--surface-border);
+  background: var(--surface);
+}
+
+.headerTitle {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.headerTitle h2 {
+  overflow: hidden;
+  margin: 0;
+  font-size: clamp(18px, 2.2vw, 25px);
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weekLabel {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weekStatus {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid var(--surface-border-bright);
+  border-radius: 999px;
+  color: var(--accent-color);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.main {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: auto auto minmax(220px, 1fr);
+  gap: 12px;
+  width: 100%;
+  min-height: 0;
+  padding: 14px clamp(12px, 2.4vw, 36px) 16px;
+  overflow-y: auto;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.metricCard {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.metricCard svg {
+  grid-row: span 2;
+  width: 18px;
+  height: 18px;
+  color: var(--accent-color);
+}
+
+.metricCard span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metricCard strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: clamp(16px, 2vw, 21px);
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.weekNavigation,
+.metricSwitch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.weekNavigation {
+  min-width: 0;
+}
+
+.iconButton {
+  display: inline-flex;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  color: var(--text-primary);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.iconButton:hover:not(:disabled) {
+  border-color: var(--surface-border-bright);
+  background: var(--surface-hover);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.iconButton:focus-visible,
+.weekSelect:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+.weekSelect {
+  width: clamp(150px, 24vw, 300px);
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  color: var(--text-primary);
+  background: var(--surface);
+  font: 600 13px/1.2 var(--font-body);
+  cursor: pointer;
+}
+
+.weekSelect option {
+  color: var(--text-primary);
+  background: var(--surface);
+}
+
+.selected {
+  border-color: var(--accent-color);
+  color: var(--ink);
+  background: var(--accent-color);
+}
+
+.selected:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--accent-color);
+}
+
+.chartPanel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px clamp(12px, 2vw, 24px) 10px;
+  border: 1px solid var(--surface-border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.chartHeading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 2px 8px;
+}
+
+.chartHeading h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(13px, 1.7vw, 17px);
+  letter-spacing: 0.04em;
+}
+
+.chartHeading strong {
+  color: var(--accent-color);
+  font: 700 clamp(17px, 2vw, 23px)/1 var(--font-mono, monospace);
+  white-space: nowrap;
+}
+
+.plot {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.emptyState {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.emptyState svg {
+  color: var(--accent-color);
+}
+
+.emptyState strong {
+  color: var(--text-primary);
+}
+
+.emptyState span {
+  font-size: 12px;
+}
+
+.tooltip {
+  min-width: 145px;
+  padding: 10px 12px;
+  border: 1px solid var(--surface-border-bright);
+  border-radius: 10px;
+  color: var(--text-primary);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-card);
+}
+
+.tooltipLabel {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tooltipRow,
+.tooltipName {
+  display: flex;
+  align-items: center;
+}
+
+.tooltipRow {
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.tooltipName {
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.tooltipDot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+}
+
+@media (max-width: 640px) {
+  .header {
+    min-height: 56px;
+    gap: 8px;
+    padding-inline: 12px;
+  }
+
+  .headerTitle {
+    flex-wrap: wrap;
+    gap: 5px 8px;
+  }
+
+  .weekLabel {
+    font-size: 11px;
+  }
+
+  .weekStatus {
+    padding: 3px 6px;
+    font-size: 8px;
+  }
+
+  .main {
+    grid-template-rows: auto auto minmax(220px, 1fr);
+    gap: 9px;
+    padding: 10px 10px 12px;
+  }
+
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .metricCard {
+    padding: 7px 9px;
+  }
+
+  .metricCard span {
+    font-size: 8px;
+  }
+
+  .controls {
+    gap: 8px;
+  }
+
+  .weekNavigation,
+  .metricSwitch {
+    gap: 5px;
+  }
+
+  .iconButton {
+    flex-basis: 40px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+
+  .weekSelect {
+    width: auto;
+    max-width: min(42vw, 210px);
+    flex: 1 1 auto;
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+
+  .chartPanel {
+    padding: 10px 8px 6px;
+    border-radius: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .weekStatus {
+    display: none;
+  }
+
+  .metricSwitch {
+    display: flex;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .weekNavigation {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+
+@media (pointer: coarse) {
+  .iconButton {
+    flex-basis: 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+}

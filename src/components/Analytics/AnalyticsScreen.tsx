@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
+import styles from './AnalyticsScreen.module.css';
 import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line,
   XAxis, YAxis, CartesianGrid, Tooltip
@@ -517,191 +518,77 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
   const dailyRankWeekObj = availableWeeks.find(w => w.startDate === dailyRankingWeekStart) || availableWeeks[0];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%' }}>
 
       {/* ── 1. HEADER & CONTROLS ── */}
-      <div
-        className="v-card"
-        style={{
-          padding: isPhone ? '18px 16px' : '24px 28px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 16,
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <h1
-              className="font-bloody"
-              style={{
-                fontSize: isPhone ? 28 : 38,
-                margin: 0,
-                lineHeight: 1,
-                color: 'var(--text-primary)',
-              }}
+      <div className={`v-card ${styles.toolbar}`}>
+        <div className={styles.toolbarTop}>
+          <h1 className={`font-bloody ${styles.toolbarTitle}`}>ANALYTICS</h1>
+          <div className={styles.toolbarActions}>
+            <button
+              type="button"
+              onClick={() => setIsFullScreenGraph(true)}
+              className={`v-pill-btn v-pill-btn-primary ${styles.iconButton}`}
+              aria-label="Open full-screen analytics graph"
+              aria-haspopup="dialog"
             >
-              ANALYTICS
-            </h1>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                padding: '3px 10px',
-                borderRadius: 999,
-                background: 'var(--accent-glow)',
-                color: 'var(--accent-color)',
-                border: '1px solid var(--surface-border-bright)',
-              }}
+              <Maximize2 size={17} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsExpandedGraphs(prev => !prev)}
+              className={`v-pill-btn ${styles.iconButton}`}
+              aria-label={isExpandedGraphs ? 'Compress analytics graphs' : 'Expand analytics graphs'}
+              aria-pressed={isExpandedGraphs}
             >
-              LIVE SYNC
-            </span>
+              {isExpandedGraphs ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+            </button>
           </div>
-          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-            Track hours taken, completed tasks, Pomodoro sessions, and peak focus
-          </p>
         </div>
 
-        {/* Top Action Buttons: Fullscreen Daily Graph & Compress/Expand */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setIsFullScreenGraph(true)}
-            className="v-pill-btn v-pill-btn-primary"
-            style={{ padding: '8px 16px', fontSize: 13, gap: 7, fontWeight: 700 }}
-            title="Open Dedicated Full-Screen Daily Graph with Week Navigation"
-          >
-            <Maximize2 size={14} />
-            <span>Full-Screen Daily Graph</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsExpandedGraphs(prev => !prev)}
-            className="v-pill-btn"
-            style={{ padding: '8px 16px', fontSize: 13, gap: 8 }}
-            title={isExpandedGraphs ? 'Compress Graphs' : 'Expand Graphs'}
-          >
-            {isExpandedGraphs ? (
-              <>
-                <Minimize2 size={15} style={{ color: 'var(--accent-color)' }} />
-                <span>Compress</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 size={15} style={{ color: 'var(--accent-color)' }} />
-                <span>Expand</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* ── 2. EXPANDABLE BUTTONS (Days, Weeks, Months, Year, Weekly Ranking, Daily Ranking) ── */}
-      <div
-        className="v-card"
-        style={{
-          padding: '12px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10,
-        }}
-      >
-        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
-          EXPANDABLE ANALYTICS VIEWS
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            flexWrap: 'wrap',
-          }}
-        >
-          {/* Days button */}
+        <div className={styles.viewToolbar} role="group" aria-label="Analytics views">
           <button
             type="button"
             onClick={() => handleTabClick('days')}
-            className={`v-pill-btn${activeTab === 'days' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
-            style={{ padding: '8px 16px', fontSize: 13, fontWeight: 700, gap: 6 }}
-          >
-            <Calendar size={14} />
-            <span>Days</span>
-            {activeTab === 'days' && (isSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-          </button>
-
-          {/* Weeks button */}
+            className={`v-pill-btn ${styles.viewButton}${activeTab === 'days' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
+            aria-label="Daily analytics"
+            aria-pressed={activeTab === 'days' && isSectionOpen}
+          ><Calendar size={17} aria-hidden="true" /></button>
           <button
             type="button"
             onClick={() => handleTabClick('weeks')}
-            className={`v-pill-btn${activeTab === 'weeks' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
-            style={{ padding: '8px 16px', fontSize: 13, fontWeight: 700, gap: 6 }}
-          >
-            <Layers size={14} />
-            <span>Weeks</span>
-            {activeTab === 'weeks' && (isSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-          </button>
-
-          {/* Months button */}
+            className={`v-pill-btn ${styles.viewButton}${activeTab === 'weeks' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
+            aria-label="Weekly analytics"
+            aria-pressed={activeTab === 'weeks' && isSectionOpen}
+          ><Layers size={17} aria-hidden="true" /></button>
           <button
             type="button"
             onClick={() => handleTabClick('months')}
-            className={`v-pill-btn${activeTab === 'months' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
-            style={{ padding: '8px 16px', fontSize: 13, fontWeight: 700, gap: 6 }}
-          >
-            <BarChart3 size={14} />
-            <span>Months</span>
-            {activeTab === 'months' && (isSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-          </button>
-
-          {/* Year button */}
+            className={`v-pill-btn ${styles.viewButton}${activeTab === 'months' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
+            aria-label="Monthly analytics"
+            aria-pressed={activeTab === 'months' && isSectionOpen}
+          ><BarChart3 size={17} aria-hidden="true" /></button>
           <button
             type="button"
             onClick={() => handleTabClick('year')}
-            className={`v-pill-btn${activeTab === 'year' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
-            style={{ padding: '8px 16px', fontSize: 13, fontWeight: 700, gap: 6 }}
-          >
-            <Award size={14} />
-            <span>Year</span>
-            {activeTab === 'year' && (isSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-          </button>
-
-          {/* ── WEEKLY & DAILY RANKING BUTTONS ── */}
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => handleTabClick('ranking')}
-              className={`v-pill-btn${activeTab === 'ranking' && rankingSubTab === 'weekly' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
-              style={{
-                padding: '8px 16px',
-                fontSize: 13,
-                fontWeight: 700,
-                gap: 6,
-              }}
-            >
-              <Trophy size={14} />
-              <span>Weekly Ranking</span>
-              {activeTab === 'ranking' && rankingSubTab === 'weekly' && (isSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('daily_ranking')}
-              className={`v-pill-btn${activeTab === 'ranking' && rankingSubTab === 'daily' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
-              style={{
-                padding: '8px 16px',
-                fontSize: 13,
-                fontWeight: 700,
-                gap: 6,
-              }}
-            >
-              <Medal size={14} />
-              <span>Daily Ranking</span>
-              {activeTab === 'ranking' && rankingSubTab === 'daily' && (isSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-            </button>
-          </div>
+            className={`v-pill-btn ${styles.viewButton}${activeTab === 'year' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
+            aria-label="Yearly analytics"
+            aria-pressed={activeTab === 'year' && isSectionOpen}
+          ><Award size={17} aria-hidden="true" /></button>
+          <button
+            type="button"
+            onClick={() => handleTabClick('ranking')}
+            className={`v-pill-btn ${styles.viewButton}${activeTab === 'ranking' && rankingSubTab === 'weekly' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
+            aria-label="Weekly ranking"
+            aria-pressed={activeTab === 'ranking' && rankingSubTab === 'weekly' && isSectionOpen}
+          ><Trophy size={17} aria-hidden="true" /></button>
+          <button
+            type="button"
+            onClick={() => handleTabClick('daily_ranking')}
+            className={`v-pill-btn ${styles.viewButton}${activeTab === 'ranking' && rankingSubTab === 'daily' && isSectionOpen ? ' v-pill-btn-primary' : ''}`}
+            aria-label="Daily ranking"
+            aria-pressed={activeTab === 'ranking' && rankingSubTab === 'daily' && isSectionOpen}
+          ><Medal size={17} aria-hidden="true" /></button>
         </div>
       </div>
 
@@ -800,19 +687,21 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                     type="button"
                     onClick={() => setRankingSubTab('weekly')}
                     className={`v-pill-btn${rankingSubTab === 'weekly' ? ' v-pill-btn-primary' : ''}`}
-                    style={{ padding: '6px 14px', fontSize: 12, fontWeight: 700, gap: 5 }}
+                    style={{ padding: 0, width: 40, minWidth: 40, height: 40 }}
+                    aria-label="Weekly ranking"
+                    aria-pressed={rankingSubTab === 'weekly'}
                   >
-                    <Trophy size={13} />
-                    <span>Weekly</span>
+                    <Trophy size={16} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setRankingSubTab('daily')}
                     className={`v-pill-btn${rankingSubTab === 'daily' ? ' v-pill-btn-primary' : ''}`}
-                    style={{ padding: '6px 14px', fontSize: 12, fontWeight: 700, gap: 5 }}
+                    style={{ padding: 0, width: 40, minWidth: 40, height: 40 }}
+                    aria-label="Daily ranking"
+                    aria-pressed={rankingSubTab === 'daily'}
                   >
-                    <Medal size={13} />
-                    <span>Daily</span>
+                    <Medal size={16} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -838,17 +727,21 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                       type="button"
                       onClick={() => setDailyRankingScope('week')}
                       className={`v-pill-btn${dailyRankingScope === 'week' ? ' v-pill-btn-primary' : ''}`}
-                      style={{ padding: '5px 12px', fontSize: 12 }}
+                      style={{ padding: 0, width: 40, minWidth: 40, height: 40 }}
+                      aria-label="Selected week"
+                      aria-pressed={dailyRankingScope === 'week'}
                     >
-                      Selected Week
+                      <Calendar size={16} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setDailyRankingScope('all_time')}
                       className={`v-pill-btn${dailyRankingScope === 'all_time' ? ' v-pill-btn-primary' : ''}`}
-                      style={{ padding: '5px 12px', fontSize: 12 }}
+                      style={{ padding: 0, width: 40, minWidth: 40, height: 40 }}
+                      aria-label="All-time top ten days"
+                      aria-pressed={dailyRankingScope === 'all_time'}
                     >
-                      All-Time Top 10 Days
+                      <Trophy size={16} aria-hidden="true" />
                     </button>
                   </div>
 
@@ -860,15 +753,16 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                         onClick={() => handleDailyRankingShift(-1)}
                         disabled={!canGoPrevDailyRank}
                         className="v-pill-btn"
-                        style={{ padding: '5px 10px', fontSize: 11, gap: 4, opacity: canGoPrevDailyRank ? 1 : 0.4 }}
+                        style={{ padding: 0, width: 40, minWidth: 40, height: 40, opacity: canGoPrevDailyRank ? 1 : 0.4 }}
+                        aria-label="Previous week"
                       >
-                        <ChevronLeft size={13} />
-                        <span>Prev</span>
+                        <ChevronLeft size={16} aria-hidden="true" />
                       </button>
 
                       <select
                         value={dailyRankingWeekStart}
                         onChange={e => setDailyRankingWeekStart(e.target.value)}
+                        aria-label="Choose ranking week"
                         style={{
                           padding: '5px 10px',
                           borderRadius: 8,
@@ -892,10 +786,10 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                         onClick={() => handleDailyRankingShift(1)}
                         disabled={!canGoNextDailyRank}
                         className="v-pill-btn"
-                        style={{ padding: '5px 10px', fontSize: 11, gap: 4, opacity: canGoNextDailyRank ? 1 : 0.4 }}
+                        style={{ padding: 0, width: 40, minWidth: 40, height: 40, opacity: canGoNextDailyRank ? 1 : 0.4 }}
+                        aria-label="Next week"
                       >
-                        <span>Next</span>
-                        <ChevronRight size={13} />
+                        <ChevronRight size={16} aria-hidden="true" />
                       </button>
                     </div>
                   )}
@@ -1099,9 +993,6 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                   >
                     DAILY ANALYTICS BREAKDOWN ({selectedWeekObj?.weekLabel || 'Current Week'})
                   </h2>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    Current day displayed first with task counts, percentage, focus hours, and peak tasks
-                  </div>
                 </div>
 
                 {/* Week Navigator Controls Bar */}
@@ -1111,16 +1002,16 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                     onClick={() => handleShiftWeek(-1)}
                     disabled={!canGoPrevWeek}
                     className="v-pill-btn"
-                    style={{ padding: '6px 12px', fontSize: 12, gap: 4, opacity: canGoPrevWeek ? 1 : 0.4 }}
-                    title="Navigate to earlier historical week"
+                    style={{ padding: 0, width: 40, minWidth: 40, height: 40, opacity: canGoPrevWeek ? 1 : 0.4 }}
+                    aria-label="Previous week"
                   >
-                    <ChevronLeft size={14} />
-                    <span>Prev Week</span>
+                    <ChevronLeft size={16} aria-hidden="true" />
                   </button>
 
                   <select
                     value={selectedWeekStart}
                     onChange={e => setSelectedWeekStart(e.target.value)}
+                    aria-label="Choose analytics week"
                     style={{
                       padding: '6px 12px',
                       borderRadius: 8,
@@ -1145,11 +1036,10 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                     onClick={() => handleShiftWeek(1)}
                     disabled={!canGoNextWeek}
                     className="v-pill-btn"
-                    style={{ padding: '6px 12px', fontSize: 12, gap: 4, opacity: canGoNextWeek ? 1 : 0.4 }}
-                    title="Navigate to newer week"
+                    style={{ padding: 0, width: 40, minWidth: 40, height: 40, opacity: canGoNextWeek ? 1 : 0.4 }}
+                    aria-label="Next week"
                   >
-                    <span>Next Week</span>
-                    <ChevronRight size={14} />
+                    <ChevronRight size={16} aria-hidden="true" />
                   </button>
 
                   {!selectedWeekObj?.isCurrentWeek && (
@@ -1157,11 +1047,10 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                       type="button"
                       onClick={() => setSelectedWeekStart(initialMonday)}
                       className="v-pill-btn"
-                      style={{ padding: '6px 10px', fontSize: 11, borderColor: 'var(--accent-color)', color: 'var(--accent-color)' }}
-                      title="Jump to current week"
+                      style={{ padding: 0, width: 40, minWidth: 40, height: 40, borderColor: 'var(--accent-color)', color: 'var(--accent-color)' }}
+                      aria-label="Jump to current week"
                     >
-                      <RotateCcw size={12} />
-                      <span>Current</span>
+                      <RotateCcw size={15} aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -1185,20 +1074,17 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                       }}
                     >
                       {/* Main Bar / Header for this day */}
-                      <div
+                      <button
+                        type="button"
+                        className={styles.dayToggle}
                         onClick={() => setExpandedDayId(isDayExpanded ? null : day.date)}
+                        aria-expanded={isDayExpanded}
+                        aria-label={`${day.dayName}: ${day.hours} focus hours, ${day.completedTasks} of ${day.totalTasks} tasks completed, ${day.pomodoros} pomodoro sessions. ${isDayExpanded ? 'Collapse' : 'Expand'} details.`}
                         style={{
                           padding: isPhone ? '14px 14px' : '16px 20px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          cursor: 'pointer',
-                          userSelect: 'none',
-                          flexWrap: 'wrap',
-                          gap: 10,
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
                             {day.dayName}
                           </span>
@@ -1216,10 +1102,10 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                               {day.hours}h focus
                             </span>
                           )}
-                        </div>
+                        </span>
 
                         {/* Four Key Metrics Pills in Bar: shows completed/total task count and % */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                           <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 700 }}>
                             ⏱️ {day.hours}h
                           </span>
@@ -1233,20 +1119,16 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                             🎯 {day.peakTaskName}
                           </span>
 
-                          <button
-                            type="button"
-                            className="v-circle-btn"
-                            style={{ width: 28, height: 28 }}
-                            aria-label="Expand day"
-                          >
+                          <span className={`v-circle-btn ${styles.dayChevron}`} aria-hidden="true">
                             {isDayExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                          </button>
-                        </div>
-                      </div>
+                          </span>
+                        </span>
+                      </button>
 
                       {/* Expanded View for this single day */}
                       {isDayExpanded && (
                         <div
+                          id={`analytics-day-${day.date}`}
                           style={{
                             padding: isPhone ? '14px' : '16px 20px',
                             borderTop: '1px solid var(--v-glass-border-subtle)',
@@ -1334,9 +1216,6 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                   >
                     FOCUS HOURS TAKEN ({activeTab === 'days' ? `${selectedWeekObj?.weekLabel || 'WEEK'}` : activeTab.toUpperCase()})
                   </h2>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    Focus duration graph with readable labels and tooltips
-                  </div>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1348,9 +1227,9 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                   onClick={() => setIsFullScreenGraph(true)}
                   className="v-circle-btn"
                   style={{ width: 32, height: 32 }}
-                  title="Open Full Screen Graph"
+                  aria-label="Open full-screen analytics graph"
                 >
-                  <Maximize2 size={14} />
+                  <Maximize2 size={14} aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -1480,7 +1359,6 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
         onSelectWeekStart={(start) => setSelectedWeekStart(start)}
         availableWeeks={availableWeeks}
         chartData={chartData}
-        weekDaysBreakdowns={dailyBreakdowns}
         summary={summary}
         isPhone={isPhone}
       />
