@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';
-import { listBooks, saveBook } from '@/lib/server/books';
+import { listBooks, listBookTombstones, saveBook } from '@/lib/server/books';
 import type { BookRecord } from '@/lib/books/types';
 
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
@@ -9,7 +9,18 @@ const MAX_PDF_BYTES = 100 * 1024 * 1024;
 export async function GET(request: Request) {
   const session = await getSessionUser(request);
   if (!session) return NextResponse.json({ error: 'Sign in to access your book planner.' }, { status: 401 });
-  return NextResponse.json({ books: await listBooks(session.userId) });
+  const url = new URL(request.url);
+  const sinceParam = Number(url.searchParams.get('since') || '0');
+  const since = Number.isFinite(sinceParam) && sinceParam > 0 ? sinceParam : 0;
+  const [books, tombstones] = await Promise.all([
+    listBooks(session.userId),
+    listBookTombstones(session.userId, since),
+  ]);
+  return NextResponse.json({
+    books,
+    deletedBookIds: tombstones.map(t => t.id),
+    tombstones,
+  });
 }
 
 export async function POST(request: Request) {

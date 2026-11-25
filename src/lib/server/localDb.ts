@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { Section, Task, TimeLog, Day, WeeklyPlan, MonthlyPlan, UploadedFile } from '@/types';
+import { mergeServerDayRecord } from '@/lib/sync/syncLogic';
 
 interface ServerDbData {
   lastServerSeq: number;
@@ -137,12 +138,17 @@ export async function syncBatchLocal(incoming: {
     ack.timeLogs.push(tl.id);
   }
 
-  // 4. Process Days
+  // 4. Process Days (conflict-safe merge so disjoint domains like notes & diary never overwrite each other)
   for (const d of incoming.days) {
     const existing = db.days[d.id];
-    if (!existing || d.updatedAt >= existing.updatedAt) {
+    const mergedDay = mergeServerDayRecord(existing, d);
+    if (
+      !existing ||
+      d.updatedAt >= existing.updatedAt ||
+      JSON.stringify(mergedDay.sheetData || {}) !== JSON.stringify(existing.sheetData || {})
+    ) {
       currentSeq += 1;
-      db.days[d.id] = { ...d, serverSeq: currentSeq };
+      db.days[d.id] = { ...mergedDay, serverSeq: currentSeq };
     }
     ack.days.push(d.id);
   }
@@ -307,11 +313,31 @@ export function getLocalFileByPublicId(publicId: string): UploadedFile | null {
 }
 
 /**
- * Save or update file metadata in local DB
+ * Retrieve a single file by idempotency operationId
+ */
+export function getLocalFileByOperationId(userId: string, operationId: string): UploadedFile | null {
+  const db = getDb();
+  if (!db.files || !operationId) return null;
+  const file = Object.values(db.files).find(
+    f => !f.deleted && f.operationId === operationId && (f.userId === userId || !f.userId)
+  );
+  return file || null;
+}
+
+/**
+ * Save or update file metadata in local DB (idempotent when operationId matches)
  */
 export function saveLocalFile(file: UploadedFile): UploadedFile & { serverSeq: number } {
   const db = getDb();
   if (!db.files) db.files = {};
+  if (file.operationId) {
+    const existing = Object.values(db.files).find(
+      f => !f.deleted && f.operationId === file.operationId && f.userId === (file.userId || 'owner')
+    );
+    if (existing) {
+      return existing;
+    }
+  }
   db.lastServerSeq += 1;
   const saved = {
     ...file,

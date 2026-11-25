@@ -1,5 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import type { Section, Task, TimeLog, Day, WeeklyPlan, MonthlyPlan } from '@/types';
+import { mergeServerDayRecord } from '@/lib/sync/syncLogic';
 
 export function getDb() {
   let databaseUrl = process.env.DATABASE_URL;
@@ -185,6 +186,8 @@ export async function ensureSchema(sql: any): Promise<void> {
     `;
     await sql`CREATE INDEX IF NOT EXISTS idx_files_user_id ON files(user_id)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_files_public_id ON files(public_id)`;
+    await sql`ALTER TABLE files ADD COLUMN IF NOT EXISTS operation_id VARCHAR(128)`;
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_files_user_operation_id ON files(user_id, operation_id) WHERE operation_id IS NOT NULL`;
 
     // AI Conversations table for cross-device sync & permanent history
     await sql`
@@ -366,22 +369,44 @@ export async function syncBatch(
     ack.timeLogs.push(tl.id);
   }
 
-  // Upsert Days
+  // Upsert Days (merge sheetData subfields cleanly so independent edits from PC & Mobile never wipe each other)
   for (const d of incoming.days) {
-    const reviewJson = JSON.stringify(d.review || { worked: '', blocked: '', change: '' });
-    const sheetDataJson = JSON.stringify(d.sheetData || {});
+    const existingRows = await sql`SELECT * FROM days WHERE id = ${d.id} LIMIT 1`;
+    const existingRow = existingRows?.[0];
+    const existingDay: Day | undefined = existingRow
+      ? {
+          id: existingRow.id,
+          date: existingRow.date,
+          freeHours: Number(existingRow.free_hours),
+          review:
+            typeof existingRow.review === 'object' && existingRow.review
+              ? existingRow.review
+              : JSON.parse(existingRow.review || '{}'),
+          sheetData:
+            typeof existingRow.sheet_data === 'object' && existingRow.sheet_data
+              ? existingRow.sheet_data
+              : JSON.parse(existingRow.sheet_data || '{}'),
+          updatedAt: Number(existingRow.updated_at),
+          deleted: Boolean(existingRow.deleted),
+          isSample: Boolean(existingRow.is_sample),
+        }
+      : undefined;
+
+    const mergedDay = mergeServerDayRecord(existingDay, d);
+    const reviewJson = JSON.stringify(mergedDay.review || { worked: '', blocked: '', change: '' });
+    const sheetDataJson = JSON.stringify(mergedDay.sheetData || {});
+
     await sql`
       INSERT INTO days (id, date, free_hours, review, sheet_data, updated_at, deleted, is_sample, server_seq)
-      VALUES (${d.id}, ${d.date}, ${d.freeHours}, ${reviewJson}::jsonb, ${sheetDataJson}::jsonb, ${d.updatedAt}, ${d.deleted}, ${d.isSample}, nextval('server_seq'))
+      VALUES (${mergedDay.id}, ${mergedDay.date}, ${mergedDay.freeHours}, ${reviewJson}::jsonb, ${sheetDataJson}::jsonb, ${mergedDay.updatedAt}, ${mergedDay.deleted}, ${mergedDay.isSample}, nextval('server_seq'))
       ON CONFLICT (id) DO UPDATE SET
         free_hours = EXCLUDED.free_hours,
         review = EXCLUDED.review,
-        sheet_data = COALESCE(days.sheet_data, '{}'::jsonb) || COALESCE(EXCLUDED.sheet_data, '{}'::jsonb),
-        updated_at = EXCLUDED.updated_at,
+        sheet_data = EXCLUDED.sheet_data,
+        updated_at = GREATEST(days.updated_at, EXCLUDED.updated_at),
         deleted = EXCLUDED.deleted,
         is_sample = EXCLUDED.is_sample,
         server_seq = nextval('server_seq')
-      WHERE EXCLUDED.updated_at >= days.updated_at
     `;
     ack.days.push(d.id);
   }

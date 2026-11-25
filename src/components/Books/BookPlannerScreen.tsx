@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, BookOpen, Brain, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, LockKeyhole, Minus, Pencil, Plus, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
+import { db, enqueueSyncOperation } from '@/lib/db';
+import { syncEngine } from '@/lib/sync/syncEngine';
 import { notifyFeedback } from '@/lib/utils/actionFeedback';
 import styles from './BookPlannerScreen.module.css';
 import { BookAnalyticsModal } from './BookAnalyticsModal';
@@ -187,12 +189,83 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     });
   }
 
+  const loadCachedBooks = useCallback(async () => {
+    try {
+      const [localBooks, tombstones, pendingDeletes] = await Promise.all([
+        db.books.orderBy('updatedAt').reverse().toArray(),
+        db.bookTombstones.toArray(),
+        db.syncOps.where('kind').equals('book_delete').toArray(),
+      ]);
+      const deletedSet = new Set([
+        ...tombstones.map(t => t.id),
+        ...pendingDeletes.map(op => op.entityId),
+      ]);
+      const filtered = localBooks.filter(b => !deletedSet.has(b.id));
+      if (filtered.length > 0 || deletedSet.size > 0) {
+        setBooks(filtered);
+        if (!initializedCollapsedBooksRef.current && filtered.length > 0) {
+          setCollapsedBooks(new Set(filtered.filter(book => book.id !== initialBookId).map(book => book.id)));
+          initializedCollapsedBooksRef.current = true;
+        }
+      }
+      return filtered;
+    } catch {
+      return [];
+    }
+  }, [initialBookId]);
+
   const refresh = useCallback(async () => {
     try {
+      await loadCachedBooks();
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setLoading(false);
+        return;
+      }
+
+      // Ensure pending offline deletes & progress edits run BEFORE fetching server books
+      await syncEngine.processPendingSyncOps();
+
       const response = await apiFetch('/api/books');
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load books.');
-      const loadedBooks: BookRecord[] = data.books || [];
+      const serverBooks: BookRecord[] = data.books || [];
+      const serverTombstones: Array<{ id: string; userId?: string; deletedAt: number }> = Array.isArray(data.tombstones)
+        ? data.tombstones
+        : (Array.isArray(data.deletedBookIds) ? data.deletedBookIds.map((id: string) => ({ id, deletedAt: Date.now() })) : []);
+
+      let loadedBooks: BookRecord[] = [];
+      await db.transaction('rw', [db.books, db.bookTombstones, db.syncOps], async () => {
+        for (const tomb of serverTombstones) {
+          await db.bookTombstones.put(tomb);
+          await db.books.delete(tomb.id);
+        }
+        const pendingDeletes = new Set(
+          (await db.syncOps.where('kind').equals('book_delete').toArray()).map(op => op.entityId)
+        );
+        const pendingUpdates = await db.syncOps.where('kind').equals('book_update').toArray();
+        const pendingUpdateMap = new Map(pendingUpdates.map(op => [op.entityId, op]));
+        const tombIds = new Set((await db.bookTombstones.toArray()).map(t => t.id));
+        const serverIds = new Set(serverBooks.map(b => b.id));
+
+        const existingLocal = await db.books.toArray();
+        for (const lb of existingLocal) {
+          if (tombIds.has(lb.id) || pendingDeletes.has(lb.id) || !serverIds.has(lb.id)) {
+            await db.books.delete(lb.id);
+          }
+        }
+
+        for (const sb of serverBooks) {
+          if (tombIds.has(sb.id) || pendingDeletes.has(sb.id)) continue;
+          const pendingUpd = pendingUpdateMap.get(sb.id);
+          const merged = pendingUpd && pendingUpd.updatedAt >= (sb.updatedAt || 0)
+            ? { ...sb, ...pendingUpd.payload, updatedAt: pendingUpd.updatedAt }
+            : sb;
+          await db.books.put(merged);
+          loadedBooks.push(merged);
+        }
+      });
+
+      loadedBooks = loadedBooks.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       setBooks(loadedBooks);
       if (!initializedCollapsedBooksRef.current) {
         setCollapsedBooks(new Set(loadedBooks.filter(book => book.id !== initialBookId).map(book => book.id)));
@@ -210,13 +283,31 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           .catch(() => {});
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load books.');
+      const cached = await loadCachedBooks();
+      if (cached.length === 0) {
+        setError(err instanceof Error ? err.message : 'Could not load books.');
+      }
     } finally {
       setLoading(false);
     }
-  }, [initialBookId]);
+  }, [initialBookId, loadCachedBooks]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    const unsubRemote = syncEngine.subscribeRemoteChanges(() => {
+      void loadCachedBooks();
+    });
+    const onOnline = () => { void refresh(); };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline);
+    }
+    return () => {
+      unsubRemote();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onOnline);
+      }
+    };
+  }, [refresh, loadCachedBooks]);
   useEffect(() => {
     if (!initialBookId) return;
     setCollapsedBooks(current => {
@@ -532,15 +623,55 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   async function saveBookEdit(book: BookRecord) {
     setError('');
     setSavingBookEditId(book.id);
+    const optimisticBook: BookRecord = {
+      ...book,
+      ...bookDraft,
+      updatedAt: Date.now(),
+    };
+
     try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bookDraft) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not update this book.');
-      setBooks(current => current.map(item => item.id === book.id ? data.book : item));
+      await db.books.put(optimisticBook);
+      setBooks(current => current.map(item => item.id === book.id ? optimisticBook : item));
       setEditingBookId(null);
+
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (!isOnline) {
+        await enqueueSyncOperation('book_update', book.id, bookDraft);
+        syncEngine.notifyLocalMutation();
+        showNotice(`Saved changes to “${optimisticBook.title}” offline. Will sync automatically when reconnected.`);
+        return;
+      }
+
+      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bookDraft),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status >= 500 || response.status === 0) {
+          await enqueueSyncOperation('book_update', book.id, bookDraft);
+          syncEngine.notifyLocalMutation();
+          showNotice(`Saved “${optimisticBook.title}” locally; retrying server sync automatically.`);
+          return;
+        }
+        // Revert invalid 4xx edit cleanly
+        await db.books.put(book);
+        setBooks(current => current.map(item => item.id === book.id ? book : item));
+        throw new Error(data?.error || 'Could not update this book.');
+      }
+
+      await db.books.put(data.book);
+      setBooks(current => current.map(item => item.id === book.id ? data.book : item));
       showNotice(`Updated “${data.book.title}”.`);
     } catch (err) {
-      showError(err instanceof Error ? err.message : 'Could not update this book.');
+      if (err instanceof TypeError) {
+        await enqueueSyncOperation('book_update', book.id, bookDraft);
+        syncEngine.notifyLocalMutation();
+        showNotice(`Saved “${optimisticBook.title}” offline. Will sync automatically when online.`);
+      } else {
+        showError(err instanceof Error ? err.message : 'Could not update this book.');
+      }
     } finally {
       setSavingBookEditId(null);
     }
@@ -550,16 +681,43 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     if (!window.confirm(`Delete “${book.title}” and its extracted pages, plans, and saved delivery records? This cannot be undone.`)) return;
     setError('');
     setDeletingBookId(book.id);
+    const deletedAt = Date.now();
+
     try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}`, { method: 'DELETE' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not delete this book.');
+      // Persist deletion tombstone & queued delete operation locally BEFORE network request
+      // so the deleted book never reappears across offline reload or transient failures.
+      await db.transaction('rw', [db.books, db.bookTombstones], async () => {
+        await db.bookTombstones.put({ id: book.id, userId: book.userId, deletedAt });
+        await db.books.delete(book.id);
+      });
+      const queuedOp = await enqueueSyncOperation('book_delete', book.id, { deletedAt });
+
       setBooks(current => current.filter(item => item.id !== book.id));
       setPagesByBook(current => { const next = { ...current }; delete next[book.id]; return next; });
       setAssignmentsByBook(current => { const next = { ...current }; delete next[book.id]; return next; });
-      showNotice(`Deleted “${book.title}”.`);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'Could not delete this book.');
+
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (!isOnline) {
+        syncEngine.notifyLocalMutation();
+        showNotice(`Deleted “${book.title}” offline. Permanent deletion queued for sync.`);
+        return;
+      }
+
+      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}`, { method: 'DELETE' });
+      const data = await response.json().catch(() => null);
+      if (response.ok || response.status === 404) {
+        await db.syncOps.delete(queuedOp.id);
+        await db.bookTombstones.put({ id: book.id, userId: book.userId, deletedAt: data?.deletedAt || deletedAt });
+        showNotice(`Deleted “${book.title}”.`);
+        return;
+      }
+
+      // Server returned non-404 error: keep queued op + local tombstone and retry automatically
+      syncEngine.notifyLocalMutation();
+      showNotice(`Removed “${book.title}” from your library; completing server deletion automatically.`);
+    } catch {
+      syncEngine.notifyLocalMutation();
+      showNotice(`Removed “${book.title}” offline; completing server deletion automatically when connected.`);
     } finally {
       setDeletingBookId(null);
     }
@@ -834,7 +992,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                 <label style={fieldStyle}>Study minutes/day<input type="number" min={5} max={1440} style={inputStyle} value={Number(bookDraft.studyMinutes || 60)} onChange={event => setBookDraft(current => ({ ...current, studyMinutes: Number(event.target.value) }))} /></label>
                 <label style={fieldStyle}>Posting time<input type="time" style={inputStyle} value={String(bookDraft.postingTime || '08:00')} onChange={event => setBookDraft(current => ({ ...current, postingTime: event.target.value }))} /></label>
                 <label style={fieldStyle}>Timezone<input style={inputStyle} value={String(bookDraft.timezone || '')} onChange={event => setBookDraft(current => ({ ...current, timezone: event.target.value }))} /></label>
-                <label style={fieldStyle}>Current PDF page<input type="number" min={book.startPage} max={book.endPage} style={inputStyle} value={Number(bookDraft.currentPage || book.startPage)} onChange={event => setBookDraft(current => ({ ...current, currentPage: Number(event.target.value) }))} /></label>
+                <label style={fieldStyle}>Current PDF page<input type="number" min={book.startPage} max={book.endPage + 1} style={inputStyle} value={Number(bookDraft.currentPage || book.startPage)} onChange={event => setBookDraft(current => ({ ...current, currentPage: Number(event.target.value) }))} /></label>
               </div>
               {(() => {
                 const pTime = String(bookDraft.postingTime || '08:00');

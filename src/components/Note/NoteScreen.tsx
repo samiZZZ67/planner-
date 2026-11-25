@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { db } from '@/lib/db';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { db, mergeDayUpdate } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import {
   StickyNote, Sparkles, Clock, Save, Check
@@ -31,6 +31,7 @@ export function NoteScreen({ currentDate, onChangeDate, isPhone }: NoteScreenPro
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const lastLocalEditAtRef = useRef<number>(0);
 
   // Subscribe to sync countdown
   useEffect(() => {
@@ -41,7 +42,7 @@ export function NoteScreen({ currentDate, onChangeDate, isPhone }: NoteScreenPro
   }, []);
 
   // Load day note and reflection data
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const day = await db.days.get(currentDate);
     if (day) {
       setQuickNote(day.sheetData?.notes || '');
@@ -66,32 +67,32 @@ export function NoteScreen({ currentDate, onChangeDate, isPhone }: NoteScreenPro
         betterTomorrow: '',
       });
     }
-  };
+  }, [currentDate]);
 
   useEffect(() => {
     loadData();
-  }, [currentDate]);
+    const unsubRemote = syncEngine.subscribeRemoteChanges(() => {
+      if (!isSaving && Date.now() - lastLocalEditAtRef.current > 1500) {
+        void loadData();
+      }
+    });
+    return () => unsubRemote();
+  }, [loadData, isSaving]);
 
   const saveToDb = async (newNotes: string, newReview: DayReview, triggerSync = false) => {
     if (triggerSync && isSaving) return;
     if (triggerSync) setIsSaving(true);
+    lastLocalEditAtRef.current = Date.now();
     try {
-      const existing = await db.days.get(currentDate);
       const now = Date.now();
-      await db.days.put({
-        id: currentDate,
-        date: currentDate,
-        freeHours: existing?.freeHours ?? 8,
+      await mergeDayUpdate(currentDate, () => ({
         sheetData: {
-          ...(existing?.sheetData || {}),
           notes: newNotes,
+          notesUpdatedAt: now,
         },
         review: newReview,
         updatedAt: now,
-        deleted: false,
-        isSample: false,
-        synced: 0,
-      });
+      }));
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
 

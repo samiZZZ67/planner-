@@ -6,7 +6,14 @@ import type { BookPageRecord, BookRecord } from '../books/types';
 const BOOK_DATA_DIR = process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
 const DATA_DIR = path.join(BOOK_DATA_DIR, 'books');
 const INDEX_PATH = path.join(BOOK_DATA_DIR, 'books.json');
+const TOMBSTONES_PATH = path.join(BOOK_DATA_DIR, 'book-tombstones.json');
 let schemaReady: Promise<void> | null = null;
+
+export interface BookTombstone {
+  id: string;
+  userId: string;
+  deletedAt: number;
+}
 
 function readRecords(): BookRecord[] {
   try {
@@ -22,6 +29,36 @@ function writeRecords(records: BookRecord[]) {
   const temporaryPath = `${INDEX_PATH}.tmp`;
   fs.writeFileSync(temporaryPath, JSON.stringify(records, null, 2), 'utf8');
   fs.renameSync(temporaryPath, INDEX_PATH);
+}
+
+function readTombstones(): BookTombstone[] {
+  try {
+    const tombstones = JSON.parse(fs.readFileSync(TOMBSTONES_PATH, 'utf8'));
+    return Array.isArray(tombstones) ? tombstones : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeTombstones(tombstones: BookTombstone[]) {
+  fs.mkdirSync(path.dirname(TOMBSTONES_PATH), { recursive: true });
+  const temporaryPath = `${TOMBSTONES_PATH}.tmp`;
+  fs.writeFileSync(temporaryPath, JSON.stringify(tombstones, null, 2), 'utf8');
+  fs.renameSync(temporaryPath, TOMBSTONES_PATH);
+}
+
+function addDiskTombstone(entry: BookTombstone) {
+  const existing = readTombstones();
+  const idx = existing.findIndex(item => item.id === entry.id && item.userId === entry.userId);
+  if (idx < 0) {
+    existing.push(entry);
+  } else {
+    existing[idx] = {
+      ...existing[idx],
+      deletedAt: Math.max(existing[idx].deletedAt, entry.deletedAt),
+    };
+  }
+  writeTombstones(existing);
 }
 
 async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
@@ -68,8 +105,36 @@ async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
         updated_at BIGINT NOT NULL,
         PRIMARY KEY(book_id, pdf_page)
       )`;
-      // Preserve book metadata and extracted pages from the pre-Neon JSON fallback.
-      for (const record of readRecords()) {
+      await sql`CREATE TABLE IF NOT EXISTS book_tombstones (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        deleted_at BIGINT NOT NULL
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS idx_book_tombstones_user_deleted ON book_tombstones(user_id, deleted_at DESC)`;
+
+      // Sync any local deletion tombstones before replaying disk records so deleted books never resurrect.
+      const diskTombstones = readTombstones();
+      for (const tombstone of diskTombstones) {
+        await sql`INSERT INTO book_tombstones (id, user_id, deleted_at)
+          VALUES (${tombstone.id}, ${tombstone.userId}, ${tombstone.deletedAt})
+          ON CONFLICT (id) DO UPDATE SET deleted_at = GREATEST(book_tombstones.deleted_at, EXCLUDED.deleted_at)`;
+      }
+      const tombstoneRows = await sql`SELECT id FROM book_tombstones`;
+      const tombstonedIds = new Set<string>(tombstoneRows.map((row: any) => String(row.id)));
+      if (tombstonedIds.size > 0) {
+        for (const tid of tombstonedIds) {
+          await sql`DELETE FROM books WHERE id = ${tid}`;
+        }
+      }
+
+      const rawRecords = readRecords();
+      const filteredRecords = rawRecords.filter(record => !tombstonedIds.has(record.id));
+      if (filteredRecords.length !== rawRecords.length) {
+        writeRecords(filteredRecords);
+      }
+
+      // Preserve book metadata and extracted pages from the pre-Neon JSON fallback (excluding deleted tombstones).
+      for (const record of filteredRecords) {
         await sql`INSERT INTO books (id, user_id, data, created_at, updated_at)
           VALUES (${record.id}, ${record.userId}, ${JSON.stringify(record)}::jsonb, ${record.createdAt}, ${record.updatedAt})
           ON CONFLICT (id) DO NOTHING`;
@@ -133,12 +198,85 @@ function writeDiskBookPages(bookId: string, pages: BookPageRecord[]) {
   fs.renameSync(temporaryPath, p);
 }
 
-async function persistRecord(record: BookRecord) {
-  // Strip extractedPages from the metadata record so books.json and books table don't get bloated
-  const { extractedPages, ...cleanRecord } = record as any;
+export async function getBookTombstone(userId: string, id: string): Promise<BookTombstone | null> {
+  const diskMatch = readTombstones().find(item => item.id === id && item.userId === userId) || null;
   const sql = getDb();
   if (sql) {
     await ensureBookSchema(sql);
+    const rows = await sql`SELECT id, user_id, deleted_at FROM book_tombstones WHERE id = ${id} AND user_id = ${userId} LIMIT 1`;
+    if (rows[0]) {
+      const dbTombstone: BookTombstone = {
+        id: String(rows[0].id),
+        userId: String(rows[0].user_id),
+        deletedAt: Number(rows[0].deleted_at),
+      };
+      if (!diskMatch || dbTombstone.deletedAt > diskMatch.deletedAt) {
+        addDiskTombstone(dbTombstone);
+      }
+      return dbTombstone;
+    }
+  }
+  return diskMatch;
+}
+
+export async function isBookDeleted(userId: string, id: string): Promise<boolean> {
+  return Boolean(await getBookTombstone(userId, id));
+}
+
+export async function listBookTombstones(userId: string, since = 0): Promise<BookTombstone[]> {
+  const byId = new Map<string, BookTombstone>();
+  for (const item of readTombstones()) {
+    if (item.userId === userId) {
+      byId.set(item.id, item);
+    }
+  }
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    const rows = await sql`SELECT id, user_id, deleted_at FROM book_tombstones WHERE user_id = ${userId} ORDER BY deleted_at DESC`;
+    for (const row of rows) {
+      const entry: BookTombstone = {
+        id: String(row.id),
+        userId: String(row.user_id),
+        deletedAt: Number(row.deleted_at),
+      };
+      const prev = byId.get(entry.id);
+      if (!prev || entry.deletedAt > prev.deletedAt) {
+        byId.set(entry.id, entry);
+      }
+    }
+  }
+  return [...byId.values()]
+    .filter(item => item.deletedAt > since)
+    .sort((a, b) => b.deletedAt - a.deletedAt);
+}
+
+export async function recordBookTombstone(userId: string, id: string, deletedAt = Date.now()): Promise<BookTombstone> {
+  const tombstone: BookTombstone = { id, userId, deletedAt };
+  addDiskTombstone(tombstone);
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    await sql`INSERT INTO book_tombstones (id, user_id, deleted_at)
+      VALUES (${id}, ${userId}, ${deletedAt})
+      ON CONFLICT (id) DO UPDATE SET deleted_at = GREATEST(book_tombstones.deleted_at, EXCLUDED.deleted_at)`;
+  }
+  return tombstone;
+}
+
+async function persistRecord(record: BookRecord): Promise<boolean> {
+  // Strip extractedPages from the metadata record so books.json and books table don't get bloated
+  const { extractedPages, ...cleanRecord } = record as any;
+  if (await isBookDeleted(cleanRecord.userId, cleanRecord.id)) {
+    // Respect deletion tombstone so background jobs or stale disk caches never resurrect a deleted book.
+    return false;
+  }
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    if (await isBookDeleted(cleanRecord.userId, cleanRecord.id)) {
+      return false;
+    }
     await sql`INSERT INTO books (id, user_id, data, created_at, updated_at)
       VALUES (${cleanRecord.id}, ${cleanRecord.userId}, ${JSON.stringify(cleanRecord)}::jsonb, ${cleanRecord.createdAt}, ${cleanRecord.updatedAt})
       ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`;
@@ -150,29 +288,43 @@ async function persistRecord(record: BookRecord) {
     records[index] = cleanRecord;
   }
   writeRecords(records);
+  return true;
 }
 
 export async function listBooks(userId: string): Promise<BookRecord[]> {
+  const tombstones = new Set((await listBookTombstones(userId, 0)).map(t => t.id));
   const sql = getDb();
   if (sql) {
     await ensureBookSchema(sql);
     const rows = await sql`SELECT data FROM books WHERE user_id = ${userId} ORDER BY updated_at DESC`;
-    return rows.map((row: any) => row.data as BookRecord);
+    return rows.map((row: any) => row.data as BookRecord).filter(book => !tombstones.has(book.id));
   }
-  return readRecords().filter(book => book.userId === userId).sort((a, b) => b.updatedAt - a.updatedAt);
+  return readRecords()
+    .filter(book => book.userId === userId && !tombstones.has(book.id))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function listAllBooks(): Promise<BookRecord[]> {
+  const tombstoneKeys = new Set(readTombstones().map(t => `${t.userId}:${t.id}`));
   const sql = getDb();
   if (sql) {
     await ensureBookSchema(sql);
+    const tombstoneRows = await sql`SELECT id, user_id FROM book_tombstones`;
+    for (const row of tombstoneRows) {
+      tombstoneKeys.add(`${String(row.user_id)}:${String(row.id)}`);
+    }
     const rows = await sql`SELECT data FROM books ORDER BY updated_at ASC`;
-    return rows.map((row: any) => row.data as BookRecord);
+    return rows
+      .map((row: any) => row.data as BookRecord)
+      .filter(book => !tombstoneKeys.has(`${book.userId}:${book.id}`));
   }
-  return readRecords().sort((a, b) => a.updatedAt - b.updatedAt);
+  return readRecords()
+    .filter(book => !tombstoneKeys.has(`${book.userId}:${book.id}`))
+    .sort((a, b) => a.updatedAt - b.updatedAt);
 }
 
 export async function getBook(userId: string, id: string): Promise<BookRecord | null> {
+  if (await isBookDeleted(userId, id)) return null;
   const sql = getDb();
   if (sql) {
     await ensureBookSchema(sql);
@@ -183,6 +335,9 @@ export async function getBook(userId: string, id: string): Promise<BookRecord | 
 }
 
 export async function saveBook(record: BookRecord, pdfBytes: Uint8Array) {
+  if (await isBookDeleted(record.userId, record.id)) {
+    throw new Error('Cannot save book: this book ID has been permanently deleted.');
+  }
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const diskPath = path.join(DATA_DIR, record.storedFilename);
   fs.writeFileSync(diskPath, pdfBytes, { flag: 'wx' });
@@ -603,6 +758,7 @@ export async function ensurePagePreview(userId: string, id: string, pdfPage: num
 export async function deleteBook(userId: string, id: string) {
   const book = await getBook(userId, id);
   if (!book) return false;
+  await recordBookTombstone(userId, id, Date.now());
   const sql = getDb();
   if (sql) {
     await ensureBookSchema(sql);

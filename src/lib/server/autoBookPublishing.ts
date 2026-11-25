@@ -1,5 +1,5 @@
 import { listBookAssignments, updateBookAssignment, replaceDraftAssignments } from './bookAssignments';
-import { getBookPdfPath, listAllBooks, listBookPages, saveBookPages, updateBook } from './books';
+import { getBookPdfPath, isBookDeleted, listAllBooks, listBookPages, saveBookPages, updateBook } from './books';
 import { extractPdfRange } from './books/pdfExtraction';
 import { generateConceptReadingPlan } from './readingPlan';
 import { generateAssignmentStudyNotes } from './studyNotes';
@@ -21,6 +21,9 @@ function addDays(date: string, amount: number) {
 }
 
 async function extractBook(book: BookRecord) {
+  if (await isBookDeleted(book.userId, book.id)) {
+    throw new Error('Book was deleted during processing.');
+  }
   const filePath = await getBookPdfPath(book.userId, book.id);
   if (!filePath) throw new Error('The saved PDF is unavailable on the Render persistent disk.');
   let pendingPages: Awaited<ReturnType<typeof extractPdfRange>>['pages'] = [];
@@ -30,6 +33,9 @@ async function extractBook(book: BookRecord) {
     startPage: book.startPage,
     endPage: book.endPage,
     onProgress: async (page, completedPages, totalPages) => {
+      if (await isBookDeleted(book.userId, book.id)) {
+        throw new Error('Book was deleted during extraction.');
+      }
       pendingPages.push(page);
       if (pendingPages.length >= 8 || completedPages === totalPages) {
         await saveBookPages(book, pendingPages);
@@ -45,6 +51,9 @@ async function extractBook(book: BookRecord) {
       }
     },
   });
+  if (await isBookDeleted(book.userId, book.id)) {
+    throw new Error('Book was deleted before completion.');
+  }
   if (pendingPages.length) await saveBookPages(book, pendingPages);
   const needsReview = result.pages.some(page => page.requiresReview);
   return updateBook({
@@ -61,8 +70,10 @@ async function extractBook(book: BookRecord) {
 }
 
 async function readyBook(book: BookRecord) {
+  if (await isBookDeleted(book.userId, book.id)) return null;
   let current = book;
   if (!['completed', 'needs_review'].includes(current.extractionStatus)) current = await extractBook(current);
+  if (await isBookDeleted(current.userId, current.id)) return null;
 
   let pages = await listBookPages(current.userId, current.id, current.startPage, current.endPage);
   if (pages.length !== current.endPage - current.startPage + 1) {
@@ -154,6 +165,7 @@ export async function prepareAutomaticBookPublishing(now = Date.now()) {
   const books = await listAllBooks();
   for (const original of books) {
     if (original.autoPublish === false) continue;
+    if (await isBookDeleted(original.userId, original.id)) continue;
     const isFailed = original.automationStatus === 'failed';
     // If a book was previously marked failed, allow auto-recovery if 30 minutes have passed or if date has changed
     const canRecover = isFailed && (now - original.updatedAt > 30 * 60 * 1000 || localDate(original.timezone, new Date(original.updatedAt)) < localDate(original.timezone, new Date(now)));
@@ -171,11 +183,13 @@ export async function prepareAutomaticBookPublishing(now = Date.now()) {
         if (!ready) continue;
         book = ready;
       }
+      if (await isBookDeleted(book.userId, book.id)) continue;
       const assignments = await listBookAssignments(book.userId, book.id);
       if (await prepareDueAssignment(book, assignments, now)) {
         return { bookId: book.id, status: 'assignment_queued' as const };
       }
     } catch (error) {
+      if (await isBookDeleted(original.userId, original.id)) continue;
       const message = error instanceof Error ? error.message : 'Automatic book preparation failed.';
       const attempts = (original.automationAttempts || 0) + 1;
       const retry = attempts < 5;

@@ -85,6 +85,8 @@ export interface DayReview {
 
 export interface DaySheetData {
   notes?: string;
+  notesUpdatedAt?: number;
+  notesBaseUpdatedAt?: number;
   diary?: DayDiaryEntry;
   schedule?: Record<string, string>;
   breakfast?: string;
@@ -102,12 +104,18 @@ export interface DayDiaryPhoto {
   uploadedAt: number;
   width?: number;
   height?: number;
+  operationId?: string;
+  fileId?: string;
+  pending?: boolean;
 }
 
 export interface DayDiaryEntry {
   date: string;
   text: string;
+  textUpdatedAt?: number;
+  textBaseUpdatedAt?: number;
   photos: DayDiaryPhoto[];
+  deletedPhotoIds?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -307,6 +315,7 @@ export interface UploadedFile {
   format: string; // File extension/format (e.g., 'png', 'pdf', 'mp4')
   fileSize: number; // File size in bytes
   userId: string; // Owner user ID
+  operationId?: string; // Idempotency key for safe retries
   createdAt: number; // Unix timestamp in ms
   updatedAt: number; // Unix timestamp in ms
   deleted: boolean; // Soft delete flag
@@ -315,6 +324,47 @@ export interface UploadedFile {
   height?: number; // Image/video height
   duration?: number; // Video/audio duration in seconds
   tags?: string[];
+}
+
+export interface OfflineMediaItem {
+  id: string; // Local staged media ID (referenced via offline-media://<id>)
+  operationId: string; // Unique idempotency key sent to /api/files
+  targetType: 'diary_photo';
+  targetDate: string; // YYYY-MM-DD
+  filename: string;
+  mimeType: string;
+  dataUrl: string; // Compressed data URL persisted in IndexedDB until uploaded
+  fileSize: number;
+  width?: number;
+  height?: number;
+  status: 'pending' | 'uploading' | 'uploaded' | 'failed';
+  attempts: number;
+  lastError?: string;
+  uploadedUrl?: string;
+  uploadedFileId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type SyncOperationKind = 'book_update' | 'book_delete' | 'file_delete';
+
+export interface SyncOperation {
+  id: string;
+  operationId: string;
+  kind: SyncOperationKind;
+  entityId: string;
+  payload: any;
+  status: 'pending' | 'processing' | 'failed';
+  attempts: number;
+  lastError?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LocalBookTombstone {
+  id: string;
+  userId?: string;
+  deletedAt: number;
 }
 
 export interface AIConversation {

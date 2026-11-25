@@ -5,7 +5,7 @@ import {
   validateFile,
   uploadBufferToCloudinary,
 } from '@/lib/server/cloudinary';
-import { saveFileMetadata, listFiles } from '@/lib/server/files';
+import { saveFileMetadata, listFiles, getFileMetadataByOperationId } from '@/lib/server/files';
 import type { UploadedFile } from '@/types';
 
 /**
@@ -66,7 +66,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 5. In-memory buffer conversion (Render deployment compatible)
+    // 5. Idempotency check before uploading to Cloudinary (prevents duplicates on offline retries)
+    const operationIdRaw = formData.get('operationId');
+    const operationId =
+      typeof operationIdRaw === 'string' && operationIdRaw.trim()
+        ? operationIdRaw.trim().slice(0, 128)
+        : undefined;
+
+    if (operationId) {
+      const existingFile = await getFileMetadataByOperationId(session.userId, operationId);
+      if (existingFile) {
+        return NextResponse.json(
+          {
+            ok: true,
+            file: existingFile,
+            deduplicated: true,
+          },
+          { status: 200 }
+        );
+      }
+    }
+
+    // 6. In-memory buffer conversion (Render deployment compatible)
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
@@ -76,7 +97,7 @@ export async function POST(req: NextRequest) {
       ? String(formData.get('tags')).split(',').map(t => t.trim())
       : ['samsspace'];
 
-    // 6. Upload directly to Cloudinary using appropriate resource type
+    // 7. Upload directly to Cloudinary using appropriate resource type
     const uploadResult = await uploadBufferToCloudinary(buffer, {
       resourceType: validation.resourceType,
       filename: file.name,
@@ -84,7 +105,7 @@ export async function POST(req: NextRequest) {
       tags: customTags,
     });
 
-    // 7. Construct file metadata record
+    // 8. Construct file metadata record
     const now = Date.now();
     const fileRecord: UploadedFile = {
       id: crypto.randomUUID(),
@@ -95,6 +116,7 @@ export async function POST(req: NextRequest) {
       format: uploadResult.format || validation.format || '',
       fileSize: uploadResult.bytes || file.size,
       userId: session.userId,
+      operationId,
       createdAt: now,
       updatedAt: now,
       deleted: false,
@@ -105,7 +127,7 @@ export async function POST(req: NextRequest) {
       tags: customTags,
     };
 
-    // 8. Store metadata in the database
+    // 9. Store metadata in the database
     const saved = await saveFileMetadata(fileRecord);
 
     return NextResponse.json(

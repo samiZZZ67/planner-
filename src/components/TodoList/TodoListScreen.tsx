@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { db } from '@/lib/db';
+import { db, mergeDayUpdate } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import { useTimer } from '@/lib/timer/useTimer';
@@ -112,6 +112,7 @@ export function TodoListScreen({
     loadData();
     const interval = setInterval(loadData, 2500);
     const unsub = syncEngine.subscribe(() => loadData());
+    const unsubRemote = syncEngine.subscribeRemoteChanges(() => loadData());
     const handleTaskChange = () => {
       loadData();
     };
@@ -126,6 +127,7 @@ export function TodoListScreen({
     return () => {
       clearInterval(interval);
       unsub();
+      unsubRemote();
       window.removeEventListener('samsspace:task-created', handleTaskChange);
       window.removeEventListener('samsspace:task-updated', handleTaskChange);
       window.removeEventListener('samsspace:task-deleted', handleTaskChange);
@@ -193,17 +195,7 @@ export function TodoListScreen({
   const handleSaveBudget = async () => {
     const hrs = parseFloat(budgetInput);
     if (isNaN(hrs) || hrs <= 0) return;
-    const now = Date.now();
-    await db.days.put({
-      id: currentDate,
-      date: currentDate,
-      freeHours: hrs,
-      review: { worked: '', blocked: '', change: '' },
-      updatedAt: now,
-      deleted: false,
-      isSample: false,
-      synced: 0,
-    });
+    await mergeDayUpdate(currentDate, () => ({ freeHours: hrs }));
     setDayFreeHours(hrs);
     setEditingBudget(false);
     editingBudgetRef.current = false;

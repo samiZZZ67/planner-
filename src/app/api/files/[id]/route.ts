@@ -77,9 +77,17 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'File ID is required.' }, { status: 400 });
     }
 
+    const idempotent = new URL(req.url).searchParams.get('idempotent') === '1';
     const file = (await getFileMetadataById(id)) || (await getFileMetadataByPublicId(id));
 
     if (!file || file.deleted) {
+      if (idempotent) {
+        return NextResponse.json({
+          ok: true,
+          alreadyDeleted: true,
+          fileId: id,
+        });
+      }
       return NextResponse.json({ error: `File "${id}" not found.` }, { status: 404 });
     }
 

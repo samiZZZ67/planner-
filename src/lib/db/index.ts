@@ -1,5 +1,20 @@
 import Dexie, { type Table } from 'dexie';
-import type { Section, Task, TimeLog, Day, DraftTask, ActiveTimer, WeeklyPlan, MonthlyPlan, AIConversation, AIMessageItem } from '@/types';
+import type {
+  Section,
+  Task,
+  TimeLog,
+  Day,
+  DraftTask,
+  ActiveTimer,
+  WeeklyPlan,
+  MonthlyPlan,
+  AIConversation,
+  AIMessageItem,
+  OfflineMediaItem,
+  SyncOperation,
+  LocalBookTombstone,
+} from '@/types';
+import type { BookRecord } from '@/lib/books/types';
 
 export class SamsSpaceDB extends Dexie {
   sections!: Table<Section, string>;
@@ -10,6 +25,10 @@ export class SamsSpaceDB extends Dexie {
   monthlyPlans!: Table<MonthlyPlan, string>;
   aiConversations!: Table<AIConversation, string>;
   aiMessages!: Table<AIMessageItem, string>;
+  books!: Table<BookRecord, string>;
+  bookTombstones!: Table<LocalBookTombstone, string>;
+  offlineMedia!: Table<OfflineMediaItem, string>;
+  syncOps!: Table<SyncOperation, string>;
   meta!: Table<{ key: string; value: any }, string>;
 
   constructor() {
@@ -29,6 +48,12 @@ export class SamsSpaceDB extends Dexie {
     this.version(3).stores({
       aiConversations: 'id, title, createdAt, updatedAt, userId',
       aiMessages: 'id, conversationId, role, timestamp, userId',
+    });
+    this.version(4).stores({
+      books: 'id, userId, status, updatedAt',
+      bookTombstones: 'id, deletedAt',
+      offlineMedia: 'id, operationId, targetDate, status, createdAt, updatedAt',
+      syncOps: 'id, operationId, kind, entityId, status, createdAt, updatedAt',
     });
   }
 }
@@ -164,15 +189,146 @@ export async function getUnsyncedChanges(): Promise<{
  * Get count of unsynced records
  */
 export async function getUnsyncedCount(): Promise<number> {
-  const changes = await getUnsyncedChanges();
+  const [changes, pendingMedia, pendingOps] = await Promise.all([
+    getUnsyncedChanges(),
+    db.offlineMedia.where('status').anyOf(['pending', 'uploading', 'failed']).count().catch(() => 0),
+    db.syncOps.where('status').anyOf(['pending', 'processing', 'failed']).count().catch(() => 0),
+  ]);
   return (
     changes.sections.length +
     changes.tasks.length +
     changes.timeLogs.length +
     changes.days.length +
     changes.weeklyPlans.length +
-    changes.monthlyPlans.length
+    changes.monthlyPlans.length +
+    pendingMedia +
+    pendingOps
   );
+}
+
+/**
+ * Safely read-modify-write a Day record inside a Dexie transaction so
+ * concurrent updates to budget, notes, diary, schedule, or review
+ * never erase each other's sibling fields.
+ */
+export async function mergeDayUpdate(
+  date: string,
+  updater: (existing: Day) => Partial<Day>
+): Promise<Day> {
+  return db.transaction('rw', db.days, async () => {
+    const now = Date.now();
+    const existing = await db.days.get(date);
+    const baseline: Day = existing || {
+      id: date,
+      date,
+      freeHours: 8,
+      review: { worked: '', blocked: '', change: '' },
+      sheetData: {},
+      updatedAt: now,
+      deleted: false,
+      isSample: false,
+      synced: 0,
+    };
+
+    const patch = updater(baseline);
+    const mergedReview = {
+      ...(baseline.review || { worked: '', blocked: '', change: '' }),
+      ...(patch.review || {}),
+    };
+    const mergedSheetData =
+      baseline.sheetData || patch.sheetData
+        ? {
+            ...(baseline.sheetData || {}),
+            ...(patch.sheetData || {}),
+          }
+        : undefined;
+
+    if (mergedSheetData && patch.sheetData && 'notes' in patch.sheetData && patch.sheetData.notes !== baseline.sheetData?.notes) {
+      mergedSheetData.notesUpdatedAt = patch.sheetData.notesUpdatedAt ?? now;
+      mergedSheetData.notesBaseUpdatedAt =
+        baseline.synced === 0
+          ? (baseline.sheetData?.notesBaseUpdatedAt ?? baseline.sheetData?.notesUpdatedAt)
+          : baseline.sheetData?.notesUpdatedAt;
+    }
+
+    if (mergedSheetData?.diary && patch.sheetData?.diary && patch.sheetData.diary.text !== baseline.sheetData?.diary?.text) {
+      mergedSheetData.diary = {
+        ...mergedSheetData.diary,
+        textUpdatedAt: patch.sheetData.diary.textUpdatedAt ?? now,
+        textBaseUpdatedAt:
+          baseline.synced === 0
+            ? (baseline.sheetData?.diary?.textBaseUpdatedAt ?? baseline.sheetData?.diary?.textUpdatedAt)
+            : baseline.sheetData?.diary?.textUpdatedAt,
+      };
+    }
+
+    const next: Day = {
+      ...baseline,
+      ...patch,
+      id: date,
+      date,
+      review: mergedReview,
+      ...(mergedSheetData ? { sheetData: mergedSheetData } : {}),
+      updatedAt: patch.updatedAt ?? now,
+      deleted: patch.deleted ?? baseline.deleted ?? false,
+      isSample: patch.isSample ?? baseline.isSample ?? false,
+      synced: 0,
+    };
+
+    await db.days.put(next);
+    return next;
+  });
+}
+
+export async function enqueueSyncOperation(
+  kind: SyncOperation['kind'],
+  entityId: string,
+  payload: any,
+  operationId: string = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `op-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+): Promise<SyncOperation> {
+  const now = Date.now();
+  // Coalesce repeated pending operations for the same entity cleanly when safe (e.g. multiple page edits while offline)
+  const existingOps = await db.syncOps.where('entityId').equals(entityId).toArray();
+  if (kind === 'book_delete') {
+    for (const op of existingOps) {
+      if (op.kind === 'book_update') {
+        await db.syncOps.delete(op.id);
+      } else if (op.kind === 'book_delete') {
+        return op;
+      }
+    }
+  } else if (kind === 'book_update') {
+    const existingUpdate = existingOps.find(op => op.kind === 'book_update' && op.status !== 'processing');
+    if (existingUpdate) {
+      const updated: SyncOperation = {
+        ...existingUpdate,
+        payload: { ...existingUpdate.payload, ...payload },
+        status: 'pending',
+        updatedAt: now,
+      };
+      await db.syncOps.put(updated);
+      return updated;
+    }
+  } else if (kind === 'file_delete') {
+    const existingDelete = existingOps.find(op => op.kind === 'file_delete');
+    if (existingDelete) return existingDelete;
+  }
+
+  const record: SyncOperation = {
+    id: operationId,
+    operationId,
+    kind,
+    entityId,
+    payload,
+    status: 'pending',
+    attempts: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.syncOps.put(record);
+  return record;
 }
 
 /**

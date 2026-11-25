@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { db, getActiveTimer, getAIConversations, createAIConversation, updateAIConversationTitle, deleteAIConversation, getAIMessages, saveAIMessage } from '@/lib/db';
+import { db, mergeDayUpdate, getActiveTimer, getAIConversations, createAIConversation, updateAIConversationTitle, deleteAIConversation, getAIMessages, saveAIMessage } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import {
   Sparkles, X, Send, Bot, User, Trash2, ShieldCheck,
@@ -968,22 +968,9 @@ export function AIChatPanel({
         const params = action.params || {};
         if (params.planType === 'day') {
           const date = resolveDateString(params.date, currentDate);
-          const day = (await db.days.get(date)) || {
-            id: date,
-            date,
-            freeHours: 8,
-            review: { worked: '', blocked: '', change: '' },
-            updatedAt: Date.now(),
-            deleted: false,
-            isSample: false,
-            synced: 0,
-          };
-          if (params.updates?.freeHours) {
-            day.freeHours = Number(params.updates.freeHours);
-          }
-          day.updatedAt = Date.now();
-          day.synced = 0;
-          await db.days.put(day);
+          const day = await mergeDayUpdate(date, existing => ({
+            freeHours: params.updates?.freeHours ? Number(params.updates.freeHours) : existing.freeHours,
+          }));
           syncEngine.notifyLocalMutation();
           return {
             id: action.id,

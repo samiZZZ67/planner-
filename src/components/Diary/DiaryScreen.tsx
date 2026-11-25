@@ -15,10 +15,24 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
-import { db } from '@/lib/db';
+import { db, mergeDayUpdate, enqueueSyncOperation } from '@/lib/db';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { syncEngine } from '@/lib/sync/syncEngine';
-import type { Day, DayDiaryEntry, DayDiaryPhoto } from '@/types';
+import { compressImage } from '@/lib/utils/image';
+import type { Day, DayDiaryEntry, DayDiaryPhoto, OfflineMediaItem } from '@/types';
+
+async function fileToCompressedDataUrl(file: File): Promise<string> {
+  try {
+    return await compressImage(file);
+  } catch {
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+  }
+}
 
 interface DiaryScreenProps {
   currentDate: string;
@@ -61,6 +75,8 @@ function getDiaryFromDay(day: Day): DayDiaryEntry | null {
 export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }: DiaryScreenProps) {
   const [entry, setEntry] = useState<DayDiaryEntry>(() => emptyEntry(currentDate));
   const [recentEntries, setRecentEntries] = useState<Day[]>([]);
+  const [localMediaMap, setLocalMediaMap] = useState<Record<string, string>>({});
+  const [pendingNotice, setPendingNotice] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -73,6 +89,23 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
   const latestDraftRef = useRef({ date: currentDate, entry, isDirty });
   const persistEntryRef = useRef<((date: string, draft: DayDiaryEntry, triggerSync: boolean, version: number) => Promise<boolean>) | null>(null);
   latestDraftRef.current = { date: currentDate, entry, isDirty };
+
+  const loadLocalMediaForDate = useCallback(async (date: string) => {
+    try {
+      const media = await db.offlineMedia.where('targetDate').equals(date).toArray();
+      const map: Record<string, string> = {};
+      for (const item of media) {
+        if (item.uploadedUrl && item.status === 'uploaded') {
+          map[item.id] = item.uploadedUrl;
+        } else if (item.dataUrl) {
+          map[item.id] = item.dataUrl;
+        }
+      }
+      setLocalMediaMap(map);
+    } catch {
+      setLocalMediaMap({});
+    }
+  }, []);
 
   const refreshRecentEntries = useCallback(async () => {
     const days = await db.days.toArray();
@@ -89,14 +122,20 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
     setIsLoading(true);
     setIsDirty(false);
     setError('');
+    setPendingNotice('');
     versionRef.current += 1;
 
-    Promise.all([db.days.get(currentDate), db.days.toArray()])
-      .then(([day, days]) => {
+    Promise.all([db.days.get(currentDate), db.days.toArray(), db.offlineMedia.where('targetDate').equals(currentDate).toArray()])
+      .then(([day, days, media]) => {
         if (cancelled) return;
         const savedEntry = day ? getDiaryFromDay(day) : null;
         setEntry(savedEntry || emptyEntry(currentDate));
         setLastSavedAt(savedEntry?.updatedAt || null);
+        const map: Record<string, string> = {};
+        for (const item of media) {
+          map[item.id] = item.uploadedUrl && item.status === 'uploaded' ? item.uploadedUrl : item.dataUrl;
+        }
+        setLocalMediaMap(map);
         setRecentEntries(
           days
             .filter(item => Boolean(getDiaryFromDay(item)))
@@ -114,37 +153,67 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
     return () => { cancelled = true; };
   }, [currentDate]);
 
+  useEffect(() => {
+    const unsubRemote = syncEngine.subscribeRemoteChanges(async () => {
+      await Promise.all([refreshRecentEntries(), loadLocalMediaForDate(currentDate)]);
+      const updatedDay = await db.days.get(currentDate);
+      const saved = updatedDay ? getDiaryFromDay(updatedDay) : null;
+      if (!latestDraftRef.current.isDirty) {
+        setEntry(saved || emptyEntry(currentDate));
+        setLastSavedAt(saved?.updatedAt || null);
+      } else if (saved) {
+        // If only photo URLs upgraded from offline-media:// to https:// while typing text, apply the upgraded URLs cleanly
+        const byOp = new Map(saved.photos.filter(p => p.operationId).map(p => [p.operationId!, p]));
+        setEntry(prev => ({
+          ...prev,
+          photos: prev.photos.map(p => {
+            if (p.operationId && byOp.has(p.operationId)) {
+              const upgraded = byOp.get(p.operationId)!;
+              if (!upgraded.url.startsWith('offline-media://')) {
+                return upgraded;
+              }
+            }
+            return p;
+          }),
+        }));
+      }
+    });
+    return () => unsubRemote();
+  }, [currentDate, refreshRecentEntries, loadLocalMediaForDate]);
+
   const persistEntry = useCallback((date: string, draft: DayDiaryEntry, triggerSync: boolean, version: number): Promise<boolean> => {
     const save = async (): Promise<boolean> => {
       setIsSaving(true);
       try {
-        const existing = await db.days.get(date);
         const now = Date.now();
+        const existing = await db.days.get(date);
+        const existingDiary = existing?.sheetData?.diary;
+        const textChanged = (existingDiary?.text || '') !== (draft.text || '');
         const savedDiary: DayDiaryEntry = {
           ...draft,
           date,
           text: draft.text || '',
+          textUpdatedAt: textChanged ? now : (draft.textUpdatedAt || existingDiary?.textUpdatedAt || draft.updatedAt || now),
           photos: draft.photos || [],
-          createdAt: draft.createdAt || now,
+          deletedPhotoIds: Array.from(
+            new Set([...(existingDiary?.deletedPhotoIds || []), ...(draft.deletedPhotoIds || [])])
+          ),
+          createdAt: draft.createdAt || existingDiary?.createdAt || now,
           updatedAt: now,
         };
-        await db.days.put({
-          id: date,
-          date,
-          freeHours: existing?.freeHours ?? 8,
-          review: existing?.review || { worked: '', blocked: '', change: '' },
-          sheetData: {
-            ...(existing?.sheetData || {}),
-            diary: savedDiary,
-          },
+        await mergeDayUpdate(date, () => ({
+          sheetData: { diary: savedDiary },
           updatedAt: now,
-          deleted: false,
-          isSample: false,
-          synced: 0,
-        });
+        }));
 
         if (date === currentDate && version === versionRef.current) {
-          setEntry(previous => ({ ...previous, date, createdAt: savedDiary.createdAt, updatedAt: now }));
+          setEntry(previous => ({
+            ...previous,
+            date,
+            textUpdatedAt: savedDiary.textUpdatedAt,
+            createdAt: savedDiary.createdAt,
+            updatedAt: now,
+          }));
           setLastSavedAt(now);
           setIsDirty(false);
         }
@@ -229,49 +298,83 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
       return;
     }
 
-    const hasSession = Boolean(localStorage.getItem('np_session_token'));
-    if (!hasSession) {
-      setError('Sign in to Cloud Sync to upload photos. Your written diary still saves on this device.');
-      onOpenLogin();
-      if (photoInputRef.current) photoInputRef.current.value = '';
-      return;
-    }
-
     setIsUploading(true);
     setError('');
+    setPendingNotice('');
     try {
+      const stagedPhotos: DayDiaryPhoto[] = [];
+      const previewUpdates: Record<string, string> = {};
+
       for (const file of selectedFiles) {
         if (!file.type.startsWith('image/')) {
           throw new Error(`${file.name} is not an image file.`);
         }
 
-        const form = new FormData();
-        form.append('file', file);
-        form.append('folder', 'samsspace/diary');
-        form.append('tags', 'samsspace,diary');
-        const response = await apiFetch('/api/files', { method: 'POST', body: form });
-        const data = await response.json().catch(() => null);
-        if (!response.ok || !data?.file?.secureUrl) {
-          if (response.status === 401) {
-            setError('Your Cloud Sync login expired. Sign in again, then upload the photo.');
-            onOpenLogin();
-            return;
-          }
-          throw new Error(data?.error || `Could not upload ${file.name}.`);
-        }
+        const dataUrl = await fileToCompressedDataUrl(file);
+        const now = Date.now();
+        const mediaId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? `media-${crypto.randomUUID()}`
+            : `media-${now}-${Math.random().toString(36).slice(2, 8)}`;
+        const operationId = `diary-photo-${mediaId}`;
 
-        const photo: DayDiaryPhoto = {
-          id: data.file.id,
-          url: data.file.secureUrl,
-          filename: data.file.originalFilename || file.name,
-          uploadedAt: data.file.createdAt || Date.now(),
-          width: data.file.width,
-          height: data.file.height,
+        const offlineItem: OfflineMediaItem = {
+          id: mediaId,
+          operationId,
+          targetType: 'diary_photo',
+          targetDate: currentDate,
+          filename: file.name,
+          mimeType: file.type || 'image/jpeg',
+          dataUrl,
+          fileSize: dataUrl.length,
+          status: 'pending',
+          attempts: 0,
+          createdAt: now,
+          updatedAt: now,
         };
-        updateEntry(current => ({ ...current, photos: [...current.photos, photo] }));
+
+        // Persist compressed photo locally FIRST so offline closing/refreshing never loses the upload queue
+        await db.offlineMedia.put(offlineItem);
+        previewUpdates[mediaId] = dataUrl;
+
+        stagedPhotos.push({
+          id: mediaId,
+          operationId,
+          url: `offline-media://${mediaId}`,
+          filename: file.name,
+          uploadedAt: now,
+          pending: true,
+        });
+      }
+
+      setLocalMediaMap(prev => ({ ...prev, ...previewUpdates }));
+      const nextDraft: DayDiaryEntry = {
+        ...entry,
+        date: currentDate,
+        photos: [...entry.photos, ...stagedPhotos],
+        createdAt: entry.createdAt || Date.now(),
+        updatedAt: Date.now(),
+      };
+      versionRef.current += 1;
+      setEntry(nextDraft);
+
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+      const hasSession = typeof window !== 'undefined' && Boolean(localStorage.getItem('np_session_token'));
+
+      // Persist immediately in IndexedDB, and upload immediately if online & authenticated
+      await persistEntry(currentDate, nextDraft, isOnline && hasSession, versionRef.current);
+
+      if (!isOnline) {
+        setPendingNotice(
+          `${stagedPhotos.length} photo${stagedPhotos.length === 1 ? '' : 's'} saved on this device and queued to upload when back online.`
+        );
+      } else if (!hasSession) {
+        setPendingNotice('Saved on this device. Sign in to Cloud Sync when ready to upload queued photos.');
+      } else {
+        await loadLocalMediaForDate(currentDate);
       }
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'Photo upload failed.');
+      setError(uploadError instanceof Error ? uploadError.message : 'Photo staging failed.');
     } finally {
       setIsUploading(false);
       if (photoInputRef.current) photoInputRef.current.value = '';
@@ -279,9 +382,29 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
   };
 
   const removePhoto = (photoId: string) => {
+    const target = entry.photos.find(photo => photo.id === photoId);
+    if (target) {
+      if (target.url.startsWith('offline-media://')) {
+        const mediaId = target.url.slice('offline-media://'.length);
+        void db.offlineMedia.delete(mediaId);
+      } else if (target.url.startsWith('http')) {
+        void enqueueSyncOperation('file_delete', target.fileId || target.id, {
+          photoId: target.id,
+          url: target.url,
+        });
+      }
+    }
+
     updateEntry(current => ({
       ...current,
       photos: current.photos.filter(photo => photo.id !== photoId),
+      deletedPhotoIds: Array.from(
+        new Set([
+          ...(current.deletedPhotoIds || []),
+          photoId,
+          ...(target?.fileId ? [target.fileId] : []),
+        ])
+      ),
     }));
   };
 
@@ -387,6 +510,12 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
             </div>
           </div>
 
+          {pendingNotice && (
+            <div role="status" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg-subtle)', color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.5 }}>
+              {pendingNotice}
+            </div>
+          )}
+
           {error && (
             <div role="alert" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, border: '1px solid rgba(248,113,113,0.3)', background: 'rgba(248,113,113,0.08)', color: 'var(--text-primary)', fontSize: 12, lineHeight: 1.5 }}>
               {error}
@@ -398,11 +527,27 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
 
           {entry.photos.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${isPhone ? 2 : 3}, minmax(0, 1fr))`, gap: 10, marginTop: 16 }}>
-              {entry.photos.map(photo => (
+              {entry.photos.map(photo => {
+                const isOfflinePlaceholder = photo.url.startsWith('offline-media://');
+                const mediaKey = isOfflinePlaceholder ? photo.url.slice('offline-media://'.length) : '';
+                const resolvedSrc = isOfflinePlaceholder ? (localMediaMap[mediaKey] || '') : photo.url;
+                const isPendingUpload = Boolean(photo.pending || isOfflinePlaceholder);
+                return (
                 <div key={photo.id} style={{ position: 'relative', minWidth: 0, overflow: 'hidden', aspectRatio: '1 / 1', borderRadius: 13, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg-card)' }}>
-                  <a href={photo.url} target="_blank" rel="noreferrer" aria-label={`Open ${photo.filename}`} style={{ display: 'block', width: '100%', height: '100%' }}>
-                    <img src={photo.url} alt={photo.filename} loading="lazy" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
-                  </a>
+                  {resolvedSrc ? (
+                    <a href={resolvedSrc} target="_blank" rel="noreferrer" aria-label={`Open ${photo.filename}`} style={{ display: 'block', width: '100%', height: '100%' }}>
+                      <img src={resolvedSrc} alt={photo.filename} loading="lazy" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
+                    </a>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', color: 'var(--text-muted)', fontSize: 11 }}>
+                      Queued offline
+                    </div>
+                  )}
+                  {isPendingUpload && (
+                    <span style={{ position: 'absolute', top: 7, left: 7, padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700, color: '#fff', background: 'rgba(0,0,0,0.72)', border: '1px solid rgba(255,255,255,0.28)' }}>
+                      Pending upload
+                    </span>
+                  )}
                   <button type="button" onClick={() => removePhoto(photo.id)} className="v-circle-btn" aria-label={`Remove ${photo.filename} from this diary entry`} title="Remove from this entry" style={{ position: 'absolute', top: 7, right: 7, width: 30, height: 30, color: 'white', background: 'rgba(0,0,0,0.65)', borderColor: 'rgba(255,255,255,0.35)' }}>
                     <Trash2 size={13} />
                   </button>
@@ -410,7 +555,8 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
                     {photo.filename}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

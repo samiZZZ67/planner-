@@ -1,7 +1,7 @@
 import type { RouteContext } from '@/types';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';
-import { deleteBook, getBook, updateBook } from '@/lib/server/books';
+import { deleteBook, getBook, getBookTombstone, isBookDeleted, updateBook } from '@/lib/server/books';
 import { deleteBookAssignments } from '@/lib/server/bookAssignments';
 import { deleteBookPublishJobs } from '@/lib/server/bookScheduler';
 import { deleteBookDeliveries } from '@/lib/server/telegram';
@@ -10,6 +10,9 @@ export async function PATCH(request: Request, context: RouteContext<'/api/books/
   const session = await getSessionUser(request);
   if (!session) return NextResponse.json({ error: 'Sign in to update this book.' }, { status: 401 });
   const { id } = await context.params;
+  if (await isBookDeleted(session.userId, id)) {
+    return NextResponse.json({ error: 'Book was deleted.' }, { status: 404 });
+  }
   const book = await getBook(session.userId, id);
   if (!book) return NextResponse.json({ error: 'Book not found.' }, { status: 404 });
   try {
@@ -23,7 +26,7 @@ export async function PATCH(request: Request, context: RouteContext<'/api/books/
     const durationDays = body.durationDays === undefined ? book.durationDays : Number(body.durationDays);
     const studyMinutes = body.studyMinutes === undefined ? book.studyMinutes : Number(body.studyMinutes);
     const currentPage = body.currentPage === undefined ? book.currentPage : Number(body.currentPage);
-    if (!title || title.length > 240 || !author || author.length > 240 || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 365 || !Number.isInteger(studyMinutes) || studyMinutes < 5 || studyMinutes > 1440 || !Number.isInteger(currentPage) || currentPage < book.startPage || currentPage > book.endPage) {
+    if (!title || title.length > 240 || !author || author.length > 240 || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 365 || !Number.isInteger(studyMinutes) || studyMinutes < 5 || studyMinutes > 1440 || !Number.isInteger(currentPage) || currentPage < book.startPage || currentPage > book.endPage + 1) {
       return NextResponse.json({ error: 'Check the title, author, reading days, study minutes, and current page.' }, { status: 400 });
     }
     if (!/^\d{2}:\d{2}$/.test(postingTime) || !Number.isFinite(Date.parse(`1970-01-01T${postingTime}:00Z`)) || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || Number.isNaN(Date.parse(`${startDate}T12:00:00Z`))) {
@@ -44,7 +47,11 @@ export async function DELETE(request: Request, context: RouteContext<'/api/books
   if (!session) return NextResponse.json({ error: 'Sign in to delete this book.' }, { status: 401 });
   const { id } = await context.params;
   try {
+    const existingTombstone = await getBookTombstone(session.userId, id);
     const book = await getBook(session.userId, id);
+    if (!book && existingTombstone) {
+      return NextResponse.json({ ok: true, id, deletedAt: existingTombstone.deletedAt, alreadyDeleted: true });
+    }
     if (!book) return NextResponse.json({ error: 'Book not found.' }, { status: 404 });
     await Promise.all([
       deleteBookAssignments(session.userId, id),
@@ -52,7 +59,8 @@ export async function DELETE(request: Request, context: RouteContext<'/api/books
       deleteBookDeliveries(session.userId, id),
     ]);
     await deleteBook(session.userId, id);
-    return NextResponse.json({ ok: true });
+    const tombstone = await getBookTombstone(session.userId, id);
+    return NextResponse.json({ ok: true, id, deletedAt: tombstone?.deletedAt ?? Date.now() });
   } catch {
     return NextResponse.json({ error: 'Could not delete this book and its saved reading data.' }, { status: 500 });
   }

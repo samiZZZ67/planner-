@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { db } from '@/lib/db';
+import { db, mergeDayUpdate } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import { getPreviousDayData } from '@/lib/plan/autoPlan';
@@ -127,7 +127,13 @@ export function PlanScreen({
     const iv = setInterval(() => {
       if (!isTypingRef.current) loadData();
     }, 3000);
-    return () => clearInterval(iv);
+    const unsubRemote = syncEngine.subscribeRemoteChanges(() => {
+      if (!isTypingRef.current) loadData();
+    });
+    return () => {
+      clearInterval(iv);
+      unsubRemote();
+    };
   }, [currentDate]);
 
   // Handle typing activity to protect user input from polling reset
@@ -142,24 +148,21 @@ export function PlanScreen({
   // Debounced persistence for sheet data to eliminate UI stuttering & DB thrashing
   const saveSheetData = (partial: Partial<DaySheetData>) => {
     handleUserTyping();
-    const updated: DaySheetData = { ...sheetData, ...partial };
+    const now = Date.now();
+    const patchWithTs: Partial<DaySheetData> = {
+      ...partial,
+      ...(partial.notes !== undefined ? { notesUpdatedAt: now } : {}),
+    };
+    const updated: DaySheetData = { ...sheetData, ...patchWithTs };
     setSheetData(updated);
 
     if (dbSaveTimeoutRef.current) clearTimeout(dbSaveTimeoutRef.current);
     dbSaveTimeoutRef.current = setTimeout(async () => {
-      const now = Date.now();
-      const existing = await db.days.get(currentDate);
-      await db.days.put({
-        id: currentDate,
-        date: currentDate,
-        freeHours: existing?.freeHours ?? freeHours,
-        review: existing?.review || { worked: '', blocked: '', change: '' },
-        sheetData: updated,
-        updatedAt: now,
-        deleted: false,
-        isSample: false,
-        synced: 0,
-      });
+      await mergeDayUpdate(currentDate, existing => ({
+        freeHours: existing.freeHours ?? freeHours,
+        sheetData: patchWithTs,
+        updatedAt: Date.now(),
+      }));
       syncEngine.notifyLocalMutation();
     }, 350);
   };
@@ -250,19 +253,7 @@ export function PlanScreen({
   const handleUpdateFreeHours = async (val: number) => {
     const hours = Math.max(1, Math.min(24, Math.round(val * 10) / 10));
     setFreeHours(hours);
-    const now = Date.now();
-    const existing = await db.days.get(currentDate);
-    await db.days.put({
-      id: currentDate,
-      date: currentDate,
-      freeHours: hours,
-      review: existing?.review || { worked: '', blocked: '', change: '' },
-      sheetData,
-      updatedAt: now,
-      deleted: false,
-      isSample: false,
-      synced: 0,
-    });
+    await mergeDayUpdate(currentDate, () => ({ freeHours: hours }));
     syncEngine.notifyLocalMutation();
   };
 
