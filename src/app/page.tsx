@@ -6,6 +6,7 @@ import React, {
 import { seedDefaultSectionsIfEmpty, requestPersistentStorage } from '@/lib/db';
 import { registerServiceWorker } from '@/lib/pwa/registerSw';
 import { useDeviceType } from '@/lib/hooks/useDeviceType';
+import { useKeyboardShortcuts } from '@/lib/hooks/useKeyboardShortcuts';
 import { useTimer } from '@/lib/timer/useTimer';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { apiFetch } from '@/lib/api/apiClient';
@@ -376,29 +377,22 @@ export default function SamsSpaceApp() {
     clearAuthSession(true);
   }, [clearAuthSession]);
 
-  /* ── Keyboard Shortcuts (PC only) ── */
-  useEffect(() => {
-    if (!isPC) return;
-    const handler = (e: KeyboardEvent) => {
-      if (isLoginOpen) return;
-      const t = e.target as HTMLElement;
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return;
-
-      const map: Partial<Record<string, TabType>> = {
-        '1': 'todo', '2': 'plan', '3': 'weekly', '4': 'monthly',
-        '5': 'add_task', '6': 'note', 'd': 'diary', '7': 'category',
-        '9': 'books', '8': 'analytics', '0': 'settings',
-      };
-      const tab = map[e.key.toLowerCase()];
-      if (tab) { e.preventDefault(); setCurrentTab(tab); }
-      if (e.key === ' ' && activeTimer) {
-        e.preventDefault();
-        isTimerRunning ? pauseTimer() : resumeTimer();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isPC, activeTimer, isTimerRunning, pauseTimer, resumeTimer, isLoginOpen]);
+  /* ── Keyboard Shortcuts (centralised) ── */
+  useKeyboardShortcuts({
+    isAuthenticated,
+    isLoginOpen,
+    isPC,
+    currentTab,
+    setCurrentTab,
+    isAIChatOpen,
+    setIsAIChatOpen,
+    isChatMaximized,
+    setIsChatMaximized,
+    isTimerRunning,
+    activeTimer,
+    pauseTimer,
+    resumeTimer,
+  });
 
   useEffect(() => {
     if (!isMounted || !isAuthenticated) return;
