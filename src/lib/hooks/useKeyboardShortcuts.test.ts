@@ -1,15 +1,15 @@
 /**
  * Tests for useKeyboardShortcuts helpers and createKeydownHandler.
  *
- * We test the pure handler factory (createKeydownHandler) and the helper
- * functions directly — no React, no jsdom, no @testing-library required.
- * The handler factory is fully decoupled from the React hook lifecycle.
+ * Tests the Chrome-conflict-free global shortcut set plus legacy PC shortcuts
+ * and guards in a pure Node environment without jsdom or @testing-library/react.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   isEditableTarget,
   hasTextSelection,
+  getNormalizedLetter,
   createKeydownHandler,
   type KeyboardShortcutsOptions,
   type UndoRedoStacks,
@@ -23,21 +23,26 @@ function makeEvent(
   key: string,
   opts: {
     ctrlKey?: boolean;
+    metaKey?: boolean;
     shiftKey?: boolean;
     altKey?: boolean;
+    altGraph?: boolean;
+    code?: string;
     repeat?: boolean;
     target?: object;
   } = {},
 ): KeyboardEvent {
   return {
     key,
+    code:     opts.code     ?? (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : ''),
     ctrlKey:  opts.ctrlKey  ?? false,
-    metaKey:  false,
+    metaKey:  opts.metaKey  ?? false,
     shiftKey: opts.shiftKey ?? false,
     altKey:   opts.altKey   ?? false,
     repeat:   opts.repeat   ?? false,
     target:   opts.target   ?? null,
     preventDefault: vi.fn(),
+    getModifierState: (mod: string) => mod === 'AltGraph' && Boolean(opts.altGraph),
   } as unknown as KeyboardEvent;
 }
 
@@ -45,10 +50,6 @@ function makeEvent(
 function fakeEl(tag: string, contentEditable = 'false'): Element {
   return { tagName: tag, isContentEditable: contentEditable === 'true' } as unknown as Element;
 }
-
-// ---------------------------------------------------------------------------
-// Helper: build a minimal opts object
-// ---------------------------------------------------------------------------
 
 function makeOpts(overrides: Partial<KeyboardShortcutsOptions> = {}): KeyboardShortcutsOptions {
   return {
@@ -74,7 +75,7 @@ function makeStacks(): UndoRedoStacks {
 }
 
 // ---------------------------------------------------------------------------
-// isEditableTarget
+// isEditableTarget / hasTextSelection / getNormalizedLetter
 // ---------------------------------------------------------------------------
 
 describe('isEditableTarget', () => {
@@ -82,205 +83,241 @@ describe('isEditableTarget', () => {
     expect(isEditableTarget(null)).toBe(false);
   });
 
-  it('returns true for INPUT', () => {
+  it('returns true for INPUT, TEXTAREA, SELECT, contenteditable', () => {
     expect(isEditableTarget(fakeEl('INPUT'))).toBe(true);
-  });
-
-  it('returns true for TEXTAREA', () => {
     expect(isEditableTarget(fakeEl('TEXTAREA'))).toBe(true);
-  });
-
-  it('returns true for SELECT', () => {
     expect(isEditableTarget(fakeEl('SELECT'))).toBe(true);
-  });
-
-  it('returns true for a contenteditable element', () => {
     expect(isEditableTarget(fakeEl('DIV', 'true'))).toBe(true);
   });
 
-  it('returns false for a plain div', () => {
+  it('returns false for DIV and SPAN', () => {
     expect(isEditableTarget(fakeEl('DIV'))).toBe(false);
-  });
-
-  it('returns false for a SPAN', () => {
     expect(isEditableTarget(fakeEl('SPAN'))).toBe(false);
   });
 });
 
-// ---------------------------------------------------------------------------
-// hasTextSelection
-// ---------------------------------------------------------------------------
-
 describe('hasTextSelection', () => {
-  it('returns false when selection is empty', () => {
+  it('distinguishes empty/whitespace vs real text', () => {
     expect(hasTextSelection(() => ({ toString: () => '' }) as unknown as Selection)).toBe(false);
-  });
-
-  it('returns false when selection is whitespace only', () => {
     expect(hasTextSelection(() => ({ toString: () => '   ' }) as unknown as Selection)).toBe(false);
-  });
-
-  it('returns true when selection has text', () => {
     expect(hasTextSelection(() => ({ toString: () => 'hello' }) as unknown as Selection)).toBe(true);
-  });
-
-  it('returns false when getSelection returns null', () => {
     expect(hasTextSelection(() => null)).toBe(false);
   });
 });
 
-// ---------------------------------------------------------------------------
-// createKeydownHandler — guard conditions
-// ---------------------------------------------------------------------------
-
-describe('createKeydownHandler — global guards', () => {
-  it('ignores all events when isAuthenticated is false', () => {
-    const opts = makeOpts({ isAuthenticated: false });
-    const stacks = makeStacks();
-    const handler = createKeydownHandler(() => opts, stacks);
-    const e = makeEvent('t', { ctrlKey: true });
-    handler(e);
-    expect(opts.setCurrentTab).not.toHaveBeenCalled();
+describe('getNormalizedLetter', () => {
+  it('uses lowercase e.key for ASCII letters', () => {
+    expect(getNormalizedLetter(makeEvent('T', { altKey: true }))).toBe('t');
   });
 
-  it('ignores all events when isAuthenticated is null', () => {
-    const opts = makeOpts({ isAuthenticated: null });
-    const stacks = makeStacks();
-    const handler = createKeydownHandler(() => opts, stacks);
-    handler(makeEvent('t', { ctrlKey: true }));
-    expect(opts.setCurrentTab).not.toHaveBeenCalled();
-  });
-
-  it('ignores all events when login modal is open', () => {
-    const opts = makeOpts({ isLoginOpen: true });
-    const stacks = makeStacks();
-    const handler = createKeydownHandler(() => opts, stacks);
-    handler(makeEvent('t', { ctrlKey: true }));
-    expect(opts.setCurrentTab).not.toHaveBeenCalled();
+  it('falls back to e.code when macOS Option+letter remaps e.key to a symbol', () => {
+    expect(getNormalizedLetter(makeEvent('†', { altKey: true, code: 'KeyT' }))).toBe('t');
+    expect(getNormalizedLetter(makeEvent('∫', { altKey: true, code: 'KeyB' }))).toBe('b');
+    expect(getNormalizedLetter(makeEvent('µ', { altKey: true, code: 'KeyM' }))).toBe('m');
   });
 });
 
 // ---------------------------------------------------------------------------
-// createKeydownHandler — Ctrl+I
+// Global guards
 // ---------------------------------------------------------------------------
 
-describe('Ctrl+I', () => {
+describe('createKeydownHandler — global guards', () => {
+  it('ignores all shortcuts when isAuthenticated is false or null', () => {
+    for (const auth of [false, null]) {
+      const opts = makeOpts({ isAuthenticated: auth });
+      const handler = createKeydownHandler(() => opts, makeStacks());
+      handler(makeEvent('t', { altKey: true }));
+      handler(makeEvent('i', { ctrlKey: true }));
+      expect(opts.setCurrentTab).not.toHaveBeenCalled();
+      expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
+    }
+  });
+
+  it('ignores all shortcuts when login modal is open', () => {
+    const opts = makeOpts({ isLoginOpen: true });
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    handler(makeEvent('t', { altKey: true }));
+    expect(opts.setCurrentTab).not.toHaveBeenCalled();
+  });
+
+  it('ignores AltGr combinations so international typing is unaffected', () => {
+    const opts = makeOpts();
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    handler(makeEvent('c', { altKey: true, altGraph: true }));
+    expect(opts.setCurrentTab).not.toHaveBeenCalled();
+  });
+
+  it('ignores Ctrl+Alt combinations', () => {
+    const opts = makeOpts();
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    handler(makeEvent('t', { ctrlKey: true, altKey: true }));
+    handler(makeEvent('i', { ctrlKey: true, altKey: true }));
+    expect(opts.setCurrentTab).not.toHaveBeenCalled();
+    expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Old Chrome-conflicting Ctrl shortcuts must NOT be hijacked
+// ---------------------------------------------------------------------------
+
+describe('Chrome shortcut isolation', () => {
+  it.each(['e', 't', 'b', 'd', 's', 'c'])(
+    'Ctrl+%s is left untouched for Chrome/OS native behavior',
+    (key) => {
+      const opts = makeOpts();
+      const handler = createKeydownHandler(() => opts, makeStacks());
+      const e = makeEvent(key, { ctrlKey: true });
+      handler(e);
+      expect(opts.setCurrentTab).not.toHaveBeenCalled();
+      expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
+      expect(opts.setIsChatMaximized).not.toHaveBeenCalled();
+      expect(e.preventDefault).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['e', 'd'])(
+    'Alt+%s and Ctrl+Shift+%s are NOT bound (reserved by Chrome address bar/menu/bookmarks)',
+    (key) => {
+      const opts = makeOpts();
+      const handler = createKeydownHandler(() => opts, makeStacks());
+      const altEv = makeEvent(key, { altKey: true });
+      const ctrlShiftEv = makeEvent(key, { ctrlKey: true, shiftKey: true });
+      handler(altEv);
+      handler(ctrlShiftEv);
+      expect(opts.setCurrentTab).not.toHaveBeenCalled();
+      expect(opts.setIsChatMaximized).not.toHaveBeenCalled();
+      expect(altEv.preventDefault).not.toHaveBeenCalled();
+      expect(ctrlShiftEv.preventDefault).not.toHaveBeenCalled();
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Ctrl+I — Open AI Chat
+// ---------------------------------------------------------------------------
+
+describe('Ctrl+I — Open AI Chat', () => {
   it('opens the AI chat', () => {
     const opts = makeOpts();
     const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('i', { ctrlKey: true }));
+    const e = makeEvent('i', { ctrlKey: true });
+    handler(e);
     expect(opts.setIsAIChatOpen).toHaveBeenCalledWith(true);
+    expect(e.preventDefault).toHaveBeenCalled();
   });
 
-  it('is blocked inside INPUT', () => {
+  it('does NOT trigger on Ctrl+Shift+I (Chrome DevTools)', () => {
+    const opts = makeOpts();
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    const e = makeEvent('i', { ctrlKey: true, shiftKey: true });
+    handler(e);
+    expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('is blocked inside INPUT and when event.repeat is true', () => {
     const opts = makeOpts();
     const handler = createKeydownHandler(() => opts, makeStacks());
     handler(makeEvent('i', { ctrlKey: true, target: fakeEl('INPUT') }));
-    expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
-  });
-
-  it('is blocked when event.repeat is true', () => {
-    const opts = makeOpts();
-    const handler = createKeydownHandler(() => opts, makeStacks());
     handler(makeEvent('i', { ctrlKey: true, repeat: true }));
     expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
   });
 });
 
 // ---------------------------------------------------------------------------
-// createKeydownHandler — Ctrl+E
+// Alt+M — Toggle AI Chat expansion
 // ---------------------------------------------------------------------------
 
-describe('Ctrl+E', () => {
-  it('opens chat when chat is closed', () => {
+describe('Alt+M — Toggle AI Chat expansion', () => {
+  it('opens chat when closed', () => {
     const opts = makeOpts({ isAIChatOpen: false });
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('e', { ctrlKey: true }));
+    const onAlt = vi.fn();
+    const handler = createKeydownHandler(() => opts, makeStacks(), onAlt);
+    handler(makeEvent('m', { altKey: true }));
     expect(opts.setIsAIChatOpen).toHaveBeenCalledWith(true);
+    expect(onAlt).toHaveBeenCalledTimes(1);
   });
 
   it('maximises when chat is open but not maximised', () => {
     const opts = makeOpts({ isAIChatOpen: true, isChatMaximized: false });
     const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('e', { ctrlKey: true }));
+    handler(makeEvent('m', { altKey: true }));
     expect(opts.setIsChatMaximized).toHaveBeenCalledWith(true);
   });
 
   it('restores when chat is open and maximised', () => {
     const opts = makeOpts({ isAIChatOpen: true, isChatMaximized: true });
     const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('e', { ctrlKey: true }));
+    handler(makeEvent('m', { altKey: true }));
     expect(opts.setIsChatMaximized).toHaveBeenCalledWith(false);
+  });
+
+  it('supports macOS Option+M symbol mapping via e.code', () => {
+    const opts = makeOpts({ isAIChatOpen: false });
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    handler(makeEvent('µ', { altKey: true, code: 'KeyM' }));
+    expect(opts.setIsAIChatOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('is blocked inside editable elements and on repeat', () => {
+    const opts = makeOpts();
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    handler(makeEvent('m', { altKey: true, target: fakeEl('TEXTAREA') }));
+    handler(makeEvent('m', { altKey: true, repeat: true }));
+    expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
   });
 });
 
 // ---------------------------------------------------------------------------
-// createKeydownHandler — Tab shortcuts (Ctrl+T/B/D/S)
+// Alt+<key> — Tab navigation (Alt+T / Alt+B / Alt+J / Alt+S / Alt+C)
 // ---------------------------------------------------------------------------
 
-describe('Ctrl tab shortcuts', () => {
+describe('Alt tab shortcuts', () => {
   it.each([
     ['t', 'todo'],
     ['b', 'books'],
-    ['d', 'diary'],
+    ['j', 'diary'],
     ['s', 'settings'],
+    ['c', 'category'],
   ] as [string, string][])(
-    'Ctrl+%s navigates to %s',
+    'Alt+%s navigates to %s and fires onAltShortcutHandled',
     (key, expectedTab) => {
       const opts = makeOpts();
-      const handler = createKeydownHandler(() => opts, makeStacks());
-      handler(makeEvent(key, { ctrlKey: true }));
+      const onAlt = vi.fn();
+      const handler = createKeydownHandler(() => opts, makeStacks(), onAlt);
+      const e = makeEvent(key, { altKey: true });
+      handler(e);
       expect(opts.setCurrentTab).toHaveBeenCalledWith(expectedTab);
+      expect(e.preventDefault).toHaveBeenCalled();
+      expect(onAlt).toHaveBeenCalledTimes(1);
     },
   );
 
-  it.each(['t', 'b', 'd', 's'])('Ctrl+%s is blocked inside TEXTAREA', (key) => {
+  it('supports macOS Option+letter symbols via e.code', () => {
     const opts = makeOpts();
     const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent(key, { ctrlKey: true, target: fakeEl('TEXTAREA') }));
-    expect(opts.setCurrentTab).not.toHaveBeenCalled();
-  });
-
-  it.each(['t', 'b', 'd', 's'])('Ctrl+%s is blocked when event.repeat is true', (key) => {
-    const opts = makeOpts();
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent(key, { ctrlKey: true, repeat: true }));
-    expect(opts.setCurrentTab).not.toHaveBeenCalled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// createKeydownHandler — Ctrl+C
-// ---------------------------------------------------------------------------
-
-describe('Ctrl+C', () => {
-  it('navigates to category when no text is selected', () => {
-    const opts = makeOpts();
-    const noSelection = () => ({ toString: () => '' }) as unknown as Selection;
-    const handler = createKeydownHandler(() => opts, makeStacks(), noSelection);
-    handler(makeEvent('c', { ctrlKey: true }));
+    handler(makeEvent('ç', { altKey: true, code: 'KeyC' }));
     expect(opts.setCurrentTab).toHaveBeenCalledWith('category');
   });
 
-  it('does NOT navigate when text is selected (native copy preserved)', () => {
+  it.each(['t', 'b', 'j', 's', 'c'])('Alt+%s is blocked inside TEXTAREA', (key) => {
     const opts = makeOpts();
-    const hasSelection = () => ({ toString: () => 'some text' }) as unknown as Selection;
-    const handler = createKeydownHandler(() => opts, makeStacks(), hasSelection);
-    handler(makeEvent('c', { ctrlKey: true }));
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    handler(makeEvent(key, { altKey: true, target: fakeEl('TEXTAREA') }));
     expect(opts.setCurrentTab).not.toHaveBeenCalled();
   });
 
-  it('does NOT navigate when inside a TEXTAREA even with no selection', () => {
+  it.each(['t', 'b', 'j', 's', 'c'])('Alt+%s is blocked when event.repeat is true', (key) => {
     const opts = makeOpts();
-    const noSelection = () => ({ toString: () => '' }) as unknown as Selection;
-    const handler = createKeydownHandler(() => opts, makeStacks(), noSelection);
-    handler(makeEvent('c', { ctrlKey: true, target: fakeEl('TEXTAREA') }));
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    handler(makeEvent(key, { altKey: true, repeat: true }));
     expect(opts.setCurrentTab).not.toHaveBeenCalled();
   });
 });
 
 // ---------------------------------------------------------------------------
-// createKeydownHandler — Undo / Redo
+// Undo / Redo (Ctrl+Z / Ctrl+Shift+Z)
 // ---------------------------------------------------------------------------
 
 describe('Ctrl+Z undo / Ctrl+Shift+Z redo', () => {
@@ -289,14 +326,10 @@ describe('Ctrl+Z undo / Ctrl+Shift+Z redo', () => {
     const stacks = makeStacks();
     const handler = createKeydownHandler(() => opts, stacks);
 
-    // Navigate to books (pushes undo entry for 'todo')
-    handler(makeEvent('b', { ctrlKey: true }));
+    handler(makeEvent('b', { altKey: true }));
     expect(opts.setCurrentTab).toHaveBeenCalledWith('books');
-
-    // Update reflected tab
     opts.currentTab = 'books';
 
-    // Undo — should restore 'todo'
     handler(makeEvent('z', { ctrlKey: true }));
     expect(opts.setCurrentTab).toHaveBeenLastCalledWith('todo');
   });
@@ -306,17 +339,23 @@ describe('Ctrl+Z undo / Ctrl+Shift+Z redo', () => {
     const stacks = makeStacks();
     const handler = createKeydownHandler(() => opts, stacks);
 
-    // Navigate to books
-    handler(makeEvent('b', { ctrlKey: true }));
+    handler(makeEvent('b', { altKey: true }));
     opts.currentTab = 'books';
 
-    // Undo back to todo
     handler(makeEvent('z', { ctrlKey: true }));
     opts.currentTab = 'todo';
 
-    // Redo — back to books
     handler(makeEvent('z', { ctrlKey: true, shiftKey: true }));
     expect(opts.setCurrentTab).toHaveBeenLastCalledWith('books');
+  });
+
+  it('does not push redundant undo entries when pressing shortcut for current tab', () => {
+    const opts = makeOpts({ currentTab: 'todo' });
+    const stacks = makeStacks();
+    const handler = createKeydownHandler(() => opts, stacks);
+
+    handler(makeEvent('t', { altKey: true }));
+    expect(stacks.undo.length).toBe(0);
   });
 
   it('Ctrl+Z with empty undo stack does nothing', () => {
@@ -324,9 +363,7 @@ describe('Ctrl+Z undo / Ctrl+Shift+Z redo', () => {
     const handler = createKeydownHandler(() => opts, makeStacks());
     const e = makeEvent('z', { ctrlKey: true });
     handler(e);
-    // No navigation, no crash
     expect(opts.setCurrentTab).not.toHaveBeenCalled();
-    // preventDefault not called (no entry to undo)
     expect(e.preventDefault).not.toHaveBeenCalled();
   });
 
@@ -335,17 +372,14 @@ describe('Ctrl+Z undo / Ctrl+Shift+Z redo', () => {
     const stacks = makeStacks();
     const handler = createKeydownHandler(() => opts, stacks);
 
-    // Navigate to books
-    handler(makeEvent('b', { ctrlKey: true }));
+    handler(makeEvent('b', { altKey: true }));
     opts.currentTab = 'books';
 
-    // Undo
     handler(makeEvent('z', { ctrlKey: true }));
     opts.currentTab = 'todo';
-    expect(stacks.redo.length).toBe(1); // redo entry exists
+    expect(stacks.redo.length).toBe(1);
 
-    // New navigation — clears redo
-    handler(makeEvent('s', { ctrlKey: true }));
+    handler(makeEvent('s', { altKey: true }));
     expect(stacks.redo.length).toBe(0);
   });
 
@@ -353,33 +387,17 @@ describe('Ctrl+Z undo / Ctrl+Shift+Z redo', () => {
     const opts = makeOpts({ currentTab: 'todo' });
     const stacks = makeStacks();
     const handler = createKeydownHandler(() => opts, stacks);
-    // Seed the undo stack
-    handler(makeEvent('b', { ctrlKey: true }));
+
+    handler(makeEvent('b', { altKey: true }));
     opts.currentTab = 'books';
 
     handler(makeEvent('z', { ctrlKey: true, target: fakeEl('DIV', 'true') }));
-    // Last call was still 'books', not an undo
     expect(opts.setCurrentTab).toHaveBeenLastCalledWith('books');
   });
 });
 
 // ---------------------------------------------------------------------------
-// createKeydownHandler — event.repeat prevention
-// ---------------------------------------------------------------------------
-
-describe('event.repeat guard', () => {
-  it('repeated keydown events do not fire navigation more than once', () => {
-    const opts = makeOpts();
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('t', { ctrlKey: true, repeat: false }));
-    handler(makeEvent('t', { ctrlKey: true, repeat: true }));
-    handler(makeEvent('t', { ctrlKey: true, repeat: true }));
-    expect(opts.setCurrentTab).toHaveBeenCalledTimes(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// createKeydownHandler — legacy PC digit shortcuts
+// Legacy PC digit shortcuts + Space Pomodoro
 // ---------------------------------------------------------------------------
 
 describe('legacy PC digit shortcuts', () => {
@@ -405,54 +423,38 @@ describe('legacy PC digit shortcuts', () => {
     },
   );
 
-  it('digit "1" does nothing on non-PC', () => {
-    const opts = makeOpts({ isPC: false });
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('1'));
-    expect(opts.setCurrentTab).not.toHaveBeenCalled();
-  });
+  it('digit "1" does nothing on non-PC or inside INPUT', () => {
+    const nonPc = makeOpts({ isPC: false });
+    createKeydownHandler(() => nonPc, makeStacks())(makeEvent('1'));
+    expect(nonPc.setCurrentTab).not.toHaveBeenCalled();
 
-  it('digit "1" is blocked inside INPUT', () => {
-    const opts = makeOpts({ isPC: true });
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('1', { target: fakeEl('INPUT') }));
-    expect(opts.setCurrentTab).not.toHaveBeenCalled();
+    const pc = makeOpts({ isPC: true });
+    createKeydownHandler(() => pc, makeStacks())(makeEvent('1', { target: fakeEl('INPUT') }));
+    expect(pc.setCurrentTab).not.toHaveBeenCalled();
   });
 });
 
-// ---------------------------------------------------------------------------
-// createKeydownHandler — Space → Pomodoro
-// ---------------------------------------------------------------------------
-
 describe('Space — Pomodoro', () => {
-  it('pauses timer when running', () => {
-    const opts = makeOpts({ isPC: true, activeTimer: { id: '1' }, isTimerRunning: true });
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent(' '));
-    expect(opts.pauseTimer).toHaveBeenCalled();
-    expect(opts.resumeTimer).not.toHaveBeenCalled();
-  });
+  it('pauses running timer, resumes paused timer, ignores no timer, blocks INPUT & repeat', () => {
+    const running = makeOpts({ isPC: true, activeTimer: { id: '1' }, isTimerRunning: true });
+    createKeydownHandler(() => running, makeStacks())(makeEvent(' '));
+    expect(running.pauseTimer).toHaveBeenCalledTimes(1);
 
-  it('resumes timer when paused', () => {
-    const opts = makeOpts({ isPC: true, activeTimer: { id: '1' }, isTimerRunning: false });
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent(' '));
-    expect(opts.resumeTimer).toHaveBeenCalled();
-    expect(opts.pauseTimer).not.toHaveBeenCalled();
-  });
+    const paused = makeOpts({ isPC: true, activeTimer: { id: '1' }, isTimerRunning: false });
+    createKeydownHandler(() => paused, makeStacks())(makeEvent(' '));
+    expect(paused.resumeTimer).toHaveBeenCalledTimes(1);
 
-  it('does nothing when no active timer', () => {
-    const opts = makeOpts({ isPC: true, activeTimer: null });
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent(' '));
-    expect(opts.pauseTimer).not.toHaveBeenCalled();
-    expect(opts.resumeTimer).not.toHaveBeenCalled();
-  });
+    const none = makeOpts({ isPC: true, activeTimer: null });
+    createKeydownHandler(() => none, makeStacks())(makeEvent(' '));
+    expect(none.pauseTimer).not.toHaveBeenCalled();
+    expect(none.resumeTimer).not.toHaveBeenCalled();
 
-  it('Space is blocked inside INPUT', () => {
-    const opts = makeOpts({ isPC: true, activeTimer: { id: '1' }, isTimerRunning: true });
-    const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent(' ', { target: fakeEl('INPUT') }));
-    expect(opts.pauseTimer).not.toHaveBeenCalled();
+    const repeatEv = makeOpts({ isPC: true, activeTimer: { id: '1' }, isTimerRunning: true });
+    createKeydownHandler(() => repeatEv, makeStacks())(makeEvent(' ', { repeat: true }));
+    expect(repeatEv.pauseTimer).not.toHaveBeenCalled();
+
+    const inInput = makeOpts({ isPC: true, activeTimer: { id: '1' }, isTimerRunning: true });
+    createKeydownHandler(() => inInput, makeStacks())(makeEvent(' ', { target: fakeEl('INPUT') }));
+    expect(inInput.pauseTimer).not.toHaveBeenCalled();
   });
 });

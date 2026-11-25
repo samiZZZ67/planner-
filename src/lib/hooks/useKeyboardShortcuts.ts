@@ -60,10 +60,7 @@ export function isEditableTarget(el: Element | null): boolean {
 
 /**
  * Returns true when the browser currently has a non-empty text selection.
- * Used to let Ctrl+C copy normally when the user has highlighted text.
- *
- * Accepts an optional override for testing environments without a real
- * `window.getSelection`.
+ * Kept exported for compatibility/utilities.
  */
 export function hasTextSelection(
   getSelection: () => Selection | null = () =>
@@ -76,6 +73,19 @@ export function hasTextSelection(
   }
 }
 
+/**
+ * Normalizes a keyboard letter across platforms (including macOS Option+letter,
+ * where `e.key` becomes a symbol such as `∫` while `e.code` stays `KeyB`).
+ */
+export function getNormalizedLetter(e: KeyboardEvent): string {
+  const lower = (e.key ?? '').toLowerCase();
+  if (/^[a-z]$/.test(lower)) return lower;
+  if (typeof e.code === 'string' && /^Key[A-Z]$/.test(e.code)) {
+    return e.code.slice(3).toLowerCase();
+  }
+  return lower;
+}
+
 /** Dispatch the shared navigation CustomEvent that other components may listen to. */
 export function dispatchNavigateEvent(tab: TabType): void {
   if (typeof window !== 'undefined') {
@@ -84,6 +94,38 @@ export function dispatchNavigateEvent(tab: TabType): void {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Lookup tables (Chrome-conflict-free)
+// ---------------------------------------------------------------------------
+
+/**
+ * Alt+<key> tab navigation map.
+ * Carefully excludes Alt+D (Chrome address bar), Alt+E / Alt+F (Chrome menu),
+ * and browser Alt+Arrow / Alt+Home navigation shortcuts.
+ */
+const ALT_TAB_MAP: Partial<Record<string, TabType>> = {
+  t: 'todo',     // Alt+T → To-Do list     (replaces Chrome New Tab Ctrl+T)
+  b: 'books',    // Alt+B → Book planner   (replaces Bookmarks Ctrl+B)
+  j: 'diary',    // Alt+J → Diaries/Journal(replaces Chrome Bookmark Ctrl+D & Omnibox Alt+D)
+  s: 'settings', // Alt+S → Settings       (replaces Chrome Save Page Ctrl+S)
+  c: 'category', // Alt+C → Coping/Category(replaces System Copy Ctrl+C)
+};
+
+/** Legacy single-key PC shortcuts preserved for backward compatibility. */
+const LEGACY_TAB_MAP: Partial<Record<string, TabType>> = {
+  '1': 'todo',
+  '2': 'plan',
+  '3': 'weekly',
+  '4': 'monthly',
+  '5': 'add_task',
+  '6': 'note',
+  d: 'diary',
+  '7': 'category',
+  '9': 'books',
+  '8': 'analytics',
+  '0': 'settings',
+};
 
 // ---------------------------------------------------------------------------
 // Handler factory (exported for testing without React)
@@ -95,19 +137,20 @@ export function dispatchNavigateEvent(tab: TabType): void {
  * Separated from the hook so it can be tested in a pure Node environment
  * without jsdom or @testing-library/react.
  *
- * @param getOpts  Accessor for the latest options (avoids stale closures).
- * @param stacks   Mutable undo/redo stacks shared with the hook.
- * @param _getSelection  Injectable selection reader (for tests).
+ * @param getOpts              Accessor for the latest options (avoids stale closures).
+ * @param stacks               Mutable undo/redo stacks shared with the hook.
+ * @param onAltShortcutHandled Optional hook invoked when an Alt shortcut matches
+ *                             (used to suppress Windows Alt-keyup menu focus).
  */
 export function createKeydownHandler(
   getOpts: () => KeyboardShortcutsOptions,
   stacks: UndoRedoStacks,
-  _getSelection?: () => Selection | null,
+  onAltShortcutHandled?: () => void,
 ): (e: KeyboardEvent) => void {
-  /** Navigate to a tab, optionally pushing an undo entry. */
+  /** Navigate to a tab, pushing an undo entry only when actually switching tabs. */
   function navigateTo(tab: TabType, pushUndo = true): void {
     const o = getOpts();
-    if (pushUndo) {
+    if (pushUndo && o.currentTab !== tab) {
       const previousTab = o.currentTab;
       stacks.undo.push(() => navigateTo(previousTab, false));
       stacks.redo = [];
@@ -122,81 +165,25 @@ export function createKeydownHandler(
     // Global guards
     if (!o.isAuthenticated) return;
     if (o.isLoginOpen) return;
+    if (e.getModifierState?.('AltGraph')) return;
 
     const target = e.target as Element | null;
     const inEditable = isEditableTarget(target);
     const isCtrl = e.ctrlKey || e.metaKey;
+    const letter = getNormalizedLetter(e);
 
-    // ── Ctrl shortcuts ──────────────────────────────────────────────────────
-    if (isCtrl) {
-      const key = e.key.toLowerCase();
-
-      // Ctrl+I — Open AI chat
-      if (key === 'i' && !e.shiftKey && !e.altKey) {
+    // ── Ctrl shortcuts (only Chrome-safe combos) ─────────────────────────────
+    if (isCtrl && !e.altKey) {
+      // Ctrl+I — Open AI chat (unused by Chrome; DevTools is Ctrl+Shift+I)
+      if (letter === 'i' && !e.shiftKey) {
         if (inEditable || e.repeat) return;
         e.preventDefault();
         o.setIsAIChatOpen(true);
         return;
       }
 
-      // Ctrl+E — Toggle chat expansion
-      if (key === 'e' && !e.shiftKey && !e.altKey) {
-        if (inEditable || e.repeat) return;
-        e.preventDefault();
-        if (!o.isAIChatOpen) {
-          o.setIsAIChatOpen(true);
-        } else if (!o.isChatMaximized) {
-          o.setIsChatMaximized(true);
-        } else {
-          o.setIsChatMaximized(false);
-        }
-        return;
-      }
-
-      // Ctrl+T — To-Do
-      if (key === 't' && !e.shiftKey && !e.altKey) {
-        if (inEditable || e.repeat) return;
-        e.preventDefault();
-        navigateTo('todo');
-        return;
-      }
-
-      // Ctrl+B — Books
-      if (key === 'b' && !e.shiftKey && !e.altKey) {
-        if (inEditable || e.repeat) return;
-        e.preventDefault();
-        navigateTo('books');
-        return;
-      }
-
-      // Ctrl+D — Diary
-      if (key === 'd' && !e.shiftKey && !e.altKey) {
-        if (inEditable || e.repeat) return;
-        e.preventDefault();
-        navigateTo('diary');
-        return;
-      }
-
-      // Ctrl+S — Settings
-      if (key === 's' && !e.shiftKey && !e.altKey) {
-        if (inEditable || e.repeat) return;
-        e.preventDefault();
-        navigateTo('settings');
-        return;
-      }
-
-      // Ctrl+C — Category (only when no text is selected)
-      if (key === 'c' && !e.shiftKey && !e.altKey) {
-        // Always allow native copy when text is selected or inside an editable
-        if (inEditable || hasTextSelection(_getSelection)) return;
-        if (e.repeat) return;
-        e.preventDefault();
-        navigateTo('category');
-        return;
-      }
-
-      // Ctrl+Z — Undo
-      if (key === 'z' && !e.shiftKey && !e.altKey) {
+      // Ctrl+Z — Undo last navigation (safe outside editable inputs)
+      if (letter === 'z' && !e.shiftKey) {
         if (inEditable || e.repeat) return;
         const fn = stacks.undo.pop();
         if (fn) {
@@ -208,8 +195,8 @@ export function createKeydownHandler(
         return;
       }
 
-      // Ctrl+Shift+Z — Redo
-      if (key === 'z' && e.shiftKey && !e.altKey) {
+      // Ctrl+Shift+Z — Redo last undone navigation (safe outside editable inputs)
+      if (letter === 'z' && e.shiftKey) {
         if (inEditable || e.repeat) return;
         const fn = stacks.redo.pop();
         if (fn) {
@@ -221,21 +208,51 @@ export function createKeydownHandler(
         return;
       }
 
-      // Let all other Ctrl combos through
+      // Let all native Chrome/OS Ctrl shortcuts (Ctrl+T, Ctrl+D, Ctrl+S, Ctrl+C, Ctrl+E, ...) work naturally
       return;
     }
 
-    // ── Legacy PC digit shortcuts (no Ctrl) ─────────────────────────────────
+    // ── Alt shortcuts (Chrome-conflict-free replacements) ────────────────────
+    if (e.altKey && !isCtrl && !e.shiftKey) {
+      if (inEditable) return;
+
+      // Alt+M — Toggle AI Chat expansion (open → maximise → restore)
+      // Replaces Ctrl+E (Chrome omnibox search) and avoids Alt+E (Chrome menu).
+      if (letter === 'm') {
+        if (e.repeat) return;
+        e.preventDefault();
+        onAltShortcutHandled?.();
+        if (!o.isAIChatOpen) {
+          o.setIsAIChatOpen(true);
+        } else if (!o.isChatMaximized) {
+          o.setIsChatMaximized(true);
+        } else {
+          o.setIsChatMaximized(false);
+        }
+        return;
+      }
+
+      // Alt+T / Alt+B / Alt+J / Alt+S / Alt+C — Tab navigation
+      const altTab = ALT_TAB_MAP[letter];
+      if (altTab) {
+        if (e.repeat) return;
+        e.preventDefault();
+        onAltShortcutHandled?.();
+        navigateTo(altTab);
+        return;
+      }
+
+      return;
+    }
+
+    // ── Legacy PC shortcuts (no Ctrl, no Alt) ────────────────────────────────
     if (!o.isPC) return;
     if (inEditable) return;
+    if (e.altKey || isCtrl) return;
 
-    const legacyMap: Partial<Record<string, TabType>> = {
-      '1': 'todo', '2': 'plan', '3': 'weekly', '4': 'monthly',
-      '5': 'add_task', '6': 'note', 'd': 'diary', '7': 'category',
-      '9': 'books', '8': 'analytics', '0': 'settings',
-    };
-    const legacyTab = legacyMap[e.key.toLowerCase()];
+    const legacyTab = LEGACY_TAB_MAP[(e.key ?? '').toLowerCase()];
     if (legacyTab) {
+      if (e.repeat) return;
       e.preventDefault();
       navigateTo(legacyTab);
       return;
@@ -243,8 +260,13 @@ export function createKeydownHandler(
 
     // Space — Pomodoro pause / resume
     if (e.key === ' ' && o.activeTimer) {
+      if (e.repeat) return;
       e.preventDefault();
-      o.isTimerRunning ? o.pauseTimer() : o.resumeTimer();
+      if (o.isTimerRunning) {
+        o.pauseTimer();
+      } else {
+        o.resumeTimer();
+      }
     }
   };
 }
@@ -257,45 +279,64 @@ export function createKeydownHandler(
  * Centralised keyboard-shortcut manager for Sam'Space.
  *
  * Mounts a single `keydown` listener (capture phase) on `window` and handles
- * every global shortcut in one place, replacing the ad-hoc block previously
- * scattered through `page.tsx`.
+ * every global shortcut in one place without conflicting with Chrome shortcuts.
  *
- * Shortcuts:
- *   Ctrl+I           → Open AI chat
- *   Ctrl+E           → Toggle chat expansion (open → maximise → restore)
- *   Ctrl+T           → To-Do list
- *   Ctrl+B           → Book planner
- *   Ctrl+D           → Diary
- *   Ctrl+S           → Settings
- *   Ctrl+C           → Category (only when no text is selected)
- *   Ctrl+Z           → Undo last navigation
- *   Ctrl+Shift+Z     → Redo last undone navigation
- *
- * Legacy PC shortcuts (preserved):
- *   1-9, 0           → Tab navigation by index
- *   d                → Diary
- *   Space            → Pomodoro pause / resume
+ * ┌──────────────────┬──────────────────────────────────────────────────────┐
+ * │ Shortcut         │ Action                                               │
+ * ├──────────────────┼──────────────────────────────────────────────────────┤
+ * │ Ctrl+I           │ Open AI Chat                                         │
+ * │ Alt+M            │ Toggle AI Chat expansion (open → maximise → restore) │
+ * │ Alt+T            │ Open To-Do list          (replaces Chrome Ctrl+T)    │
+ * │ Alt+B            │ Open Book planner        (replaces Ctrl+B)           │
+ * │ Alt+J            │ Open Diaries (Journal)   (replaces Chrome Ctrl+D)    │
+ * │ Alt+S            │ Open Settings            (replaces Chrome Ctrl+S)    │
+ * │ Alt+C            │ Open Coping / Categories (replaces OS Copy Ctrl+C)   │
+ * │ Ctrl+Z           │ Undo last navigation                                 │
+ * │ Ctrl+Shift+Z     │ Redo last undone navigation                          │
+ * ├──────────────────┼──────────────────────────────────────────────────────┤
+ * │ 1–9, 0, d        │ Legacy PC tab switching (unchanged)                  │
+ * │ Space            │ Pomodoro pause / resume  (unchanged)                 │
+ * └──────────────────┴──────────────────────────────────────────────────────┘
  */
 export function useKeyboardShortcuts(opts: KeyboardShortcutsOptions): void {
-  // Store opts in a ref so the event handler is never stale without
-  // needing to be re-registered every time a prop changes.
   const optsRef = useRef(opts);
-  optsRef.current = opts;
-
-  // Undo / redo stacks hold callbacks that reverse a navigation action.
   const stacksRef = useRef<UndoRedoStacks>({ undo: [], redo: [] });
+  const altShortcutHandledRef = useRef(false);
+
+  // Sync latest options outside render so the capture listener stays stable
+  useEffect(() => {
+    optsRef.current = opts;
+  });
 
   useEffect(() => {
     const handler = createKeydownHandler(
       () => optsRef.current,
       stacksRef.current,
+      () => {
+        altShortcutHandledRef.current = true;
+      },
     );
 
-    // Capture phase: intercept before components that may stopPropagation
-    window.addEventListener('keydown', handler, { capture: true });
-    return () => window.removeEventListener('keydown', handler, { capture: true });
+    // Suppress Windows/Chrome Alt-keyup menu focus when one of our Alt combos ran
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' && altShortcutHandledRef.current) {
+        altShortcutHandledRef.current = false;
+        e.preventDefault();
+      }
+    };
 
+    const handleBlur = () => {
+      altShortcutHandledRef.current = false;
+    };
+
+    window.addEventListener('keydown', handler, { capture: true });
+    window.addEventListener('keyup', handleKeyUp, { capture: true });
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handler, { capture: true });
+      window.removeEventListener('keyup', handleKeyUp, { capture: true });
+      window.removeEventListener('blur', handleBlur);
+    };
     // opts values are read via optsRef.current, so this effect runs once only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
