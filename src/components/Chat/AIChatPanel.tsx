@@ -24,6 +24,8 @@ interface AIChatPanelProps {
   currentDate: string;
   isPhone: boolean;
   theme?: 'dark' | 'light';
+  isMaximized?: boolean;
+  onToggleMaximize?: () => void;
   pendingSelectedText?: { id: number; text: string } | null;
   onConsumeSelectedText?: (id: number) => void;
 }
@@ -113,6 +115,8 @@ export function AIChatPanel({
   currentDate,
   isPhone,
   theme,
+  isMaximized: controlledMaximized,
+  onToggleMaximize,
   pendingSelectedText,
   onConsumeSelectedText,
 }: AIChatPanelProps) {
@@ -148,29 +152,23 @@ export function AIChatPanel({
   const [editingTitle, setEditingTitle] = useState('');
   const [confirmDeleteConvId, setConfirmDeleteConvId] = useState<string | null>(null);
 
-  // ── Layout & Sidebar States (Matches Main Website Hamburger Menu) ──
-  const [isMaximized, setIsMaximized] = useState(false);
-  const [isSidebarPinned, setIsSidebarPinned] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return localStorage.getItem('np_chat_sidebar_pinned') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  // ── Layout & Sidebar States (Collapsed by default; hover-to-expand pushes chat content) ──
+  const [internalMaximized, setInternalMaximized] = useState(false);
+  const isMaximized = controlledMaximized ?? internalMaximized;
+  const handleToggleMaximize = useCallback(() => {
+    if (onToggleMaximize) onToggleMaximize();
+    else setInternalMaximized(prev => !prev);
+  }, [onToggleMaximize]);
+
+  const [isSidebarPinned, setIsSidebarPinned] = useState<boolean>(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const chatPanelRootRef = useRef<HTMLDivElement | null>(null);
   const sidebarSearchInputRef = useRef<HTMLInputElement | null>(null);
   const headerActionsRef = useRef<HTMLDetailsElement>(null);
 
   const toggleChatSidebarPin = useCallback(() => {
-    setIsSidebarPinned(prev => {
-      const next = !prev;
-      try {
-        localStorage.setItem('np_chat_sidebar_pinned', String(next));
-      } catch {}
-      return next;
-    });
+    setIsSidebarPinned(prev => !prev);
   }, []);
 
   const {
@@ -189,6 +187,15 @@ export function AIChatPanel({
     onTogglePin: toggleChatSidebarPin,
     keepExpanded: Boolean(editingConvId || confirmDeleteConvId || isSearchFocused),
   });
+
+  // Always keep AI chat sidebar completely collapsed by default when opened
+  useEffect(() => {
+    if (isOpen) {
+      setIsSidebarPinned(false);
+      setIsDesktopSidebarToggledOpen(false);
+      setIsMobileDrawerOpen(false);
+    }
+  }, [isOpen, setIsDesktopSidebarToggledOpen]);
 
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -545,7 +552,9 @@ export function AIChatPanel({
           setIsDesktopSidebarToggledOpen(false);
           return;
         }
-        onClose();
+        if (isPhone || (typeof document !== 'undefined' && chatPanelRootRef.current?.contains(document.activeElement))) {
+          onClose();
+        }
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -2112,54 +2121,14 @@ export function AIChatPanel({
     </>
   );
 
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 90,
-        display: 'flex',
-        justifyContent: 'flex-end',
-        alignItems: 'stretch',
-        background: isDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.25)',
-        backdropFilter: 'blur(6px)',
-        WebkitBackdropFilter: 'blur(6px)',
-      }}
-      onClick={onClose}
-      role="dialog"
-      aria-label="Sam’s AI Assistant"
-    >
+  const panelCard = (
       <div
-        className="v-card"
+        ref={chatPanelRootRef}
+        className={`v-card ${isPhone ? 'chat-panel-mobile' : 'chat-panel-docked'}${isMaximized ? ' is-maximized' : ''}`}
         onClick={e => e.stopPropagation()}
-        style={{
-          width: isMaximized ? '100vw' : isPhone ? '100%' : '640px',
-          maxWidth: '100vw',
-          height: '100vh',
-          display: 'flex',
-          flexDirection: 'row',
-          borderRadius: isMaximized ? 0 : isPhone ? '16px 16px 0 0' : '16px 0 0 16px',
-          padding: 0,
-          background: 'var(--v-glass-bg)',
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
-          boxShadow: isDark ? '-8px 0 32px rgba(0, 0, 0, 0.6)' : 'var(--v-shadow-spatial)',
-          borderRight: 'none',
-          borderTop: isMaximized ? 'none' : undefined,
-          borderBottom: isMaximized ? 'none' : undefined,
-          transition: 'width 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.25s ease',
-          animation: 'slideInRight 0.25s ease-out',
-          position: 'relative',
-          overflow: 'hidden',
-        }}
+        role={isPhone ? undefined : 'region'}
+        aria-label={isPhone ? undefined : 'Sam’s AI Assistant'}
       >
-        <style>{`
-          @keyframes slideInRight {
-            from { transform: translateX(100%); }
-            to { transform: translateX(0); }
-          }
-        `}</style>
-
         {/* ── Mobile Backdrop + Hamburger Drawer for Chats ── */}
         {effectiveMobileDrawerOpen && (
           <div
@@ -2190,9 +2159,11 @@ export function AIChatPanel({
           </div>
         )}
 
-        {/* ── Desktop Expandable & Pinnable Hamburger Menu Rail ── */}
+        {/* ── Desktop Expandable & Pinnable Hamburger Menu Rail (only shows hamburger when collapsed) ── */}
         {!isPhone && (
-          <div className={`workspace-sidebar-slot chat-sidebar-slot${isSidebarPinned ? ' is-pinned' : ''}`}>
+          <div
+            className={`workspace-sidebar-slot chat-sidebar-slot${isDesktopSidebarExpanded ? ' is-expanded' : ''}${isSidebarPinned ? ' is-pinned' : ''}`}
+          >
             <aside
               ref={chatSidebarRef}
               className={`workspace-sidebar chat-sidebar${isDesktopSidebarExpanded ? ' is-expanded' : ''}${isSidebarPinned ? ' is-pinned' : ''}`}
@@ -2229,13 +2200,17 @@ export function AIChatPanel({
                 )}
               </div>
 
-              {renderConversationSidebarBody()}
+              {showFullSidebarContent && (
+                <div className="chat-sidebar__body">
+                  {renderConversationSidebarBody()}
+                </div>
+              )}
             </aside>
           </div>
         )}
 
         {/* ── Main Chat Stream Area ── */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0 }}>
+        <div className="chat-stream-area" style={{ flex: '1 1 0%', display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0 }}>
           {/* ── 1. Sam's AI Header ── */}
           <div className="chat-panel-header">
             <div className="chat-panel-header__identity">
@@ -2333,7 +2308,7 @@ export function AIChatPanel({
                   className="chat-panel-header__action"
                   onClick={() => {
                     if (headerActionsRef.current) headerActionsRef.current.open = false;
-                    setIsMaximized(prev => !prev);
+                    handleToggleMaximize();
                   }}
                 >
                   {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -3594,6 +3569,21 @@ export function AIChatPanel({
           </form>
         </div>
       </div>
+  );
+
+  if (!isPhone) {
+    return panelCard;
+  }
+
+  return (
+    <div
+      className="chat-panel-mobile-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Sam’s AI Assistant"
+    >
+      {panelCard}
     </div>
   );
 }

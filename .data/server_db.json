@@ -1,5 +1,5 @@
 {
-  "lastServerSeq": 491,
+  "lastServerSeq": 493,
   "sections": {
     "default-sec-1": {
       "name": "Entertainment",
@@ -5892,6 +5892,21 @@
       "deleted": true,
       "mimeType": "application/pdf",
       "serverSeq": 491
+    },
+    "file-test-1795574883607": {
+      "id": "file-test-1795574883607",
+      "publicId": "nightplanner/test_1795574883607",
+      "secureUrl": "https://res.cloudinary.com/demo/image/upload/v12345/nightplanner/test_1795574883607.png",
+      "originalFilename": "project_spec.pdf",
+      "resourceType": "raw",
+      "format": "pdf",
+      "fileSize": 524288,
+      "userId": "user_alice",
+      "createdAt": 1795574883607,
+      "updatedAt": 1795574883624,
+      "deleted": true,
+      "mimeType": "application/pdf",
+      "serverSeq": 493
     }
   },
   "aiConversations": {

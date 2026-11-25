@@ -92,6 +92,7 @@ export default function SamsSpaceApp() {
   const [focusTaskId,     setFocusTaskId]     = useState<string | null>(null);
   const [isLoginOpen,     setIsLoginOpen]     = useState(false);
   const [isAIChatOpen,       setIsAIChatOpen]       = useState(false);
+  const [isChatMaximized,    setIsChatMaximized]    = useState(false);
   const [pendingChatContext, setPendingChatContext] = useState<{ id: number; text: string } | null>(null);
   const contextSeqRef = useRef(0);
   const [isSidebarPinned,    setIsSidebarPinned]    = useState(false);
@@ -449,15 +450,20 @@ export default function SamsSpaceApp() {
     return <MasterLockScreen onUnlock={beginAuthSession} theme={theme} />;
   }
 
-  /* ── Active AI Chat (full-screen on mobile, side-panel on PC) ── */
+  /* ── Active AI Chat (full-screen on mobile, in-flow push panel on PC) ── */
   const aiChatNode = isAIChatOpen ? (
     <Suspense fallback={null}>
       <AIChatPanel
         isOpen={isAIChatOpen}
-        onClose={() => setIsAIChatOpen(false)}
+        onClose={() => {
+          setIsAIChatOpen(false);
+          setIsChatMaximized(false);
+        }}
         currentDate={currentDate}
         isPhone={isPhone}
         theme={theme}
+        isMaximized={isChatMaximized}
+        onToggleMaximize={() => setIsChatMaximized(prev => !prev)}
         pendingSelectedText={pendingChatContext}
         onConsumeSelectedText={(consumedId) => {
           setPendingChatContext(prev => (prev && prev.id === consumedId ? null : prev));
@@ -563,7 +569,9 @@ export default function SamsSpaceApp() {
       )}
 
       {/* Workspace */}
-      <div className={`app-workspace${isPC && isSidebarPinned ? ' is-sidebar-pinned' : ''}`}>
+      <div
+        className={`app-workspace${isPC && isSidebarPinned ? ' is-sidebar-pinned' : ''}${isPC && isAIChatOpen ? ' is-chat-open' : ''}${isPC && isAIChatOpen && isChatMaximized ? ' is-chat-maximized' : ''}`}
+      >
         {/* PC Expandable Hamburger Sidebar */}
         {isPC && (
           <PCSidebar
@@ -689,6 +697,16 @@ export default function SamsSpaceApp() {
             </ErrorBoundary>
           </div>
         </main>
+
+        {/* Desktop AI Chat Panel in-flow (completely collapsed until triggered via AI controls) */}
+        {isPC && (
+          <div
+            className={`workspace-chat-slot${isAIChatOpen ? ' is-open' : ''}${isAIChatOpen && isChatMaximized ? ' is-maximized' : ''}`}
+            aria-hidden={!isAIChatOpen}
+          >
+            {aiChatNode}
+          </div>
+        )}
       </div>
 
       {/* Phone Tab Bar */}
@@ -744,8 +762,8 @@ export default function SamsSpaceApp() {
         onSelectTextForAI={handleSendSelectionToAI}
       />
 
-      {/* AI Chat Panel */}
-      {aiChatNode}
+      {/* Mobile AI Chat Modal */}
+      {isPhone && aiChatNode}
     </div>
   );
 }

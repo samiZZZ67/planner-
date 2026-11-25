@@ -69,7 +69,7 @@ export function PCSidebar({
   };
 
   return (
-    <div className="workspace-sidebar-slot">
+    <div className={`workspace-sidebar-slot${isExpanded ? ' is-expanded' : ''}${isPinned ? ' is-pinned' : ''}`}>
       <aside
         ref={asideRef}
         className={`workspace-sidebar${isExpanded ? ' is-expanded' : ''}${isPinned ? ' is-pinned' : ''}`}

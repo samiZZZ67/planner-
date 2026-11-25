@@ -1004,38 +1004,37 @@ body {
 .app-header__timer .timer-state-dot.is-break { background: var(--text-muted); }
 
 .app-workspace {
-  width: min(calc(100% - 48px), 1400px);
+  --workspace-gap: 20px;
+  width: min(calc(100% - 48px), 1440px);
   min-width: 0;
   margin: 0 auto;
   padding: 20px 0 56px;
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: start;
-  gap: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--workspace-gap);
   position: relative;
-  z-index: 10;
-  transition: grid-template-columns 180ms ease;
-}
-
-.app-workspace.is-sidebar-pinned {
-  grid-template-columns: 224px minmax(0, 1fr);
-  gap: 24px;
+  overflow-x: clip;
 }
 
 .workspace-sidebar-slot {
   position: sticky;
   top: 20px;
+  flex: 0 0 64px;
   width: 64px;
-  z-index: 55;
-  overflow: visible;
+  min-width: 0;
+  overflow: hidden;
+  transition: flex-basis 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.app-workspace.is-sidebar-pinned .workspace-sidebar-slot {
+.workspace-sidebar-slot.is-expanded,
+.workspace-sidebar-slot.is-pinned,
+.app-workspace.is-sidebar-pinned > .workspace-sidebar-slot {
+  flex: 0 0 224px;
   width: 224px;
 }
 
 .workspace-sidebar {
-  width: 64px;
+  width: 100%;
   min-width: 0;
   max-height: calc(100dvh - 40px);
   padding: 8px 6px;
@@ -1050,11 +1049,10 @@ body {
   border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
-  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), padding 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  transition: padding 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
 }
 
 .workspace-sidebar.is-expanded {
-  width: 224px;
   padding: 10px;
   align-items: stretch;
   border-color: var(--surface-border-bright);
@@ -1068,6 +1066,7 @@ body {
 
 .workspace-sidebar__header {
   width: 100%;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1242,7 +1241,7 @@ body {
 .workspace-nav__item-icon { display: inline-flex; flex: 0 0 auto; color: var(--text-muted); }
 .workspace-nav__item:hover .workspace-nav__item-icon { color: var(--text-primary); }
 .workspace-nav__item[aria-current="page"] .workspace-nav__item-icon { color: var(--accent); }
-.workspace-nav__item-label { flex: 1; }
+.workspace-nav__item-label { flex: 1; white-space: nowrap; }
 .workspace-nav__item kbd {
   padding: 2px 5px;
   border: 1px solid var(--surface-border);
@@ -1296,16 +1295,60 @@ body {
 }
 
 .app-content-window {
-  width: 100%;
+  flex: 1 1 0%;
+  width: auto;
   min-width: 0;
   max-width: none !important;
-  overflow: visible;
+  container-type: inline-size;
+  overflow-x: clip;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  transition: opacity 200ms ease, flex-basis 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.workspace-chat-slot {
+  position: sticky;
+  top: 20px;
+  flex: 0 0 0px;
+  width: 0;
+  min-width: 0;
+  height: calc(100dvh - 40px);
+  margin-inline-start: calc(var(--workspace-gap) * -1);
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    flex-basis 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-inline-start 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.workspace-chat-slot.is-open {
+  flex: 0 0 clamp(360px, 36vw, 540px);
+  width: clamp(360px, 36vw, 540px);
+  margin-inline-start: 0;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.app-workspace.is-chat-maximized .app-content-window {
+  flex: 0 0 0px;
+  width: 0;
+  min-width: 0;
+  margin-inline-end: calc(var(--workspace-gap) * -1);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-chat-slot.is-open.is-maximized {
+  flex: 1 1 0%;
+  width: 100%;
+  min-width: 0;
 }
 .app-screen-heading {
   margin: 8px 0 10px;
@@ -1518,8 +1561,14 @@ body {
 [data-theme="light"] ::selection { color: #ffffff; background: var(--accent); }
 
 @media (max-width: 1050px) and (min-width: 768px) {
-  .app-workspace { gap: 16px; }
-  .app-workspace.is-sidebar-pinned { grid-template-columns: 224px minmax(0, 1fr); }
+  .app-workspace {
+    --workspace-gap: 16px;
+    width: min(calc(100% - 32px), 1440px);
+  }
+  .workspace-chat-slot.is-open {
+    flex: 0 0 clamp(300px, 40vw, 440px);
+    width: clamp(300px, 40vw, 440px);
+  }
 }
 
 @media (max-width: 767px) {
@@ -1552,7 +1601,8 @@ body {
   }
   .app-content-window { border-radius: 0 !important; }
   .workspace-sidebar,
-  .workspace-sidebar-slot { display: none; }
+  .workspace-sidebar-slot,
+  .workspace-chat-slot { display: none; }
   .app-screen-content { padding: 4px 0 24px; }
   .app-screen-heading { margin: 4px 0 8px; font-size: 1.3rem; }
   .phone-nav-shell { padding-inline: 8px; }
@@ -1756,44 +1806,109 @@ body {
   .chat-panel-header__trigger { width: 40px; height: 40px; }
 }
 
-/* Chat expandable/pinnable sidebar reusing main navigation behavior */
+/* Chat panel containers: in-flow on desktop, full screen drawer on mobile */
+.chat-panel-docked {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--v-glass-bg);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--v-shadow-spatial);
+  overflow: hidden;
+}
+
+.chat-panel-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  background: rgba(9, 10, 8, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+[data-theme="light"] .chat-panel-mobile-backdrop {
+  background: rgba(15, 23, 42, 0.25);
+}
+
+.chat-panel-mobile {
+  width: 100%;
+  max-width: 100vw;
+  height: 100dvh;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  padding: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--v-glass-bg);
+  box-shadow: var(--v-shadow-spatial);
+  overflow: hidden;
+  position: relative;
+}
+
+/* Chat expandable/pinnable sidebar reusing main navigation Flexbox push behavior */
 .chat-sidebar-slot {
   position: relative;
   top: 0;
-  width: 64px;
+  width: 48px;
   height: 100%;
-  flex: 0 0 64px;
-  z-index: 40;
-  overflow: visible;
-  transition: width 180ms ease, flex-basis 180ms ease;
+  flex: 0 0 48px;
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--surface-border);
+  background: var(--surface);
+  transition: flex-basis 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
 }
+.chat-sidebar-slot.is-expanded,
 .chat-sidebar-slot.is-pinned {
-  width: 256px;
-  flex: 0 0 256px;
+  width: 224px;
+  flex: 0 0 224px;
+  border-right-color: var(--surface-border-bright);
 }
 .chat-sidebar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
+  width: 100%;
   height: 100%;
   max-height: 100%;
+  position: static;
   border: 0;
-  border-right: 1px solid var(--surface-border);
   border-radius: 0;
-  background: var(--surface);
+  background: transparent;
   box-shadow: none;
-  z-index: 40;
+  padding: 8px 4px;
+  transition: padding 220ms ease, background-color 220ms ease;
 }
 .chat-sidebar.is-expanded {
-  width: 256px;
+  width: 100%;
+  padding: 10px;
   background: var(--surface-elevated);
-  border-right-color: var(--surface-border-bright);
-  box-shadow: var(--shadow-spatial);
+  box-shadow: none;
 }
 .chat-sidebar.is-pinned {
   background: var(--surface);
   box-shadow: none;
+}
+.chat-sidebar:not(.is-expanded) .workspace-sidebar__header {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.chat-sidebar:not(.is-expanded) .workspace-sidebar__hamburger {
+  width: 38px;
+  height: 38px;
+}
+.chat-sidebar__body {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
 }
 .chat-sidebar__actions {
   width: 100%;
