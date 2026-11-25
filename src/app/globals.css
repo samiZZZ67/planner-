@@ -2146,3 +2146,261 @@ html[data-scroll-reveal-active="true"] [data-reveal-state="done"] {
     will-change: auto !important;
   }
 }
+
+
+/* ================================================================
+   SEAMLESS EDGE SYSTEM
+   Removes visually distracting boundaries between sections, tabs,
+   panels, and the main background. Applied after all other rules
+   so overrides are intentional and scoped.
+   ================================================================ */
+
+/* ── Header: soften the bottom border so it fades rather than cuts ── */
+.app-header {
+  border-bottom-color: transparent;
+  /* Fade-out gradient replaces the hard border */
+  background-image:
+    linear-gradient(to bottom, var(--bg-void) 0%, transparent 100%);
+  background-color: transparent;
+}
+
+/* Keep header readable on light mode */
+[data-theme="light"] .app-header {
+  background-image:
+    linear-gradient(to bottom, var(--bg-void) 0%, transparent 100%);
+}
+
+/* ── Tab strip: remove hard bottom line; use a very subtle fade ── */
+.v-tabs {
+  border-bottom-color: transparent;
+  /* Faint separator that blends with page bg */
+  box-shadow: inset 0 -1px 0 var(--surface-border);
+  background: transparent;
+}
+
+/* ── App content window (main panel): completely transparent; no card box ── */
+.app-content-window {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 0 !important;
+}
+
+/* ── Workspace background: match body void so no rectangle shows ── */
+.app-workspace {
+  background: transparent;
+}
+
+/* ── Screen heading: tighter top gap so it doesn't create a "gap stripe" ── */
+.app-screen-heading {
+  margin-block-start: 0;
+}
+
+/* ── Desktop sidebar: softer appearance so it merges with page ── */
+.workspace-sidebar {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  border-color: var(--surface-border);
+  box-shadow: none;
+}
+
+.workspace-sidebar.is-expanded {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: var(--shadow-card);
+}
+
+/* ── Chat panel docked: use the same merged background ── */
+.chat-panel-docked {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-color: var(--surface-border);
+  box-shadow: none;
+}
+
+/* ── v-window inside the main area: flatten box, merge with void ── */
+.app-content-window .v-window,
+.app-screen-content .v-window {
+  border-color: var(--surface-border);
+  box-shadow: none;
+  background: var(--surface);
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ── Cards: slim border radius + flat shadow for seamless look ── */
+.app-screen-content .v-card,
+.app-screen-content .g-card {
+  box-shadow: none;
+  border-color: var(--surface-border);
+}
+
+.app-screen-content .v-card:hover,
+.app-screen-content .g-card:hover {
+  border-color: var(--surface-border-bright);
+  box-shadow: none;
+}
+
+/* ── Task rows: lighter, transparent so they float rather than block ── */
+.g-task-row {
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+[data-theme="light"] .g-task-row {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+/* ── Mobile-specific seamless fixes ── */
+@media (max-width: 767px) {
+
+  /* Header: no border, transparent, blends with body bg */
+  .app-header {
+    border-bottom: 0;
+    background-image: none;
+    background-color: transparent;
+  }
+
+  /* Workspace: no extra horizontal padding stripe */
+  .app-workspace {
+    padding-inline: 10px;
+    overflow-x: clip;
+  }
+
+  /* Content window completely invisible as a container */
+  .app-content-window {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Screen content: minimal top padding, no side gaps */
+  .app-screen-content {
+    padding-inline: 0;
+    padding-top: 2px;
+  }
+
+  /* Cards: reduce rounding so they don't have island appearance */
+  .v-card,
+  .g-card {
+    border-radius: 12px;
+    box-shadow: none;
+    border-color: var(--surface-border);
+  }
+
+  /* Task rows: reduce rounding to match page feel */
+  .g-task-row {
+    border-radius: 10px;
+    box-shadow: none;
+  }
+
+  /* Tab strip on mobile: transparent, no cut line */
+  .v-tabs {
+    padding-inline: 0;
+    gap: 20px;
+  }
+
+  /* Phone tab bar dock: remove pill background, merge with page */
+  .phone-tab-bar {
+    background: color-mix(in srgb, var(--bg-void) 90%, transparent);
+    border: 1px solid var(--surface-border);
+    border-radius: 16px;
+    backdrop-filter: blur(20px) saturate(130%);
+    -webkit-backdrop-filter: blur(20px) saturate(130%);
+    box-shadow: 0 -2px 20px rgba(0, 0, 0, 0.18);
+  }
+
+  [data-theme="light"] .phone-tab-bar {
+    background: color-mix(in srgb, var(--bg-void) 86%, transparent);
+    box-shadow: 0 -2px 16px rgba(25, 29, 20, 0.08);
+  }
+
+  /* Phone nav shell: reduce inner padding so bar sits cleanly */
+  .phone-nav-shell {
+    padding-inline: 10px;
+    gap: 5px;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+  }
+
+  /* Timer in phone nav: no extra shadow creating visual layer */
+  .phone-nav-timer {
+    box-shadow: none;
+  }
+
+  /* Modals: full-width, no rounded top to merge with screen edge */
+  .v-modal-dialog {
+    border-radius: 20px 20px 0 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    max-height: 92dvh;
+  }
+
+  .v-modal-backdrop {
+    align-items: flex-end;
+    padding: 0 !important;
+  }
+
+  /* Section headings: closer to content above */
+  .app-screen-heading {
+    margin-block: 2px 6px;
+    font-size: 1.2rem;
+  }
+
+  /* Mobile nav drawer: sharp left edge merges with screen */
+  .mobile-nav-drawer {
+    border-right: 0;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.32);
+  }
+
+  /* Safe area: no visible color strip for top bar area */
+  body::before {
+    background: transparent;
+  }
+}
+
+/* ── Very small screens (≤ 390px) ── */
+@media (max-width: 390px) {
+  .app-workspace {
+    padding-inline: 8px;
+  }
+
+  .phone-tab-bar {
+    border-radius: 13px;
+  }
+}
+
+/* ── Light mode adjustments ── */
+[data-theme="light"] .workspace-sidebar {
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+}
+
+[data-theme="light"] .chat-panel-docked {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+
+[data-theme="light"] .app-header {
+  background-image:
+    linear-gradient(to bottom, var(--bg-void) 0%, transparent 100%);
+}
+
+@media (max-width: 767px) {
+  [data-theme="light"] .app-header {
+    background: transparent;
+  }
+}
+
+/* ── Smooth tab content transitions ── */
+.app-screen-content {
+  transition: opacity 150ms ease;
+}
+
+/* ── Prevent horizontal overflow bleeds on all screen sizes ── */
+.app-root,
+.app-workspace,
+.app-content-window,
+.app-screen-content {
+  max-width: 100%;
+  overflow-x: clip;
+}
