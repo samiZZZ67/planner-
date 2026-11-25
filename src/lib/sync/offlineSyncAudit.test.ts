@@ -301,7 +301,7 @@ describe('Offline-First Synchronization, Storage & Cross-Device Consistency Audi
   });
 
   let onlineFlag = true;
-  let customFetchHook: ((url: string, init?: RequestInit) => Promise<Response> | null) | null = null;
+  let customFetchHook: ((url: string, init?: RequestInit) => Promise<Response | null>) | null = null;
 
   beforeEach(() => {
     activeState = createEmptyBackingState();
@@ -542,8 +542,9 @@ describe('Offline-First Synchronization, Storage & Cross-Device Consistency Audi
       studyMinutes: 30,
       postingTime: '08:00',
       timezone: 'Africa/Addis_Ababa',
-      status: 'completed',
+      status: 'ready',
       extractionStatus: 'completed',
+      extractionMessage: 'Completed',
       automationStatus: 'ready',
       createdAt: 1000,
       updatedAt: 2000,

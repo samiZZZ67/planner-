@@ -14,7 +14,6 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api/apiClient';
 import { db, mergeDayUpdate, enqueueSyncOperation } from '@/lib/db';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { syncEngine } from '@/lib/sync/syncEngine';
