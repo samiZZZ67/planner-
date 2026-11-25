@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { SmoothScrollProvider } from '@/components/Layout/SmoothScrollProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -37,13 +38,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="dark" className="h-full">
+    <html lang="en" data-theme="dark">
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className="h-full overflow-x-hidden font-body antialiased">
+      <body className="min-h-full font-body antialiased">
+        <SmoothScrollProvider />
         {children}
       </body>
     </html>

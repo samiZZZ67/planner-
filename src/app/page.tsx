@@ -402,7 +402,7 @@ export default function SamsSpaceApp() {
 
   useEffect(() => {
     if (!isMounted || !isAuthenticated) return;
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     document.getElementById('main-content')?.focus({ preventScroll: true });
   }, [currentTab, isAuthenticated, isMounted]);
 
