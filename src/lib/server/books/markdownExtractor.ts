@@ -49,10 +49,8 @@ export function resetPythonResolutionCache(): void {
 
 function getCandidatePythonCommands(): PythonCommand[] {
   const candidates: PythonCommand[] = [];
-  const cwd = process.cwd();
 
   if (process.platform === 'win32') {
-    candidates.push({ bin: path.join(cwd, '.venv', 'Scripts', 'python.exe'), prefixArgs: [] });
     const localAppData = process.env.LOCALAPPDATA || '';
     if (localAppData) {
       for (const ver of ['Python312', 'Python313', 'Python311', 'Python310']) {
@@ -71,7 +69,7 @@ function getCandidatePythonCommands(): PythonCommand[] {
     );
   } else {
     candidates.push(
-      { bin: path.join(cwd, '.venv', 'bin', 'python'), prefixArgs: [] },
+      { bin: '/opt/venv/bin/python', prefixArgs: [] },
       { bin: 'python3', prefixArgs: [] },
       { bin: 'python', prefixArgs: [] },
     );

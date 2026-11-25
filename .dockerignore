@@ -1,0 +1,13 @@
+.git
+.github
+.next
+.venv
+.data
+.env
+.env.*
+!.env.example
+node_modules
+coverage
+mobile_app
+npm-debug.log*
+*.tsbuildinfo
