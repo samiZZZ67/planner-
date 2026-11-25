@@ -248,8 +248,8 @@ describe('Book Learning Content Generation & Adaptive Quiz Suite', () => {
     });
   });
 
-  describe('3. Adaptive Quiz Generation for Books of Any Size', () => {
-    it('generates 4-6 focused questions for short readings (1-3 pages)', async () => {
+  describe('3. Adaptive 8-Dimension Mixed-Format Quiz Generation', () => {
+    it('generates 8 non-generic questions covering all 8 categories and mixed formats for short readings', async () => {
       const questions = await generateAdaptiveQuiz(
         smallBook,
         smallAssignment,
@@ -257,24 +257,43 @@ describe('Book Learning Content Generation & Adaptive Quiz Suite', () => {
         ['Compound Interest of Habits']
       );
 
-      // Short reading should have between 4 and 6 questions
-      expect(questions.length).toBeGreaterThanOrEqual(4);
-      expect(questions.length).toBeLessThanOrEqual(6);
+      // All 8 dimensions covered cleanly without forcing everything into multiple-choice
+      expect(questions.length).toBeGreaterThanOrEqual(8);
+      expect(questions.length).toBeLessThanOrEqual(10);
+
+      const categories = new Set(questions.map(q => q.category));
+      expect(categories.size).toBe(8);
+
+      const formats = new Set(questions.map(q => q.format));
+      expect(formats.size).toBeGreaterThanOrEqual(5);
+
+      const nonMcqCount = questions.filter(q => q.format !== 'multiple_choice' && q.options.length === 0).length;
+      expect(nonMcqCount).toBeGreaterThanOrEqual(4);
+
+      const difficulties = new Set(questions.map(q => q.difficulty));
+      expect(difficulties).toEqual(new Set(['easy', 'medium', 'hard']));
 
       for (const q of questions) {
         expect(q.id).toBeDefined();
         expect(q.question).toBeDefined();
-        expect(q.options).toHaveLength(4);
-        expect(q.correctOptionIndex).toBeGreaterThanOrEqual(0);
-        expect(q.correctOptionIndex).toBeLessThanOrEqual(3);
+        if (q.options.length > 0) {
+          expect(q.options).toHaveLength(4);
+          expect(q.correctOptionIndex).toBeGreaterThanOrEqual(0);
+          expect(q.correctOptionIndex).toBeLessThanOrEqual(3);
+        } else {
+          expect(q.correctOptionIndex).toBe(-1);
+          expect(q.sampleAnswer).toBeDefined();
+        }
         expect(q.explanation).toBeDefined();
+        expect(q.authorPrinciple).toBeDefined();
+        expect(q.interpretation).toBeDefined();
         expect(q.difficulty).toMatch(/easy|medium|hard/);
         expect(q.sourcePdfPages[0]).toBeGreaterThanOrEqual(smallAssignment.startPdfPage);
         expect(q.sourcePdfPages[0]).toBeLessThanOrEqual(smallAssignment.endPdfPage);
       }
     });
 
-    it('generates 8-15 comprehensive questions for substantial/large books without skipping', async () => {
+    it('generates 8-14 diverse questions across substantial books without skipping late pages', async () => {
       const questions = await generateAdaptiveQuiz(
         largeBook,
         largeAssignment,
@@ -282,19 +301,88 @@ describe('Book Learning Content Generation & Adaptive Quiz Suite', () => {
         ['The Division of Labour', 'Pin Factory Case Study', 'Specialized Machinery']
       );
 
-      // Substantial reading (10 pages) must receive 8-15 questions via section chunking
       expect(questions.length).toBeGreaterThanOrEqual(8);
-      expect(questions.length).toBeLessThanOrEqual(15);
+      expect(questions.length).toBeLessThanOrEqual(14);
 
-      // Verify questions are distributed across chunks and citation pages
+      const categories = new Set(questions.map(q => q.category));
+      expect(categories.size).toBe(8);
+
+      // Verify questions cover early through end pages
       const citedPages = new Set(questions.flatMap(q => q.sourcePdfPages));
       expect(citedPages.size).toBeGreaterThanOrEqual(2);
       expect(citedPages.has(largeAssignment.endPdfPage)).toBe(true);
 
-      // Verify questions have unique questions (no duplicate question stems)
+      // Verify unique question stems
       const questionTexts = questions.map(q => q.question.toLowerCase());
       const uniqueTexts = new Set(questionTexts);
       expect(uniqueTexts.size).toBe(questions.length);
+    });
+
+    it('connects integration questions with previous-day reading context and validates AI JSON mixed formats', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+        choices: [{
+          message: {
+            content: JSON.stringify([
+              {
+                category: 'knowledge_recall',
+                format: 'multiple_choice',
+                difficulty: 'easy',
+                conceptTested: 'Compound Interest',
+                question: 'Why does the author compare daily habits to compound interest on PDF page 1?',
+                options: [
+                  'Small repeated choices multiply in effect over long spans of time.',
+                  'Habits only work when done at maximum intensity once a week.',
+                  'Daily actions add up linearly without ever accelerating.',
+                  'Habits require forgetting long-term identity completely.',
+                ],
+                correctOptionIndex: 0,
+                authorPrinciple: 'PDF p. 1 explicitly states habits are the compound interest of self-improvement.',
+                interpretation: 'Focus on trajectory rather than instant daily payoff.',
+                explanation: 'Compound interest captures non-linear accumulation across repetitions.',
+                sourcePdfPages: [1],
+              },
+              {
+                category: 'integration',
+                format: 'comparison',
+                difficulty: 'hard',
+                conceptTested: 'Identity + Compounding',
+                question: 'How does Day 1 identity framing help sustain the 1% daily compounding trajectory introduced on PDF page 2?',
+                options: [],
+                correctOptionIndex: -1,
+                sampleAnswer: 'Identity framing keeps repeated 1% votes consistent when results are still invisible.',
+                authorPrinciple: 'PDF p. 2 notes tiny choices guide your life to a different destination over time.',
+                interpretation: 'Connecting yesterday identity focus to today trajectory guards against early quitting.',
+                explanation: 'Both lessons reinforce patient daily repetition.',
+                sourcePdfPages: [2],
+              },
+            ]),
+          },
+        }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+      const day2Questions = await generateAdaptiveQuiz(
+        smallBook,
+        { ...smallAssignment, dayNumber: 2 },
+        smallPages,
+        ['Aggregation of Marginal Gains'],
+        undefined,
+        {
+          dayNumber: 1,
+          title: 'Identity-Based Habits',
+          pdfPages: [1, 1],
+          summary: 'Lasting habits emerge from shifting who you wish to become.',
+          keyConcepts: ['Identity-Based Habits'],
+          excerpt: 'Identity change sustains habit change.',
+        },
+        true,
+      );
+
+      expect(day2Questions.length).toBe(8);
+      const integrationQ = day2Questions.find(q => q.category === 'integration');
+      expect(integrationQ).toBeDefined();
+      expect(integrationQ?.format).toBe('comparison');
+      expect(integrationQ?.options).toHaveLength(0);
+      expect(integrationQ?.sampleAnswer).toContain('Identity');
     });
   });
 

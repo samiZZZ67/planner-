@@ -2,9 +2,9 @@ import type { RouteContext } from '@/types';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';
 import { getBook, listBookPages } from '@/lib/server/books';
-import { listBookAssignments, updateBookAssignment } from '@/lib/server/bookAssignments';
+import { listBookAssignments } from '@/lib/server/bookAssignments';
 import { getOrGenerateLearningPackage, buildAndSaveLearningPackage } from '@/lib/server/books/learningContent';
-import { saveQuizSession, getQuizSession, type BookQuizSession } from '@/lib/server/books/bookQuiz';
+import { saveQuizSession, type BookQuizSession } from '@/lib/server/books/bookQuiz';
 import { randomUUID } from 'node:crypto';
 import { getAssignmentSourceIssues } from '@/lib/server/books/sourceCoverage';
 
@@ -92,21 +92,28 @@ export async function POST(
     return NextResponse.json({ ok: true, quiz: updatedPackage.quiz });
   }
 
-  // 2. Submit individual question answer for immediate verification
+  // 2. Submit individual question answer for verification
   if (action === 'submit_answer') {
-    const { questionId, selectedOptionIndex } = body;
+    const { questionId, selectedOptionIndex, writtenAnswer } = body;
     const questions = assignment.learningPackage?.quiz || [];
     const question = questions.find(q => q.id === questionId);
     if (!question) {
       return NextResponse.json({ error: 'Question not found.' }, { status: 404 });
     }
 
-    const isCorrect = Number(selectedOptionIndex) === question.correctOptionIndex;
+    const isWritten = !question.options?.length || question.correctOptionIndex < 0;
+    const isCorrect = isWritten
+      ? Boolean(String(writtenAnswer || '').trim())
+      : Number(selectedOptionIndex) === question.correctOptionIndex;
     return NextResponse.json({
       ok: true,
       questionId,
+      isWritten,
       isCorrect,
       correctOptionIndex: question.correctOptionIndex,
+      sampleAnswer: question.sampleAnswer,
+      authorPrinciple: question.authorPrinciple,
+      interpretation: question.interpretation,
       explanation: question.explanation,
       conceptTested: question.conceptTested,
     });

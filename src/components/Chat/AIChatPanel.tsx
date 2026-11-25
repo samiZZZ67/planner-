@@ -9,11 +9,14 @@ import {
   Maximize2, Minimize2, Check, CheckSquare, PlusCircle,
   Menu, Plus, Search, Edit2, Square, Mic, MicOff,
   Volume2, VolumeX, Paperclip, FileText, Image as ImageIcon,
-  Play, Pause, LoaderCircle, Sliders, Headphones, Radio, Copy, MoreHorizontal
+  Play, Pause, LoaderCircle, Sliders, Headphones, Radio, Copy, MoreHorizontal,
+  Pin, PinOff, MessageSquare
 } from 'lucide-react';
 import type { Task, Section, WeeklyPlan, MonthlyPlan, AIConversation, AIMessageItem } from '@/types';
 import { apiFetch } from '@/lib/api/apiClient';
 import { FormattedMessage } from './FormattedMessage';
+import { useExpandableSidebar } from '@/components/Navigation/useExpandableSidebar';
+import { formatSelectedTextForComposer } from '@/lib/chat/selectionUtils';
 
 interface AIChatPanelProps {
   isOpen: boolean;
@@ -21,6 +24,8 @@ interface AIChatPanelProps {
   currentDate: string;
   isPhone: boolean;
   theme?: 'dark' | 'light';
+  pendingSelectedText?: { id: number; text: string } | null;
+  onConsumeSelectedText?: (id: number) => void;
 }
 
 export interface ActionReceipt {
@@ -102,7 +107,15 @@ function findTaskByQuery(query: string, tasks: Task[]): Task | null {
 
 const DEFAULT_GREETING = 'Hi! What is on your mind?';
 
-export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AIChatPanelProps) {
+export function AIChatPanel({
+  isOpen,
+  onClose,
+  currentDate,
+  isPhone,
+  theme,
+  pendingSelectedText,
+  onConsumeSelectedText,
+}: AIChatPanelProps) {
   // ── Theme State ──
   const [activeTheme, setActiveTheme] = useState<'dark' | 'light'>(theme || 'dark');
 
@@ -127,10 +140,55 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
 
   const isDark = activeTheme !== 'light';
 
-  // ── Layout & Sidebar States ──
+  // ── Conversation & History States ──
+  const [conversations, setConversations] = useState<AIConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [editingConvId, setEditingConvId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [confirmDeleteConvId, setConfirmDeleteConvId] = useState<string | null>(null);
+
+  // ── Layout & Sidebar States (Matches Main Website Hamburger Menu) ──
   const [isMaximized, setIsMaximized] = useState(false);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(!isPhone);
+  const [isSidebarPinned, setIsSidebarPinned] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('np_chat_sidebar_pinned') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const sidebarSearchInputRef = useRef<HTMLInputElement | null>(null);
   const headerActionsRef = useRef<HTMLDetailsElement>(null);
+
+  const toggleChatSidebarPin = useCallback(() => {
+    setIsSidebarPinned(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('np_chat_sidebar_pinned', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const {
+    asideRef: chatSidebarRef,
+    isExpanded: isDesktopSidebarExpanded,
+    isToggledOpen: isDesktopSidebarToggledOpen,
+    setIsToggledOpen: setIsDesktopSidebarToggledOpen,
+    handlePointerEnter: handleSidebarPointerEnter,
+    handlePointerLeave: handleSidebarPointerLeave,
+    handleHamburgerPointerDown: handleSidebarHamburgerPointerDown,
+    handleHamburgerClick: handleSidebarHamburgerClick,
+    handlePinButtonClick: handleSidebarPinButtonClick,
+    collapseAfterAction: collapseChatSidebarAfterAction,
+  } = useExpandableSidebar({
+    isPinned: isSidebarPinned,
+    onTogglePin: toggleChatSidebarPin,
+    keepExpanded: Boolean(editingConvId || confirmDeleteConvId || isSearchFocused),
+  });
 
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -153,14 +211,6 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
       document.removeEventListener('keydown', closeOnEscape, true);
     };
   }, []);
-
-  // ── Conversation & History States ──
-  const [conversations, setConversations] = useState<AIConversation[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [editingConvId, setEditingConvId] = useState<string | null>(null);
-  const [editingTitle, setEditingTitle] = useState('');
-  const [confirmDeleteConvId, setConfirmDeleteConvId] = useState<string | null>(null);
 
   // ── Chat Messages & Composer ──
   const [messages, setMessages] = useState<Message[]>([
@@ -359,7 +409,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
 
   const selectConversation = async (convId: string) => {
     setActiveConversationId(convId);
-    if (isPhone) setIsSidebarOpen(false);
+    if (isPhone) setIsMobileDrawerOpen(false);
+    else collapseChatSidebarAfterAction();
     try {
       const dbMsgs = await getAIMessages(convId);
       if (dbMsgs.length > 0) {
@@ -398,7 +449,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
         timestamp: Date.now(),
       },
     ]);
-    if (isPhone) setIsSidebarOpen(false);
+    if (isPhone) setIsMobileDrawerOpen(false);
+    else collapseChatSidebarAfterAction();
     setTimeout(() => textareaRef.current?.focus(), 50);
   };
 
@@ -441,6 +493,36 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
     }).catch(() => null);
   };
 
+  // ── Insert Selected Text into Composer without Auto-Sending ──
+  const lastConsumedContextIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !pendingSelectedText) return;
+    if (lastConsumedContextIdRef.current === pendingSelectedText.id) return;
+    lastConsumedContextIdRef.current = pendingSelectedText.id;
+
+    const selected = pendingSelectedText.text;
+    setInput(prev => formatSelectedTextForComposer(prev, selected));
+    onConsumeSelectedText?.(pendingSelectedText.id);
+
+    const timer = window.setTimeout(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const end = el.value.length;
+      el.setSelectionRange(end, end);
+      el.scrollTop = el.scrollHeight;
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, pendingSelectedText, onConsumeSelectedText]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || !isOpen) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(120, Math.max(38, el.scrollHeight))}px`;
+  }, [input, isOpen]);
+
   // ── Keyboard Shortcuts (Esc & Ctrl+K) ──
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -451,8 +533,16 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
           setConfirmDeleteConvId(null);
           return;
         }
-        if (isSidebarOpen && isPhone) {
-          setIsSidebarOpen(false);
+        if (editingConvId) {
+          setEditingConvId(null);
+          return;
+        }
+        if (isPhone && isMobileDrawerOpen) {
+          setIsMobileDrawerOpen(false);
+          return;
+        }
+        if (!isPhone && isDesktopSidebarToggledOpen && !isSidebarPinned) {
+          setIsDesktopSidebarToggledOpen(false);
           return;
         }
         onClose();
@@ -466,7 +556,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSidebarOpen, isPhone, confirmDeleteConvId, onClose]);
+  }, [isOpen, isPhone, isMobileDrawerOpen, isDesktopSidebarToggledOpen, isSidebarPinned, setIsDesktopSidebarToggledOpen, confirmDeleteConvId, editingConvId, onClose]);
 
   useEffect(() => {
     if (isOpen) {
@@ -1792,6 +1882,249 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
     c.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const effectiveMobileDrawerOpen = isPhone && isMobileDrawerOpen;
+  const showFullSidebarContent = isPhone || isDesktopSidebarExpanded;
+
+  const renderConversationSidebarBody = () => (
+    <>
+      {/* New Chat Action */}
+      <div className="chat-sidebar__actions">
+        <button
+          type="button"
+          onClick={handleStartNewChat}
+          className="chat-sidebar__new-btn"
+          title="New Chat (Ctrl/Cmd+K)"
+          aria-label="New Chat"
+        >
+          <Plus size={16} aria-hidden="true" />
+          <span className="chat-sidebar__new-label">New Chat</span>
+          <kbd aria-hidden="true">⌘K</kbd>
+        </button>
+
+        {!showFullSidebarContent && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsDesktopSidebarToggledOpen(true);
+              window.setTimeout(() => sidebarSearchInputRef.current?.focus(), 40);
+            }}
+            className="chat-sidebar__icon-btn"
+            title="Search chats"
+            aria-label="Search chats"
+          >
+            <Search size={15} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {/* Search Input when expanded / mobile */}
+      {showFullSidebarContent && (
+        <div style={{ padding: '0 2px 6px' }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <Search size={12} style={{ position: 'absolute', left: 10, color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <input
+              ref={sidebarSearchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
+              placeholder="Search chats..."
+              aria-label="Search chats"
+              style={{
+                width: '100%',
+                padding: '6px 10px 6px 28px',
+                fontSize: 11.5,
+                minHeight: 34,
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--surface-border)',
+                borderRadius: 8,
+                color: 'var(--text-primary)',
+                outline: 'none',
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Conversation List */}
+      <div className="chat-sidebar__list">
+        {showFullSidebarContent && (
+          <span className="workspace-nav__label" style={{ marginBottom: 4 }}>
+            Previous Chats ({filteredConversations.length})
+          </span>
+        )}
+
+        {filteredConversations.length === 0 ? (
+          showFullSidebarContent ? (
+            <div style={{ padding: '16px 8px', fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
+              No conversations yet. Start a new chat!
+            </div>
+          ) : null
+        ) : (
+          filteredConversations.map(conv => {
+            const isActive = conv.id === activeConversationId;
+            const isEditing = conv.id === editingConvId;
+
+            if (!showFullSidebarContent) {
+              return (
+                <button
+                  key={conv.id}
+                  type="button"
+                  onClick={() => selectConversation(conv.id)}
+                  className="workspace-nav__item"
+                  aria-current={isActive ? 'page' : undefined}
+                  title={conv.title}
+                  aria-label={conv.title}
+                >
+                  <span className="workspace-nav__item-icon" aria-hidden="true">
+                    <MessageSquare size={15} />
+                  </span>
+                </button>
+              );
+            }
+
+            return (
+              <div
+                key={conv.id}
+                onClick={() => !isEditing && selectConversation(conv.id)}
+                className={`chat-sidebar__conv-item${isActive ? ' is-active' : ''}`}
+              >
+                {isEditing ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}>
+                    <input
+                      type="text"
+                      value={editingTitle}
+                      onChange={e => setEditingTitle(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') handleSaveRename(conv.id);
+                        if (e.key === 'Escape') setEditingConvId(null);
+                      }}
+                      autoFocus
+                      style={{
+                        flex: 1,
+                        fontSize: 11,
+                        minHeight: 28,
+                        background: 'var(--bg-void)',
+                        border: '1px solid var(--surface-border-bright)',
+                        borderRadius: 4,
+                        padding: '2px 6px',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSaveRename(conv.id)}
+                      style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 2 }}
+                      aria-label="Save title"
+                    >
+                      <Check size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingConvId(null)}
+                      style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
+                      aria-label="Cancel rename"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {conv.title}
+                    </span>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, opacity: isActive ? 1 : 0.78 }}>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setEditingConvId(conv.id);
+                          setEditingTitle(conv.title);
+                        }}
+                        title="Rename chat"
+                        aria-label={`Rename ${conv.title}`}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2 }}
+                      >
+                        <Edit2 size={11} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setConfirmDeleteConvId(conv.id);
+                        }}
+                        title="Delete chat"
+                        aria-label={`Delete ${conv.title}`}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Confirm Delete Conversation Modal in Sidebar */}
+      {showFullSidebarContent && confirmDeleteConvId && (
+        <div
+          style={{
+            padding: '12px',
+            background: 'var(--surface-elevated)',
+            borderTop: '1px solid var(--surface-border-bright)',
+            fontSize: 11,
+            borderRadius: 10,
+          }}
+        >
+          <div style={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: 8 }}>
+            Delete this conversation permanently?
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              onClick={() => handleDeleteConversation(confirmDeleteConvId)}
+              style={{
+                flex: 1,
+                padding: '4px',
+                background: 'var(--accent)',
+                border: 'none',
+                borderRadius: 6,
+                color: 'var(--ink)',
+                fontSize: 11,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteConvId(null)}
+              style={{
+                flex: 1,
+                padding: '4px',
+                background: 'var(--surface)',
+                border: '1px solid var(--surface-border)',
+                borderRadius: 6,
+                color: 'var(--text-primary)',
+                fontSize: 11,
+                cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div
       style={{
@@ -1840,249 +2173,78 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
           }
         `}</style>
 
-        {/* ── Mobile Backdrop for Sidebar Drawer ── */}
-        {isSidebarOpen && isPhone && (
+        {/* ── Mobile Backdrop + Hamburger Drawer for Chats ── */}
+        {effectiveMobileDrawerOpen && (
           <div
-            onClick={() => setIsSidebarOpen(false)}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 25,
-              background: isDark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(15, 23, 42, 0.3)',
-              backdropFilter: 'blur(2px)',
-              WebkitBackdropFilter: 'blur(2px)',
-            }}
-          />
+            className="mobile-nav-backdrop chat-mobile-backdrop"
+            onClick={() => setIsMobileDrawerOpen(false)}
+            role="presentation"
+          >
+            <aside
+              id="chat-history-drawer"
+              className="mobile-nav-drawer chat-mobile-drawer"
+              aria-label="Chat history navigation"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="mobile-nav-drawer__header">
+                <span className="mobile-nav-drawer__title">Chats</span>
+                <button
+                  type="button"
+                  className="v-circle-btn"
+                  onClick={() => setIsMobileDrawerOpen(false)}
+                  aria-label="Close chat menu"
+                  style={{ width: 34, height: 34 }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              {renderConversationSidebarBody()}
+            </aside>
+          </div>
         )}
 
-        {/* ── ChatGPT-Style Collapsible Sidebar ── */}
-        {isSidebarOpen && (
-          <aside
-            style={{
-              width: isPhone ? '280px' : '260px',
-              height: '100%',
-              background: isDark ? 'rgba(12, 10, 24, 0.98)' : 'rgba(248, 250, 252, 0.98)',
-              borderRight: '1px solid var(--surface-border)',
-              display: 'flex',
-              flexDirection: 'column',
-              position: isPhone ? 'absolute' : 'relative',
-              left: 0,
-              top: 0,
-              bottom: 0,
-              zIndex: 30,
-              boxShadow: isPhone ? (isDark ? '4px 0 24px rgba(0, 0, 0, 0.7)' : '4px 0 24px rgba(15, 23, 42, 0.15)') : 'none',
-              animation: 'slideInRight 0.2s ease-out',
-            }}
-          >
-            {/* Sidebar Top: New Chat (Single button, duplicate hamburger/collapse removed) */}
-            <div style={{ padding: '14px 12px 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button
-                type="button"
-                onClick={handleStartNewChat}
-                className="v-pill-btn"
-                style={{
-                  flex: 1,
-                  padding: '7px 12px',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  background: 'var(--accent-glow)',
-                  borderColor: 'var(--surface-border-bright)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <Plus size={14} />
-                <span>New Chat</span>
-                <span style={{ marginLeft: 'auto', fontSize: 10, opacity: 0.6, fontFamily: 'monospace' }}>⌘K</span>
-              </button>
-            </div>
+        {/* ── Desktop Expandable & Pinnable Hamburger Menu Rail ── */}
+        {!isPhone && (
+          <div className={`workspace-sidebar-slot chat-sidebar-slot${isSidebarPinned ? ' is-pinned' : ''}`}>
+            <aside
+              ref={chatSidebarRef}
+              className={`workspace-sidebar chat-sidebar${isDesktopSidebarExpanded ? ' is-expanded' : ''}${isSidebarPinned ? ' is-pinned' : ''}`}
+              aria-label="Chat history navigation"
+              onPointerEnter={handleSidebarPointerEnter}
+              onPointerLeave={handleSidebarPointerLeave}
+            >
+              <div className="workspace-sidebar__header">
+                <button
+                  type="button"
+                  className="workspace-sidebar__hamburger"
+                  onPointerDown={handleSidebarHamburgerPointerDown}
+                  onClick={handleSidebarHamburgerClick}
+                  aria-expanded={isDesktopSidebarExpanded}
+                  aria-label={isDesktopSidebarExpanded ? 'Chat menu expanded' : 'Expand chat menu'}
+                  title={isSidebarPinned ? 'Menu pinned open' : 'Menu (hover to expand, click on touch)'}
+                >
+                  <Menu size={18} aria-hidden="true" />
+                  <span className="workspace-sidebar__hamburger-label">Menu</span>
+                </button>
 
-            {/* Search Input in Sidebar */}
-            <div style={{ padding: '0 12px 10px' }}>
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <Search size={12} style={{ position: 'absolute', left: 10, color: 'var(--text-muted)' }} />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Search chats..."
-                  style={{
-                    width: '100%',
-                    padding: '6px 10px 6px 28px',
-                    fontSize: 11.5,
-                    background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(15, 23, 42, 0.05)',
-                    border: isDark ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(15, 23, 42, 0.12)',
-                    borderRadius: 8,
-                    color: 'var(--text-primary)',
-                    outline: 'none',
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Conversation List */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '0 8px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', padding: '4px 8px' }}>
-                Previous Chats ({filteredConversations.length})
-              </span>
-
-              {filteredConversations.length === 0 ? (
-                <div style={{ padding: '16px 8px', fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
-                  No conversations yet. Start a new chat!
-                </div>
-              ) : (
-                filteredConversations.map(conv => {
-                  const isActive = conv.id === activeConversationId;
-                  const isEditing = conv.id === editingConvId;
-
-                  return (
-                    <div
-                      key={conv.id}
-                      onClick={() => !isEditing && selectConversation(conv.id)}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        fontSize: 12,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 6,
-                        background: isActive ? 'var(--accent-glow)' : 'transparent',
-                        border: isActive ? '1px solid var(--surface-border-bright)' : '1px solid transparent',
-                        color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      {isEditing ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}>
-                          <input
-                            type="text"
-                            value={editingTitle}
-                            onChange={e => setEditingTitle(e.target.value)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') handleSaveRename(conv.id);
-                              if (e.key === 'Escape') setEditingConvId(null);
-                            }}
-                            autoFocus
-                            style={{
-                              flex: 1,
-                              fontSize: 11,
-                              background: isDark ? '#09090b' : '#ffffff',
-                              border: '1px solid var(--accent-color)',
-                              borderRadius: 4,
-                              padding: '2px 6px',
-                              color: 'var(--text-primary)',
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveRename(conv.id)}
-                            style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 2 }}
-                          >
-                            <Check size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingConvId(null)}
-                            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {conv.title}
-                          </span>
-
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, opacity: isActive ? 1 : 0.75 }}>
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                setEditingConvId(conv.id);
-                                setEditingTitle(conv.title);
-                              }}
-                              title="Rename chat"
-                              style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2 }}
-                            >
-                              <Edit2 size={11} />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                setConfirmDeleteConvId(conv.id);
-                              }}
-                              title="Delete chat"
-                              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Confirm Delete Conversation Modal in Sidebar */}
-            {confirmDeleteConvId && (
-              <div
-                style={{
-                  padding: '12px',
-                  background: 'var(--surface-elevated)',
-                  borderTop: '1px solid var(--surface-border-bright)',
-                  fontSize: 11,
-                }}
-              >
-                <div style={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: 8 }}>
-                  Delete this conversation permanently?
-                </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                {isDesktopSidebarExpanded && (
                   <button
                     type="button"
-                    onClick={() => handleDeleteConversation(confirmDeleteConvId)}
-                    style={{
-                      flex: 1,
-                      padding: '4px',
-                      background: 'var(--accent)',
-                      border: 'none',
-                      borderRadius: 6,
-                      color: 'var(--ink)',
-                      fontSize: 11,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
+                    className={`workspace-sidebar__pin${isSidebarPinned ? ' is-pinned' : ''}`}
+                    onClick={handleSidebarPinButtonClick}
+                    aria-pressed={isSidebarPinned}
+                    aria-label={isSidebarPinned ? 'Unpin chat menu' : 'Pin chat menu open'}
+                    title={isSidebarPinned ? 'Unpin menu (restore hover-to-expand)' : 'Pin menu permanently'}
                   >
-                    Delete
+                    {isSidebarPinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
+                    <span>{isSidebarPinned ? 'Unpin' : 'Pin'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteConvId(null)}
-                    style={{
-                      flex: 1,
-                      padding: '4px',
-                      background: 'var(--surface)',
-                      border: '1px solid var(--surface-border)',
-                      borderRadius: 6,
-                      color: 'var(--text-primary)',
-                      fontSize: 11,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
+                )}
               </div>
-            )}
-          </aside>
+
+              {renderConversationSidebarBody()}
+            </aside>
+          </div>
         )}
 
         {/* ── Main Chat Stream Area ── */}
@@ -2090,22 +2252,25 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
           {/* ── 1. Sam's AI Header ── */}
           <div className="chat-panel-header">
             <div className="chat-panel-header__identity">
-              {/* Single Functional Sidebar Hamburger Button */}
-              <button
-                type="button"
-                onClick={() => setIsSidebarOpen(prev => !prev)}
-                className="v-circle-btn"
-                style={{
-                  width: 34,
-                  height: 34,
-                  background: isSidebarOpen ? 'var(--accent-glow)' : 'transparent',
-                  borderColor: isSidebarOpen ? 'var(--surface-border-bright)' : 'var(--v-glass-border)',
-                }}
-                title={isSidebarOpen ? "Collapse sidebar" : "Open previous conversations"}
-                aria-label="Toggle conversation history sidebar"
-              >
-                <Menu size={16} />
-              </button>
+              {isPhone && (
+                <button
+                  type="button"
+                  onClick={() => setIsMobileDrawerOpen(prev => !prev)}
+                  className="v-circle-btn"
+                  style={{
+                    width: 34,
+                    height: 34,
+                    background: effectiveMobileDrawerOpen ? 'var(--accent-glow)' : 'transparent',
+                    borderColor: effectiveMobileDrawerOpen ? 'var(--surface-border-bright)' : 'var(--v-glass-border)',
+                  }}
+                  title={effectiveMobileDrawerOpen ? 'Close chat menu' : 'Open chat menu'}
+                  aria-label={effectiveMobileDrawerOpen ? 'Close chat menu' : 'Open chat menu'}
+                  aria-expanded={effectiveMobileDrawerOpen}
+                  aria-controls="chat-history-drawer"
+                >
+                  {effectiveMobileDrawerOpen ? <X size={16} /> : <Menu size={16} />}
+                </button>
+              )}
 
               {/* Sam's AI Profile Launcher Avatar */}
               <div

@@ -19,10 +19,18 @@ import type {
   BookStudyNotes,
   BookLearningPackage,
   QuizQuestionItem,
+  QuizQuestionCategory,
+  QuizQuestionFormat,
   LearningPackageRealLifeExample,
   BookLearningQuote,
   PreviousStudyUnitConnection,
 } from '../../books/types';
+import {
+  QUIZ_CATEGORIES,
+  normalizeQuizCategory,
+  normalizeQuizDifficulty,
+  normalizeQuizFormat,
+} from '../../books/questionStrategy';
 import { getDb } from '../neon';
 import { getLocalDb } from '../localDb';
 import { getSectionsFromDb, getTasksFromDb } from '../tasks';
@@ -898,214 +906,498 @@ export async function generateRealLifeExamples(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Adaptive Quiz Generation for Books of Any Size
+// 3. Adaptive Multi-Format Question Generator (8 Dimensions, Anti-Generic)
 // ---------------------------------------------------------------------------
 
+const NON_CHOICE_PREFERRED_FORMATS: ReadonlySet<QuizQuestionFormat> = new Set([
+  'open_ended',
+  'comparison',
+  'case_study',
+  'reflection',
+]);
+
+function extractCandidateClaims(pages: BookPageRecord[]): Array<{ pdfPage: number; text: string }> {
+  const ordered = [...pages].sort((a, b) => a.pdfPage - b.pdfPage);
+  const claims: Array<{ pdfPage: number; text: string }> = [];
+  for (const page of ordered) {
+    const parts = sanitizeUtf8(page.text || '')
+      .split(/(?<=[.!?])\s+/)
+      .map(s => s.replace(/\s+/g, ' ').trim())
+      .filter(s => s.length >= 30 && s.length <= 240 && !/^(?:chapter|contents|copyright|all rights reserved|\d+)$/i.test(s));
+    for (const text of parts) {
+      claims.push({ pdfPage: page.pdfPage, text });
+    }
+  }
+  return claims;
+}
+
+function buildStrategicQuestionFromBlueprint(options: {
+  category: QuizQuestionCategory;
+  index: number;
+  book: BookRecord;
+  pages: BookPageRecord[];
+  claims: Array<{ pdfPage: number; text: string }>;
+  keyConcepts: string[];
+  summary?: string;
+  previousReading?: PreviousReadingContext | null;
+}): QuizQuestionItem {
+  const {
+    category,
+    index,
+    book,
+    pages,
+    claims,
+    keyConcepts,
+    summary,
+    previousReading,
+  } = options;
+
+  const orderedPages = [...pages].sort((a, b) => a.pdfPage - b.pdfPage);
+  const samplePageIdx = Math.min(
+    orderedPages.length - 1,
+    Math.floor((index * Math.max(1, orderedPages.length)) / 8),
+  );
+  // Ensure later/final pages are represented cleanly across the 8 dimensions
+  const page = index === 7
+    ? orderedPages[orderedPages.length - 1]
+    : (orderedPages[Math.max(0, samplePageIdx)] || orderedPages[0]);
+  const firstPage = orderedPages[0];
+  const lastPage = orderedPages[orderedPages.length - 1];
+
+  const pageClaim = claims.find(c => c.pdfPage === page.pdfPage)
+    || claims[index % Math.max(1, claims.length)]
+    || { pdfPage: page.pdfPage, text: sanitizeUtf8(page.text.trim()).slice(0, 180) || `Core lesson on PDF page ${page.pdfPage} of ${book.title}.` };
+  const secondaryClaim = claims.find(c => c.pdfPage !== pageClaim.pdfPage)
+    || claims[(index + 1) % Math.max(1, claims.length)]
+    || { pdfPage: lastPage.pdfPage, text: summary || pageClaim.text };
+
+  const primaryConcept = sanitizeUtf8(keyConcepts[index % Math.max(1, keyConcepts.length)] || book.title);
+  const altConcept = sanitizeUtf8(keyConcepts[(index + 1) % Math.max(1, keyConcepts.length)] || 'Behavioral Consistency');
+  const distractorPool = claims
+    .filter(c => c.text !== pageClaim.text)
+    .map(c => c.text);
+
+  if (category === 'knowledge_recall') {
+    const correctOption = truncateUnicode(pageClaim.text, 95);
+    const distractors = [
+      distractorPool[0],
+      `Relying solely on intensity spikes rather than the mechanism emphasized in ${primaryConcept}.`,
+      `Treating ${primaryConcept} as passive theory requiring no feedback loop.`,
+    ].filter((d): d is string => Boolean(d) && d !== correctOption).map(d => truncateUnicode(d, 95));
+    const { options, correctIndex } = distributeOptionsBalanced(correctOption, distractors, index);
+    return {
+      id: `q_${index}`,
+      category,
+      format: 'multiple_choice',
+      difficulty: 'easy',
+      conceptTested: primaryConcept,
+      question: sanitizeUtf8(`According to ${book.title} (PDF p. ${pageClaim.pdfPage}), which principle best captures the core claim behind "${primaryConcept}"?`),
+      options: options.map(o => sanitizeUtf8(o)),
+      correctOptionIndex: correctIndex,
+      sampleAnswer: sanitizeUtf8(pageClaim.text),
+      authorPrinciple: sanitizeUtf8(`PDF p. ${pageClaim.pdfPage} explicitly states: "${pageClaim.text}"`),
+      interpretation: sanitizeUtf8(`Distinguish the author's stated mechanism of ${primaryConcept} from generic willpower slogans.`),
+      explanation: sanitizeUtf8(`Supported directly by PDF page ${pageClaim.pdfPage} of ${book.title}: "${pageClaim.text}"`),
+      sourcePdfPages: [pageClaim.pdfPage],
+    };
+  }
+
+  if (category === 'conceptual_understanding') {
+    return {
+      id: `q_${index}`,
+      category,
+      format: 'open_ended',
+      difficulty: 'medium',
+      conceptTested: primaryConcept,
+      question: sanitizeUtf8(`In your own words (without quoting verbatim), explain why "${primaryConcept}" operates the way described on PDF p. ${pageClaim.pdfPage}, and what breaks if someone only follows its surface habit?`),
+      options: [],
+      correctOptionIndex: -1,
+      sampleAnswer: sanitizeUtf8(`The author highlights on PDF p. ${pageClaim.pdfPage} that ${pageClaim.text} In practice, the concept works because underlying structure and repeated cues drive compounding outcomes, whereas copying surface steps without that underlying mechanism stalls early.`),
+      authorPrinciple: sanitizeUtf8(`Author's basis (PDF p. ${pageClaim.pdfPage}): "${pageClaim.text}"`),
+      interpretation: sanitizeUtf8(`Your explanation should connect cause and mechanism rather than summarizing in clichés.`),
+      explanation: sanitizeUtf8(`Key idea grounded in PDF p. ${pageClaim.pdfPage}: "${pageClaim.text}"`),
+      sourcePdfPages: [pageClaim.pdfPage],
+    };
+  }
+
+  if (category === 'root_cause_analysis') {
+    const rootClaim = claims.find(c => /\b(?:cause|why|fail|problem|mistake|friction|distract|reason|because|neglect|unless)\b/i.test(c.text)) || pageClaim;
+    return {
+      id: `q_${index}`,
+      category,
+      format: 'case_study',
+      difficulty: 'hard',
+      conceptTested: `Root Causes of ${primaryConcept}`,
+      question: sanitizeUtf8(`Case Analysis: A learner sets clear goals around "${primaryConcept}" every week yet repeatedly abandons follow-through after three days. Using the cause-and-effect argument from PDF p. ${rootClaim.pdfPage}, diagnose the structural root cause rather than blaming low motivation.`),
+      options: [],
+      correctOptionIndex: -1,
+      sampleAnswer: sanitizeUtf8(`The failure stems from leaving the environmental cues, friction, or system feedback loops unaddressed—rather than a lack of willpower. PDF p. ${rootClaim.pdfPage} points directly to this underlying driver: "${rootClaim.text}"`),
+      authorPrinciple: sanitizeUtf8(`Author's causal claim (PDF p. ${rootClaim.pdfPage}): "${rootClaim.text}"`),
+      interpretation: sanitizeUtf8(`Diagnostic framing treats repeated setbacks as a system design flaw rather than a character defect.`),
+      explanation: sanitizeUtf8(`Grounded in PDF p. ${rootClaim.pdfPage}: trace symptoms back to the repeated behavior pattern described by "${truncateUnicode(rootClaim.text, 140)}".`),
+      sourcePdfPages: [rootClaim.pdfPage],
+    };
+  }
+
+  if (category === 'personal_reflection') {
+    return {
+      id: `q_${index}`,
+      category,
+      format: 'reflection',
+      difficulty: 'easy',
+      conceptTested: primaryConcept,
+      question: sanitizeUtf8(`Personal Audit: Where in your current weekly routine do you see the exact pattern discussed on PDF p. ${pageClaim.pdfPage} (${primaryConcept}) silently working for or against you right now? Give one concrete example from the past 7 days.`),
+      options: [],
+      correctOptionIndex: -1,
+      sampleAnswer: sanitizeUtf8(`A strong reflection names one specific recurring habit cue from the past week, compares its trajectory against the principle on PDF p. ${pageClaim.pdfPage} ("${truncateUnicode(pageClaim.text, 120)}"), and notes whether small choices are compounding positively or negatively.`),
+      authorPrinciple: sanitizeUtf8(`Author's observation (PDF p. ${pageClaim.pdfPage}): "${pageClaim.text}"`),
+      interpretation: sanitizeUtf8(`Self-assessment applies the author's lens to your lived routine; the book provides the framework, while your habit audit is personal interpretation.`),
+      explanation: sanitizeUtf8(`Personal reflection links "${primaryConcept}" (PDF p. ${pageClaim.pdfPage}) to observable behavior in your own schedule.`),
+      sourcePdfPages: [pageClaim.pdfPage],
+    };
+  }
+
+  if (category === 'practical_application') {
+    return {
+      id: `q_${index}`,
+      category,
+      format: 'decision_making',
+      difficulty: 'medium',
+      conceptTested: primaryConcept,
+      question: sanitizeUtf8(`Action Design: Translate the insight on PDF p. ${pageClaim.pdfPage} ("${primaryConcept}") into one realistic, 10-minute behavioral change you can execute tomorrow, specifying the trigger, friction removal, and how you will verify completion.`),
+      options: [],
+      correctOptionIndex: -1,
+      sampleAnswer: sanitizeUtf8(`Specify: (1) Exact cue/time window tomorrow, (2) A tiny 10-minute concrete step consistent with PDF p. ${pageClaim.pdfPage} ("${truncateUnicode(pageClaim.text, 110)}"), (3) One environmental adjustment removing distraction, and (4) Binary completion check.`),
+      authorPrinciple: sanitizeUtf8(`Grounded principle (PDF p. ${pageClaim.pdfPage}): "${pageClaim.text}"`),
+      interpretation: sanitizeUtf8(`Turning a broad reading rule into a small scheduled trigger with clear friction reduction bridges theory and action.`),
+      explanation: sanitizeUtf8(`Practical application converts "${primaryConcept}" from abstract agreement on PDF p. ${pageClaim.pdfPage} into a testable daily habit.`),
+      sourcePdfPages: [pageClaim.pdfPage],
+    };
+  }
+
+  if (category === 'situational_scenarios') {
+    const correctOption = truncateUnicode(`Redesign the immediate cue and shrink the step so ${primaryConcept} still executes`, 95);
+    const distractors = [
+      `Wait for higher inspiration next Monday and double session length to compensate.`,
+      `Keep the same distracting environment and rely strictly on evening willpower.`,
+      `Abandon the system completely whenever one unplanned interruption occurs.`,
+    ].map(d => truncateUnicode(d, 95));
+    const { options, correctIndex } = distributeOptionsBalanced(correctOption, distractors, index);
+    return {
+      id: `q_${index}`,
+      category,
+      format: 'scenario_based',
+      difficulty: 'medium',
+      conceptTested: primaryConcept,
+      question: sanitizeUtf8(`Scenario: Mid-week exhaustion hits and unexpected urgent messages derail your planned focus block. Applying the principles from PDF p. ${pageClaim.pdfPage} of ${book.title}, which response best protects long-term momentum?`),
+      options: options.map(o => sanitizeUtf8(o)),
+      correctOptionIndex: correctIndex,
+      sampleAnswer: sanitizeUtf8(correctOption),
+      authorPrinciple: sanitizeUtf8(`Text basis (PDF p. ${pageClaim.pdfPage}): "${pageClaim.text}"`),
+      interpretation: sanitizeUtf8(`Protecting consistency under fatigue requires lowering friction and preserving the habit loop rather than chasing all-or-nothing perfection.`),
+      explanation: sanitizeUtf8(`Wait-until-Monday and willpower-only choices violate the compounding/system logic on PDF p. ${pageClaim.pdfPage}: reinforcing consistency with a scaled-down step protects the underlying trajectory.`),
+      sourcePdfPages: [pageClaim.pdfPage],
+    };
+  }
+
+  if (category === 'critical_thinking') {
+    return {
+      id: `q_${index}`,
+      category,
+      format: 'open_ended',
+      difficulty: 'hard',
+      conceptTested: `Limits of ${primaryConcept}`,
+      question: sanitizeUtf8(`Critical Evaluation: What hidden assumption or edge case could cause someone to misapply "${primaryConcept}" from PDF p. ${pageClaim.pdfPage}? Identify one realistic limitation where the author's principle requires a guardrail or balance.`),
+      options: [],
+      correctOptionIndex: -1,
+      sampleAnswer: sanitizeUtf8(`While PDF p. ${pageClaim.pdfPage} emphasizes "${truncateUnicode(pageClaim.text, 120)}", an uncritical reader might over-optimize tiny routines in the wrong direction or ignore external constraints. Adding periodic goal audits ensures compounding effort actually aligns with meaningful direction.`),
+      authorPrinciple: sanitizeUtf8(`Author's claim under review (PDF p. ${pageClaim.pdfPage}): "${pageClaim.text}"`),
+      interpretation: sanitizeUtf8(`Evaluating assumptions, boundary conditions, and blind spots separates critical reading from blind acceptance.`),
+      explanation: sanitizeUtf8(`Critical analysis probes where "${primaryConcept}" (PDF p. ${pageClaim.pdfPage}) assumes clear direction or controllable environment.`),
+      sourcePdfPages: [pageClaim.pdfPage],
+    };
+  }
+
+  // integration
+  const hasPrevious = Boolean(previousReading && (previousReading.summary || previousReading.title));
+  const integrationQuestion = hasPrevious
+    ? `Integration: Compare today's focus on "${primaryConcept}" (PDF p. ${lastPage.pdfPage}) with Day ${previousReading!.dayNumber}'s lesson ("${previousReading!.title}"). How does today's principle extend, reinforce, or qualify yesterday's takeaway?`
+    : `Synthesis across Today's Unit: Connect the idea introduced on PDF p. ${firstPage.pdfPage} ("${primaryConcept}") with the closing insight on PDF p. ${lastPage.pdfPage} ("${truncateUnicode(secondaryClaim.text, 90)}"). How do both parts reinforce one coherent habit system?`;
+
+  const integrationSample = hasPrevious
+    ? `Day ${previousReading!.dayNumber} established ${previousReading!.title} (${truncateUnicode(previousReading!.summary || previousReading!.keyConcepts.join(', '), 130)}). Today's reading (PDF p. ${lastPage.pdfPage}) builds on that foundation by highlighting "${truncateUnicode(pageClaim.text, 120)}"—showing how both principles fit together without replacing one another.`
+    : `Combining PDF p. ${firstPage.pdfPage} ("${truncateUnicode(claims[0]?.text || pageClaim.text, 110)}") with PDF p. ${lastPage.pdfPage} ("${truncateUnicode(secondaryClaim.text, 110)}") links foundational principle directly to execution across the full assigned pages.`;
+
+  const citedPages = hasPrevious
+    ? [lastPage.pdfPage]
+    : Array.from(new Set([firstPage.pdfPage, lastPage.pdfPage]));
+
+  return {
+    id: `q_${index}`,
+    category: 'integration',
+    format: 'comparison',
+    difficulty: 'hard',
+    conceptTested: hasPrevious ? `${previousReading!.title} ↔ ${primaryConcept}` : `${primaryConcept} ↔ ${altConcept}`,
+    question: sanitizeUtf8(integrationQuestion),
+    options: [],
+    correctOptionIndex: -1,
+    sampleAnswer: sanitizeUtf8(integrationSample),
+    authorPrinciple: sanitizeUtf8(`Today's grounded text (PDF p. ${lastPage.pdfPage}): "${pageClaim.text}"${hasPrevious ? ` | Prior Day ${previousReading!.dayNumber}: ${previousReading!.title}` : ''}`),
+    interpretation: sanitizeUtf8(`Synthesis identifies concrete structural continuity without inventing claims absent from either reading.`),
+    explanation: sanitizeUtf8(integrationSample),
+    sourcePdfPages: citedPages,
+  };
+}
+
 /**
- * Generates an adaptive quiz for an assigned section of any book size.
- * Uses section chunking (2-3 page blocks) to prevent token overflows or timeouts.
- * Produces ~4-6 questions for short sections and 8-15 for substantial sections.
+ * Generates an 8-dimension, mixed-format adaptive question set grounded strictly
+ * in the assigned reading (and previous-day reading when available).
  */
 export async function generateAdaptiveQuiz(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   readablePages: BookPageRecord[],
   keyConcepts: string[],
-  model?: string
+  model?: string,
+  previousReading?: PreviousReadingContext | null,
+  allowAiInTest = false
 ): Promise<QuizQuestionItem[]> {
-  const actualReadable = readablePages.filter(p => p.text?.trim() && p.pdfPage >= assignment.startPdfPage && p.pdfPage <= assignment.endPdfPage);
+  const actualReadable = [...readablePages]
+    .filter(p => p.text?.trim() && p.pdfPage >= assignment.startPdfPage && p.pdfPage <= assignment.endPdfPage)
+    .sort((a, b) => a.pdfPage - b.pdfPage);
   if (!actualReadable.length) return [];
 
   const pageCount = actualReadable.length;
-  // Adaptive target count: approximately 4-6 for short reading, 8-15 for substantial reading
-  const targetCount = pageCount <= 3
-    ? Math.max(4, Math.min(6, pageCount * 2))
-    : Math.min(15, Math.max(7, Math.floor(pageCount * 1.5)));
+  // Cover all 8 cognitive dimensions cleanly even on short readings; expand up to 14 on substantial sections
+  const targetCount = pageCount <= 4
+    ? 8
+    : Math.min(14, Math.max(8, Math.floor(pageCount * 1.4)));
 
   const modelName = model || getGatewayConfig().defaultModel || 'auto';
+  const validReadablePageSet = new Set(actualReadable.map(p => p.pdfPage));
+  const sourceChunks = chunkAssignmentSource(actualReadable, 18_000);
   const allQuestions: QuizQuestionItem[] = [];
 
-  // Bound model prompts by characters while retaining every paragraph and page across chunks.
-  const sourceChunks = chunkAssignmentSource(actualReadable, 8_000);
-  const chunks = sourceChunks.map(sourceChunk => sourceChunk.segments.map(segment => ({
-    ...actualReadable.find(page => page.pdfPage === segment.pdfPage)!,
-    text: segment.text,
-  })));
+  if (!process.env.VITEST || allowAiInTest) {
+    const categoryOrder = QUIZ_CATEGORIES.map(c => c.id);
 
-  const questionsPerChunk = Math.max(2, Math.ceil(targetCount / chunks.length));
+    for (let chunkIdx = 0; chunkIdx < sourceChunks.length; chunkIdx++) {
+      const chunkStartPage = Math.min(...sourceChunks[chunkIdx].pages);
+      const chunkEndPage = Math.max(...sourceChunks[chunkIdx].pages);
+      const chunkText = sourceChunks[chunkIdx].sourceText;
 
-  for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
-    const chunk = chunks[chunkIdx];
-    const chunkStartPage = Math.min(...sourceChunks[chunkIdx].pages);
-    const chunkEndPage = Math.max(...sourceChunks[chunkIdx].pages);
-    const chunkText = sourceChunks[chunkIdx].sourceText;
+      const requestedForChunk = sourceChunks.length === 1
+        ? targetCount
+        : Math.max(3, Math.ceil(targetCount / sourceChunks.length));
 
-    const chunkQuestions: QuizQuestionItem[] = [];
+      const chunkTargetCategories = sourceChunks.length === 1
+        ? categoryOrder
+        : categoryOrder.filter((_, idx) => idx % sourceChunks.length === chunkIdx);
 
-    if (!process.env.VITEST) {
       try {
         const response = await sendChatCompletionWithFallback({
           model: modelName,
-          temperature: 0.2,
+          temperature: 0.25,
           messages: [
             {
               role: 'system',
-              content: `You are an expert exam creator generating rigorous multiple-choice questions grounded strictly in the provided book pages.
-Rules:
-1. Generate ${questionsPerChunk} multiple-choice questions grounded ONLY in the supplied text (PDF pages ${chunkStartPage}–${chunkEndPage}).
-2. Include varied cognitive reasoning types:
-   - Concept identification & explanation
-   - Cause-and-effect reasoning
-   - Contrast / comparison of ideas
-   - Practical application of principles
-   - Author's core argument analysis
-3. Strict Schema for each question:
-   - "question": clear question stem (1-280 chars)
-   - "options": exactly 4 distinct choices (1-95 chars each, 1 correct and 3 realistic distractors)
-   - "correctOptionIndex": integer 0-3
-   - "explanation": detailed explanation of why the correct option is right and others are distractors
-   - "conceptTested": concise concept name
-   - "difficulty": "easy" | "medium" | "hard"
-   - "sourcePdfPages": [number]
-4. Return valid JSON array only.`,
+              content: `You are an expert self-improvement educator designing a challenging, non-generic question set strictly grounded in the provided reading excerpt.
+
+Question Categories (cover the target categories cleanly):
+1. "knowledge_recall" — Knowledge & Recall: Remember key ideas and principles.
+2. "conceptual_understanding" — Conceptual Understanding: Explain concepts in your own words.
+3. "root_cause_analysis" — Root Cause & Analysis: Identify underlying causes of behaviors and problems.
+4. "personal_reflection" — Personal Reflection: Recognize concepts in the reader's own life.
+5. "practical_application" — Practical Application: Turn lessons into realistic, actionable behaviors.
+6. "situational_scenarios" — Situational Scenarios: Solve realistic problems using the author's principles.
+7. "critical_thinking" — Critical Thinking: Evaluate arguments, limitations, and assumptions.
+8. "integration" — Integration: Connect today's lessons with previous readings (if previousReading is provided; otherwise synthesize across early and late parts of today's reading without inventing prior chapters).
+
+Question Formats (MUST mix — NEVER make everything multiple-choice; keep at least 60% non-MCQ written formats):
+- "open_ended" (options: [], correctOptionIndex: -1)
+- "multiple_choice" (exactly 4 distinct, non-trivial options, correctOptionIndex: 0..3)
+- "scenario_based" (options: [] OR 4 competing action choices)
+- "comparison" (options: [], correctOptionIndex: -1)
+- "case_study" (options: [], correctOptionIndex: -1)
+- "decision_making" (options: [] OR 4 distinct tradeoff choices)
+- "reflection" (options: [], correctOptionIndex: -1)
+
+Quality Rules:
+- Generate ${requestedForChunk} diverse questions prioritized across categories: ${chunkTargetCategories.join(', ')}.
+- Test deep understanding, cause-and-effect reasoning, and real-life decision-making — NOT superficial memorization or copy-pasted generic stems.
+- Include balanced difficulties: "easy" (Easy), "medium" (Intermediate), and "hard" (Advanced).
+- Base every question strictly on the supplied PDF pages (and supplied previousReading if non-null). Never invent author claims or quotes.
+- Distinguish clearly between the author's explicit principle ("authorPrinciple") and your applied/evaluative lens ("interpretation").
+- Cite actual "sourcePdfPages" ([number]) from PDF pages ${chunkStartPage}–${chunkEndPage}.
+
+Strict JSON Array Schema:
+[
+  {
+    "category": "knowledge_recall" | "conceptual_understanding" | "root_cause_analysis" | "personal_reflection" | "practical_application" | "situational_scenarios" | "critical_thinking" | "integration",
+    "format": "multiple_choice" | "open_ended" | "scenario_based" | "comparison" | "case_study" | "decision_making" | "reflection",
+    "difficulty": "easy" | "medium" | "hard",
+    "conceptTested": "concise concept name",
+    "question": "clear, specific, non-generic question prompt (15-420 chars)",
+    "options": ["...", "...", "...", "..."] OR [],
+    "correctOptionIndex": 0..3 OR -1,
+    "sampleAnswer": "complete high-quality answer key response",
+    "authorPrinciple": "what the author strictly teaches on cited PDF page(s)",
+    "interpretation": "applied coaching takeaway or critical framing clearly separated from author claim",
+    "explanation": "clear Answer Key explanation (for MCQs, explain why distractors fail)",
+    "sourcePdfPages": [${chunkStartPage}]
+  }
+]
+Return ONLY a valid JSON array.`,
             },
             {
               role: 'user',
               content: JSON.stringify({
                 bookTitle: book.title,
+                author: book.author || '',
+                keyConcepts,
                 pages: [chunkStartPage, chunkEndPage],
+                previousReading: previousReading || null,
                 sourceText: chunkText,
               }),
             },
           ],
         });
 
-        const parsed = parseJsonSafe<any[]>(response.content);
+        const parsed = parseJsonSafe<Array<Record<string, unknown>>>(response.content);
         if (Array.isArray(parsed) && parsed.length >= 1) {
           for (let qI = 0; qI < parsed.length; qI++) {
             const item = parsed[qI];
-            const qText = String(item.question || '').trim();
-            const opts = Array.isArray(item.options) ? item.options.map((o: any) => String(o || '').trim()).filter(Boolean) : [];
-            if (qText && opts.length === 4 && new Set(opts).size === 4) {
-              const rawCorrectIdx = Number.isInteger(Number(item.correctOptionIndex))
-                ? Math.max(0, Math.min(Number(item.correctOptionIndex), opts.length - 1))
-                : 0;
+            const qText = sanitizeUtf8(String(item.question || '').trim());
+            if (!qText || qText.length < 12) continue;
 
-              const rawOptions = opts.slice(0, 4).map((o: string) => sanitizeUtf8(truncateUnicode(o, 95)));
-              // Unbiased shuffle keeping correct option index perfectly synchronized
-              const { options: syncedOptions, correctIndex: syncedCorrectIdx } = shuffleOptionsWithKey(rawOptions, rawCorrectIdx);
+            const category = normalizeQuizCategory(item.category, allQuestions.length);
+            const rawOpts = Array.isArray(item.options)
+              ? item.options.map((o: unknown) => sanitizeUtf8(String(o || '').trim())).filter(Boolean)
+              : [];
+            const rawCorrectIdx = Number.isInteger(Number(item.correctOptionIndex))
+              ? Number(item.correctOptionIndex)
+              : -1;
 
-              chunkQuestions.push({
-                id: `q_${allQuestions.length + chunkQuestions.length}`,
-                question: sanitizeUtf8(truncateUnicode(qText, 280)),
-                options: syncedOptions,
-                correctOptionIndex: syncedCorrectIdx,
-                explanation: sanitizeUtf8(String(item.explanation || `Supported by PDF pages ${chunkStartPage}–${chunkEndPage} of ${book.title}.`).trim()),
-                conceptTested: sanitizeUtf8(String(item.conceptTested || keyConcepts[0] || 'Core Principle').trim()),
-                difficulty: item.difficulty === 'hard' ? 'hard' : item.difficulty === 'medium' ? 'medium' : 'easy',
-                sourcePdfPages: Array.isArray(item.sourcePdfPages) && item.sourcePdfPages.length
-                  ? item.sourcePdfPages.map(Number).filter((page: number) => chunk.some(sourcePage => sourcePage.pdfPage === page))
-                  : [chunkStartPage],
-              });
+            const requestedFormat = normalizeQuizFormat(item.format, rawOpts.length === 4 && rawCorrectIdx >= 0);
+            const allowChoices = !NON_CHOICE_PREFERRED_FORMATS.has(requestedFormat);
+            const hasValidChoices =
+              allowChoices
+              && rawOpts.length === 4
+              && new Set(rawOpts).size === 4
+              && rawCorrectIdx >= 0
+              && rawCorrectIdx < 4;
+
+            let finalOptions: string[] = [];
+            let finalCorrectIdx = -1;
+            if (hasValidChoices) {
+              const truncatedOpts = rawOpts.map((o: string) => truncateUnicode(o, 110));
+              const shuffled = shuffleOptionsWithKey(truncatedOpts, rawCorrectIdx);
+              finalOptions = shuffled.options;
+              finalCorrectIdx = shuffled.correctIndex;
             }
+
+            const finalFormat: QuizQuestionFormat =
+              !hasValidChoices && requestedFormat === 'multiple_choice'
+                ? 'open_ended'
+                : requestedFormat;
+
+            const validPages = Array.isArray(item.sourcePdfPages)
+              ? item.sourcePdfPages.map(Number).filter((p: number) => validReadablePageSet.has(p))
+              : [];
+
+            const fallbackSample = hasValidChoices
+              ? finalOptions[finalCorrectIdx]
+              : sanitizeUtf8(String(item.explanation || '').trim());
+
+            allQuestions.push({
+              id: `q_${allQuestions.length}`,
+              category,
+              format: finalFormat,
+              question: truncateUnicode(qText, 420),
+              options: finalOptions,
+              correctOptionIndex: finalCorrectIdx,
+              sampleAnswer: sanitizeUtf8(String(item.sampleAnswer || fallbackSample || '').trim()) || undefined,
+              authorPrinciple: sanitizeUtf8(String(item.authorPrinciple || '').trim()) || undefined,
+              interpretation: sanitizeUtf8(String(item.interpretation || '').trim()) || undefined,
+              explanation: sanitizeUtf8(String(item.explanation || item.sampleAnswer || `Supported by PDF pages ${chunkStartPage}–${chunkEndPage} of ${book.title}.`).trim()),
+              conceptTested: sanitizeUtf8(String(item.conceptTested || keyConcepts[0] || 'Core Principle').trim()),
+              difficulty: normalizeQuizDifficulty(item.difficulty, allQuestions.length),
+              sourcePdfPages: validPages.length ? validPages : [chunkStartPage],
+            });
           }
         }
-      } catch (err: any) {
-        console.warn(`[LearningContent] AI chunk quiz generation failed for chunk ${chunkIdx}:`, err?.message);
+      } catch (err: unknown) {
+        console.warn(`[LearningContent] AI chunk quiz generation failed for chunk ${chunkIdx}:`, err instanceof Error ? err.message : String(err));
       }
     }
+  }
 
-    // Deterministic fallback for this chunk if AI did not return enough questions
-    if (chunkQuestions.length < questionsPerChunk) {
-      const fallbackQuestions = generateDeterministicChunkQuestions(
+  // Ensure every unique question is kept and all 8 categories are covered cleanly
+  const deduped = deduplicateBy(allQuestions, q => q.question.toLowerCase());
+  const presentCategories = new Set(deduped.map(q => q.category).filter(Boolean));
+  const claims = extractCandidateClaims(actualReadable);
+
+  for (let catIdx = 0; catIdx < QUIZ_CATEGORIES.length; catIdx++) {
+    const cat = QUIZ_CATEGORIES[catIdx];
+    if (presentCategories.has(cat.id) && deduped.length >= targetCount) continue;
+    if (!presentCategories.has(cat.id)) {
+      const strategic = buildStrategicQuestionFromBlueprint({
+        category: cat.id,
+        index: catIdx,
         book,
-        chunk,
-        questionsPerChunk - chunkQuestions.length,
-        allQuestions.length + chunkQuestions.length,
-        keyConcepts
-      );
-      chunkQuestions.push(...fallbackQuestions);
+        pages: actualReadable,
+        claims,
+        keyConcepts,
+        summary: assignment.learningPackage?.summary || assignment.studyNotes?.summary,
+        previousReading,
+      });
+      deduped.push({ ...strategic, id: `q_${deduped.length}` });
+      presentCategories.add(cat.id);
     }
-
-    allQuestions.push(...chunkQuestions);
   }
 
-  // Every source chunk is processed before balancing the final quiz selection.
-  const uniqueQuestions = deduplicateBy(allQuestions, q => q.question.toLowerCase());
-  if (uniqueQuestions.length <= targetCount) return uniqueQuestions;
-  return Array.from({ length: targetCount }, (_, index) => uniqueQuestions[Math.floor(index * (uniqueQuestions.length - 1) / Math.max(1, targetCount - 1))]);
-}
-
-function generateDeterministicChunkQuestions(
-  book: BookRecord,
-  chunkPages: BookPageRecord[],
-  needed: number,
-  startingIndex: number,
-  keyConcepts: string[]
-): QuizQuestionItem[] {
-  const result: QuizQuestionItem[] = [];
-  const primaryConcept = keyConcepts[0] || book.title;
-
-  // Gather sentences from across chunk pages to form diverse, context-rich distractors
-  const allSentences: string[] = [];
-  for (const cp of chunkPages) {
-    const sList = cp.text
-      .split(/(?<=[.!?])\s+/)
-      .map(s => s.trim())
-      .filter(s => s.length >= 35 && s.length <= 150 && !/^\d+$/.test(s));
-    allSentences.push(...sList);
-  }
-
-  for (let i = 0; i < needed; i++) {
-    // Sample evenly across the chunk pages
-    const pageIdx = Math.floor((i * chunkPages.length) / Math.max(1, needed));
-    const page = chunkPages[Math.min(pageIdx, chunkPages.length - 1)];
-
-    const sentences = page.text
-      .split(/(?<=[.!?])\s+/)
-      .map(s => s.trim())
-      .filter(s => s.length >= 35 && s.length <= 250 && !/^\d+$/.test(s));
-
-    const coreSentence = sentences[i % Math.max(1, sentences.length)] || `Core principle established on PDF page ${page.pdfPage} of ${book.title}.`;
-    const focus = coreSentence.split(/\s+/).slice(0, 5).join(' ');
-    const difficulty: 'easy' | 'medium' | 'hard' = i === 0 ? 'easy' : i === 1 ? 'medium' : 'hard';
-
-    // Varied question stems based on index
-    let questionText = '';
-    if (i % 3 === 0) {
-      questionText = `Which claim does the passage about "${focus}" establish on PDF page ${page.pdfPage}?`;
-    } else if (i % 3 === 1) {
-      questionText = `In the passage about "${focus}" on PDF page ${page.pdfPage}, which factor drives the outcome?`;
-    } else {
-      questionText = `How should a reader apply the passage about "${focus}" from PDF page ${page.pdfPage}?`;
-    }
-
-    const correctOption = truncateUnicode(coreSentence, 95);
-    const candidateDistractors = [
-      allSentences[(i * 2 + 1) % Math.max(1, allSentences.length)],
-      allSentences[(i * 2 + 3) % Math.max(1, allSentences.length)],
-      `Passive scanning of material without deliberate concentration.`,
-      `Discarding structured methodology in favor of unstructured review.`,
-      `Treating superficial familiarity as complete conceptual mastery.`,
-    ]
-      .filter((d): d is string => Boolean(d) && d !== correctOption)
-      .map(d => truncateUnicode(d, 95));
-
-    const { options, correctIndex } = distributeOptionsBalanced(correctOption, candidateDistractors);
-
-    result.push({
-      id: `q_${startingIndex + i}`,
-      question: sanitizeUtf8(truncateUnicode(questionText, 280)),
-      options: options.map(o => sanitizeUtf8(o)),
-      correctOptionIndex: correctIndex,
-      explanation: sanitizeUtf8(`Directly supported by PDF page ${page.pdfPage} of ${book.title}: "${coreSentence}"`),
-      conceptTested: primaryConcept,
-      difficulty,
-      sourcePdfPages: [page.pdfPage],
+  // Top up additional deep scenario/decision/analysis prompts if larger reading wants > 8 items
+  let extraRound = 0;
+  while (deduped.length < targetCount && extraRound < targetCount) {
+    const extraCat = QUIZ_CATEGORIES[(2 + extraRound * 2) % QUIZ_CATEGORIES.length].id;
+    const targetPage = actualReadable[Math.min(actualReadable.length - 1, Math.floor((extraRound * actualReadable.length) / Math.max(1, targetCount - 8)))];
+    const generated = buildStrategicQuestionFromBlueprint({
+      category: extraCat,
+      index: 8 + extraRound,
+      book,
+      pages: [targetPage, ...actualReadable],
+      claims: claims.filter(c => c.pdfPage === targetPage.pdfPage).concat(claims),
+      keyConcepts,
+      summary: assignment.learningPackage?.summary || assignment.studyNotes?.summary,
+      previousReading,
     });
+    if (!deduped.some(q => q.question.toLowerCase() === generated.question.toLowerCase())) {
+      deduped.push({ ...generated, id: `q_${deduped.length}` });
+    }
+    extraRound += 1;
   }
 
-  return result;
+  const ordered = deduped
+    .slice(0, targetCount)
+    .map((q, idx) => ({
+      ...q,
+      id: `q_${idx}`,
+      category: normalizeQuizCategory(q.category, idx),
+      format: normalizeQuizFormat(q.format, q.options.length >= 2 && q.correctOptionIndex >= 0),
+    }));
+
+  // Guarantee the final assigned page is represented in source citations when multi-page
+  if (actualReadable.length > 1 && !ordered.some(q => q.sourcePdfPages.includes(actualReadable[actualReadable.length - 1].pdfPage))) {
+    const lastIdx = ordered.length - 1;
+    if (lastIdx >= 0) {
+      ordered[lastIdx] = {
+        ...ordered[lastIdx],
+        sourcePdfPages: [...ordered[lastIdx].sourcePdfPages, actualReadable[actualReadable.length - 1].pdfPage],
+      };
+    }
+  }
+
+  return ordered;
 }
 
 // ---------------------------------------------------------------------------
@@ -1165,7 +1457,8 @@ export async function buildAndSaveLearningPackage(options: {
   let quiz = existing?.quiz || [];
   if (!existing || quiz.length === 0 || regenerateOnly === 'quiz') {
     try {
-      quiz = await generateAdaptiveQuiz(book, assignment, readablePages, keyConcepts, model);
+      const previousReading = await resolvePreviousReadingContext(userId, book, assignment);
+      quiz = await generateAdaptiveQuiz(book, assignment, readablePages, keyConcepts, model, previousReading);
     } catch (err: any) {
       console.warn('[LearningContent] Adaptive quiz generation warning:', err?.message);
     }
@@ -1208,7 +1501,7 @@ export async function buildAndSaveLearningPackage(options: {
     },
     questions: pkg.quiz.map(q => ({
       question: q.question,
-      answer: q.options[q.correctOptionIndex] || '',
+      answer: (q.correctOptionIndex >= 0 ? q.options[q.correctOptionIndex] : '') || q.sampleAnswer || q.explanation,
       pdfPages: q.sourcePdfPages,
     })),
     notes: `Comprehensive learning package for PDF pages ${assignment.startPdfPage}–${assignment.endPdfPage}.`,

@@ -21,6 +21,7 @@ import { LoginModal } from '@/components/Modals/LoginModal';
 import { ActionFeedbackHost } from '@/components/Shared/ActionFeedbackHost';
 import { ErrorBoundary } from '@/components/Shared/ErrorBoundary';
 import { ScreenSkeleton } from '@/components/Shared/ScreenSkeleton';
+import { SelectionAIButton } from '@/components/Chat/SelectionAIButton';
 
 /* ── Screens (lazy — split at route level) ── */
 const TodoListScreen    = lazy(() => import('@/components/TodoList/TodoListScreen').then(m => ({ default: m.TodoListScreen })));
@@ -90,8 +91,10 @@ export default function SamsSpaceApp() {
   const [theme,           setTheme]           = useState<'dark' | 'light'>('dark');
   const [focusTaskId,     setFocusTaskId]     = useState<string | null>(null);
   const [isLoginOpen,     setIsLoginOpen]     = useState(false);
-  const [isAIChatOpen,    setIsAIChatOpen]    = useState(false);
-  const [isSidebarPinned, setIsSidebarPinned] = useState(false);
+  const [isAIChatOpen,       setIsAIChatOpen]       = useState(false);
+  const [pendingChatContext, setPendingChatContext] = useState<{ id: number; text: string } | null>(null);
+  const contextSeqRef = useRef(0);
+  const [isSidebarPinned,    setIsSidebarPinned]    = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [avatarUrl,       setAvatarUrl]       = useState('/icons/icon-192.png');
   const [returnBookId,    setReturnBookId]    = useState<string | null>(null);
@@ -348,6 +351,14 @@ export default function SamsSpaceApp() {
     });
   }, []);
 
+  const handleSendSelectionToAI = useCallback((selectedText: string) => {
+    const cleanText = selectedText.replace(/^\s+|\s+$/g, '');
+    if (!cleanText) return;
+    contextSeqRef.current += 1;
+    setPendingChatContext({ id: contextSeqRef.current, text: cleanText });
+    setIsAIChatOpen(true);
+  }, []);
+
   const effectiveMobileNavOpen = isPhone && isMobileNavOpen;
 
   useEffect(() => {
@@ -447,6 +458,10 @@ export default function SamsSpaceApp() {
         currentDate={currentDate}
         isPhone={isPhone}
         theme={theme}
+        pendingSelectedText={pendingChatContext}
+        onConsumeSelectedText={(consumedId) => {
+          setPendingChatContext(prev => (prev && prev.id === consumedId ? null : prev));
+        }}
       />
     </Suspense>
   ) : null;
@@ -721,6 +736,13 @@ export default function SamsSpaceApp() {
           />
         </button>
       )}
+
+      {/* Floating Text-Selection AI Integration */}
+      <SelectionAIButton
+        avatarUrl={avatarUrl}
+        onAvatarError={() => setAvatarUrl('/icons/icon-192.png')}
+        onSelectTextForAI={handleSendSelectionToAI}
+      />
 
       {/* AI Chat Panel */}
       {aiChatNode}

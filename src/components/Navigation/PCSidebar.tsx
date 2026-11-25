@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   BarChart3, BookOpen, CalendarDays, CalendarRange, LayoutDashboard,
   ListChecks, Menu, NotebookPen, Pin, PinOff, Plus, Settings, StickyNote, Tag,
 } from 'lucide-react';
 import type { TabType } from './PhoneTabBar';
+import { useExpandableSidebar } from './useExpandableSidebar';
 
 interface PCSidebarProps {
   currentTab: TabType;
@@ -51,63 +52,20 @@ export function PCSidebar({
   isPinned,
   onTogglePin,
 }: PCSidebarProps) {
-  const asideRef = useRef<HTMLElement>(null);
-  const lastPointerTypeRef = useRef<string>('mouse');
-  const [isHovered, setIsHovered] = useState(false);
-  const [isToggledOpen, setIsToggledOpen] = useState(false);
-
-  const isExpanded = isPinned || isHovered || isToggledOpen;
-
-  useEffect(() => {
-    if (!isToggledOpen || isPinned) return;
-
-    const handleOutsidePointerDown = (e: PointerEvent) => {
-      if (asideRef.current && !asideRef.current.contains(e.target as Node)) {
-        setIsToggledOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsToggledOpen(false);
-      }
-    };
-
-    document.addEventListener('pointerdown', handleOutsidePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handleOutsidePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isToggledOpen, isPinned]);
-
-  const handlePointerEnter = (e: React.PointerEvent<HTMLElement>) => {
-    lastPointerTypeRef.current = e.pointerType;
-    if (e.pointerType !== 'touch') {
-      setIsHovered(true);
-    }
-  };
-
-  const handlePointerLeave = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.pointerType !== 'touch') {
-      setIsHovered(false);
-      setIsToggledOpen(false);
-    }
-  };
-
-  const handleHamburgerClick = () => {
-    if (isPinned) return;
-    if (lastPointerTypeRef.current === 'touch' || !isHovered) {
-      setIsToggledOpen(prev => !prev);
-      return;
-    }
-    setIsToggledOpen(prev => !prev);
-  };
+  const {
+    asideRef,
+    isExpanded,
+    handlePointerEnter,
+    handlePointerLeave,
+    handleHamburgerPointerDown,
+    handleHamburgerClick,
+    handlePinButtonClick,
+    collapseAfterAction,
+  } = useExpandableSidebar({ isPinned, onTogglePin });
 
   const handleSelectRoute = (tab: TabType) => {
     onSelectTab(tab);
-    if (!isPinned) {
-      setIsToggledOpen(false);
-    }
+    collapseAfterAction();
   };
 
   return (
@@ -123,9 +81,7 @@ export function PCSidebar({
           <button
             type="button"
             className="workspace-sidebar__hamburger"
-            onPointerDown={(e) => {
-              lastPointerTypeRef.current = e.pointerType;
-            }}
+            onPointerDown={handleHamburgerPointerDown}
             onClick={handleHamburgerClick}
             aria-expanded={isExpanded}
             aria-label={isExpanded ? 'Navigation menu expanded' : 'Expand navigation menu'}
@@ -139,10 +95,7 @@ export function PCSidebar({
             <button
               type="button"
               className={`workspace-sidebar__pin${isPinned ? ' is-pinned' : ''}`}
-              onClick={() => {
-                onTogglePin();
-                setIsToggledOpen(false);
-              }}
+              onClick={handlePinButtonClick}
               aria-pressed={isPinned}
               aria-label={isPinned ? 'Unpin menu' : 'Pin menu open'}
               title={isPinned ? 'Unpin menu (restore hover-to-expand)' : 'Pin menu permanently'}
@@ -184,7 +137,7 @@ export function PCSidebar({
             className="workspace-sidebar__assistant"
             onClick={() => {
               onOpenAIChat?.();
-              if (!isPinned) setIsToggledOpen(false);
+              collapseAfterAction();
             }}
             aria-label="Open Sam's AI assistant"
             title="Open Sam's AI assistant"

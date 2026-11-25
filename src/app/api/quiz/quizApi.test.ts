@@ -266,10 +266,14 @@ describe('Quiz API & Dedicated Practice Integration Suite', () => {
   });
 
   describe('4. Question Persistence on Reload/Refresh', () => {
-    it('returns the exact same saved questions across multiple GET reloads', async () => {
+    it('returns the exact same saved questions across multiple GET reloads while keeping answers hidden until submission', async () => {
       const req1 = new Request(`http://localhost:3000/api/quiz?assignmentId=${encodeURIComponent(assignmentId)}`);
       const res1 = await quizGet(req1);
       const data1 = await res1.json();
+
+      expect(data1.questions[0].correctOptionIndex).toBeUndefined();
+      expect(data1.questions[0].explanation).toBeUndefined();
+      expect(data1.questions[0].sampleAnswer).toBeUndefined();
 
       const req2 = new Request(`http://localhost:3000/api/quiz?assignmentId=${encodeURIComponent(assignmentId)}`);
       const res2 = await quizGet(req2);
@@ -277,6 +281,42 @@ describe('Quiz API & Dedicated Practice Integration Suite', () => {
 
       expect(data1.questions).toEqual(data2.questions);
       expect(data1.questions[0].question).toBe(data2.questions[0].question);
+    });
+
+    it('supports regenerate=1 and grades mixed MCQ and open-ended responses with separate Answer Key disclosure', async () => {
+      const regenRes = await quizGet(new Request(`http://localhost:3000/api/quiz?assignmentId=${encodeURIComponent(assignmentId)}&regenerate=1`));
+      expect(regenRes.status).toBe(200);
+      const regenData = await regenRes.json();
+
+      expect(regenData.questions.length).toBeGreaterThanOrEqual(8);
+      const mcqQuestion = regenData.questions.find((q: any) => q.options?.length === 4);
+      const writtenQuestion = regenData.questions.find((q: any) => !q.options?.length);
+      expect(mcqQuestion).toBeDefined();
+      expect(writtenQuestion).toBeDefined();
+
+      const submitRes = await quizPost(new Request('http://localhost:3000/api/quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assignmentId,
+          answers: {
+            [mcqQuestion.id]: 0,
+            [writtenQuestion.id]: 'Focusing on the daily system design builds reliable follow-through over relying on willpower.',
+          },
+        }),
+      }));
+      expect(submitRes.status).toBe(200);
+      const submitData = await submitRes.json();
+      expect(submitData.ok).toBe(true);
+      expect(submitData.writtenTotal).toBeGreaterThanOrEqual(4);
+      expect(submitData.writtenCompletedCount).toBe(1);
+
+      const writtenResult = submitData.results.find((r: any) => r.questionId === writtenQuestion.id);
+      expect(writtenResult.isWritten).toBe(true);
+      expect(writtenResult.sampleAnswer).toBeDefined();
+      expect(writtenResult.authorPrinciple).toBeDefined();
+      expect(writtenResult.interpretation).toBeDefined();
+      expect(writtenResult.explanation).toBeDefined();
     });
   });
 });

@@ -58,12 +58,36 @@ export interface BookAssignmentRecord {
   updatedAt: number;
 }
 
+export type QuizQuestionCategory =
+  | 'knowledge_recall'
+  | 'conceptual_understanding'
+  | 'root_cause_analysis'
+  | 'personal_reflection'
+  | 'practical_application'
+  | 'situational_scenarios'
+  | 'critical_thinking'
+  | 'integration';
+
+export type QuizQuestionFormat =
+  | 'multiple_choice'
+  | 'open_ended'
+  | 'scenario_based'
+  | 'comparison'
+  | 'case_study'
+  | 'decision_making'
+  | 'reflection';
+
 export interface QuizQuestionItem {
   id: string;
   question: string;
+  category?: QuizQuestionCategory;
+  format?: QuizQuestionFormat;
   options: string[];
   correctOptionIndex: number;
   explanation: string;
+  sampleAnswer?: string;
+  authorPrinciple?: string;
+  interpretation?: string;
   conceptTested?: string;
   difficulty: 'easy' | 'medium' | 'hard';
   sourcePdfPages: number[];
