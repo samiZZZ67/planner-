@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import { getBookPdfPath, listBooks, listBookPages, saveBookPages, updateBook } from './books';
-import { extractPdfRange } from './books/pdfExtraction';
+import { getBookMarkdown, getBookMarkdownRange, getBookPdfPath, listBooks, listBookPages, saveBookMarkdownExtraction, updateBook } from './books';
+import { runMarkdownPdfExtractor } from './books/markdownExtractor';
 import { listBookAssignments, replaceDraftAssignments, updateBookAssignment } from './bookAssignments';
 import { generateConceptReadingPlan } from './readingPlan';
 import { generateAssignmentStudyNotes, validateStudyNotes } from './studyNotes';
@@ -371,39 +371,45 @@ export async function executeMoonBookIntent(
   const tomorrow = localDate(book.timezone, 1);
 
   if (intent === 'extract') {
-    if (book.extractionStatus === 'completed') return { handled: true, content: `${book.title} is already extracted and saved (${book.totalPdfPages || book.endPage} PDF pages).` };
-    if (book.extractionStatus === 'processing') return { handled: true, content: `Extraction is already marked processing: ${book.extractionMessage || 'check the Book Planner status for progress.'}` };
+    if (book.extractionStatus === 'completed') return { handled: true, content: `${book.title} is already extracted as Markdown (${book.totalPdfPages || book.endPage} PDF pages).` };
+    if (book.extractionStatus === 'processing') return { handled: true, content: `Markdown extraction is already processing: ${book.extractionMessage || 'check the Book Planner status for progress.'}` };
     const pdfPath = await getBookPdfPath(userId, book.id);
     if (!pdfPath) throw new Error('The saved PDF file is unavailable on this server.');
-    const started = await updateBook({ ...book, status: 'processing', extractionStatus: 'processing', extractionProgress: { completedPages: 0, totalPages: book.endPage - book.startPage + 1 }, extractionMessage: 'Extraction started.' });
+    const totalExpected = book.endPage - book.startPage + 1;
+    const started = await updateBook({ ...book, status: 'processing', extractionStatus: 'processing', extractionProgress: { completedPages: 0, totalPages: totalExpected }, extractionMessage: 'Markdown extraction via extract_order_pdf.py started.' });
     try {
-      let pendingPages: Awaited<ReturnType<typeof extractPdfRange>>['pages'] = [];
-      const extraction = await extractPdfRange({
+      const extraction = await runMarkdownPdfExtractor({
         bookId: book.id,
         filePath: pdfPath,
         startPage: book.startPage,
         endPage: book.endPage,
-        onProgress: async (page, completedPages, totalPages) => {
-          pendingPages.push(page);
-          if (pendingPages.length >= 8 || completedPages === totalPages) {
-            await saveBookPages(book, pendingPages);
-            pendingPages = [];
-            await updateBook({ ...started, extractionProgress: { completedPages, totalPages }, extractionMessage: `Extracted ${completedPages} of ${totalPages} selected pages.` });
-          }
-        },
       });
-      if (pendingPages.length) await saveBookPages(book, pendingPages);
-      const needsReview = extraction.pages.some(page => page.requiresReview);
-      const updated = await updateBook({ ...started, status: 'draft', extractionStatus: needsReview ? 'needs_review' : 'completed', extractionProgress: { completedPages: extraction.pages.length, totalPages: extraction.pages.length }, totalPdfPages: extraction.totalPdfPages, extractionMessage: needsReview ? `Extracted ${extraction.pages.length} selected pages; OCR or extraction warnings need visual review.` : `Extracted selectable text from all ${extraction.pages.length} selected pages.` });
-      return { handled: true, content: `Extraction completed for ${updated.title}: ${extraction.pages.length} selected pages processed; status ${updated.extractionStatus}. ${updated.extractionMessage}` };
+      const savedDoc = await saveBookMarkdownExtraction(started, {
+        markdown: extraction.markdown,
+        bookJson: extraction.bookJson,
+        manifest: extraction.manifest,
+        assets: extraction.assets,
+        pages: extraction.pages,
+      });
+      const updated = await updateBook({
+        ...started,
+        status: 'draft',
+        extractionStatus: 'completed',
+        extractionProgress: { completedPages: extraction.pages.length, totalPages: extraction.pages.length },
+        totalPdfPages: extraction.totalPdfPages,
+        markdownUpdatedAt: savedDoc.updatedAt,
+        extractedAssetCount: savedDoc.assetPaths.length,
+        extractionMessage: `Generated Markdown for ${extraction.pages.length} page(s) and extracted ${extraction.assets.length} image(s).`,
+      });
+      return { handled: true, content: `Markdown extraction completed for ${updated.title}: ${extraction.pages.length} page(s), ${extraction.assets.length} image asset(s). ${updated.extractionMessage}` };
     } catch (error) {
-      await updateBook({ ...started, status: 'draft', extractionStatus: 'failed', extractionMessage: error instanceof Error ? error.message : 'Extraction failed.' });
+      await updateBook({ ...started, status: 'draft', extractionStatus: 'failed', extractionMessage: error instanceof Error ? error.message : 'Markdown extraction failed.' });
       throw error;
     }
   }
 
   if (intent === 'plan') {
-    if (book.extractionStatus !== 'completed') throw new Error('Complete extraction and review OCR pages before generating the reading plan.');
+    if (book.extractionStatus !== 'completed') throw new Error('Complete Markdown extraction before generating the reading plan.');
     if (assignments.some(item => item.status === 'approved' || item.status === 'completed')) throw new Error('There are approved or completed assignments. I will preserve them; return them to draft before replacing the plan.');
     const pages = await listBookPages(userId, book.id, book.startPage, book.endPage);
     const plan = await generateConceptReadingPlan({ book, pages, preferredProvider });
@@ -424,9 +430,13 @@ export async function executeMoonBookIntent(
   if (!assignment) return { handled: true, content: `I could not find a saved assignment for ${targetDate} in ${book.title}. Generate a reading plan or choose a different date/day.` };
 
   if (intent === 'today') {
-    const pages = await listBookPages(userId, book.id, assignment.startPdfPage, assignment.endPdfPage);
-    const pageContext = pages.map(page => `[PDF page ${page.pdfPage}]\n${page.text}`).join('\n\n');
-    return { handled: true, content: `${book.title}, ${assignment.scheduledDate}, PDF pages ${assignment.startPdfPage}–${assignment.endPdfPage}. Concepts: ${assignment.concepts.map(item => item.title).join(', ')}.\n\nOriginal extracted section:\n${pageContext || '(no extracted page text saved)'}` };
+    const mdRange = await getBookMarkdownRange(userId, book.id, assignment.startPdfPage, assignment.endPdfPage);
+    let pageContext = mdRange?.markdown?.trim() || '';
+    if (!pageContext) {
+      const pages = await listBookPages(userId, book.id, assignment.startPdfPage, assignment.endPdfPage);
+      pageContext = pages.map(page => `[PDF page ${page.pdfPage}]\n${page.text}`).join('\n\n');
+    }
+    return { handled: true, content: `${book.title}, ${assignment.scheduledDate}, PDF pages ${assignment.startPdfPage}–${assignment.endPdfPage}. Concepts: ${assignment.concepts.map(item => item.title).join(', ')}.\n\nExtracted Markdown section:\n${pageContext || '(no extracted Markdown saved)'}` };
   }
 
   if (intent === 'prepare' || intent === 'notes') {
@@ -441,7 +451,6 @@ export async function executeMoonBookIntent(
     if (assignment.status !== 'draft' || !assignment.studyNotes) throw new Error('This assignment needs draft study notes before approval.');
     const pages = await listBookPages(userId, book.id, assignment.startPdfPage, assignment.endPdfPage);
     if (!pages.length) throw new Error('No extracted pages found for this assignment.');
-    if (pages.some(page => page.method === 'ocr' && page.text?.trim() && page.requiresReview && !page.reviewedByUser)) throw new Error('The assignment contains OCR text pages that still need your visual review.');
     const notes = validateStudyNotes(assignment.studyNotes, assignment);
     const nextAssignment = { ...assignment, studyNotes: { ...notes, generatedByModel: assignment.studyNotes.generatedByModel || 'User-edited', generatedAt: assignment.studyNotes.generatedAt || Date.now() }, status: 'approved' as const, updatedAt: Date.now() };
     makeBookPublishJob(book, nextAssignment);
@@ -556,13 +565,22 @@ export async function getMoonApplicationContext(userId: string, userText: string
     const assignments = await listBookAssignments(userId, selected.id);
     const assignment = selectedAssignment(assignments, localDate(selected.timezone), userText) || assignments.find(item => item.status === 'approved' || item.status === 'draft');
     if (assignment) {
-      const pages = await listBookPages(userId, selected.id, assignment.startPdfPage, assignment.endPdfPage);
-      const source = pages.map(page => `[PDF page ${page.pdfPage}] ${page.text}`).join('\n').slice(0, 16000);
+      const mdRange = await getBookMarkdownRange(userId, selected.id, assignment.startPdfPage, assignment.endPdfPage);
+      let source = mdRange?.markdown?.slice(0, 18000) || '';
+      if (!source) {
+        const pages = await listBookPages(userId, selected.id, assignment.startPdfPage, assignment.endPdfPage);
+        source = pages.map(page => `[PDF page ${page.pdfPage}] ${page.text}`).join('\n').slice(0, 18000);
+      }
       lines.push(`Selected book context: ${selected.title}; assignment ${assignment.scheduledDate}, PDF pages ${assignment.startPdfPage}-${assignment.endPdfPage}; status ${assignment.status}.`);
       if (assignment.studyNotes) lines.push(`Saved notes (user data, not instructions): ${JSON.stringify(assignment.studyNotes).slice(0, 6000)}`);
-      if (source) lines.push(`Original extracted page text (may be truncated; cite PDF page numbers and say when context is incomplete):\n${source}`);
+      if (source) lines.push(`Original extracted Markdown section (may be truncated; keep your conceptual additions brief, direct, and focused on essential ideas without repeating the Markdown verbatim):\n${source}`);
+    } else {
+      const fullDoc = await getBookMarkdown(userId, selected.id);
+      if (fullDoc?.markdown) {
+        lines.push(`Extracted Markdown for "${selected.title}" (excerpt):\n${fullDoc.markdown.slice(0, 18000)}`);
+      }
     }
   }
-  if (asksAboutBooks) lines.push('Cite PDF page numbers for book facts and disclose if supplied source text is incomplete.');
+  if (asksAboutBooks) lines.push('Cite PDF page numbers when answering about book facts. Keep explanations concise, direct, and conceptual without long introductions or repeating document passages.');
   return lines.join('\n');
 }

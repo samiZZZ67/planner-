@@ -37,9 +37,9 @@ describe('Telegram reading assignment formatting', () => {
     expect(pieces.join('')).toBe(input);
   });
 
-  it('refuses draft assignments and pages awaiting OCR review', () => {
+  it('refuses draft assignments and incomplete pages', () => {
     expect(() => formatReadingAssignment(book, { ...approved, status: 'draft' }, [page])).toThrow(/approved/i);
-    expect(() => formatReadingAssignment(book, approved, [{ ...page, method: 'ocr', requiresReview: true }])).toThrow(/OCR.*review/i);
+    expect(() => formatReadingAssignment(book, approved, [])).toThrow(/incomplete|missing/i);
   });
 
   it('formats load plan pages without requiring approved notes status', () => {

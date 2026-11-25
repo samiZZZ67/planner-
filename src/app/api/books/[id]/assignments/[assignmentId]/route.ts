@@ -1,7 +1,7 @@
 import type { RouteContext } from '@/types';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';
-import { getBook, listBookPages } from '@/lib/server/books';
+import { getBook, getBookMarkdownRange, listBookPages } from '@/lib/server/books';
 import { listBookAssignments, updateBookAssignment } from '@/lib/server/bookAssignments';
 import { rescheduleBookPublishJob, upsertBookPublishJob } from '@/lib/server/bookScheduler';
 import { normalizeTimeString } from '@/lib/date/ethiopianTime';
@@ -16,10 +16,22 @@ export async function GET(request: Request, context: RouteContext<'/api/books/[i
   if (!book) return NextResponse.json({ error: 'Book not found.' }, { status: 404 });
   const assignment = (await listBookAssignments(session.userId, id)).find(item => item.id === assignmentId);
   if (!assignment) return NextResponse.json({ error: 'Reading assignment not found.' }, { status: 404 });
-  const originalPages = await listBookPages(session.userId, id, assignment.startPdfPage, assignment.endPdfPage);
+
+  const [originalPages, markdownRange] = await Promise.all([
+    listBookPages(session.userId, id, assignment.startPdfPage, assignment.endPdfPage),
+    getBookMarkdownRange(session.userId, id, assignment.startPdfPage, assignment.endPdfPage),
+  ]);
   const missingPages = getAssignmentSourceIssues(assignment, originalPages);
-  const unreviewedOcrPages = originalPages.filter(page => page.method === 'ocr' && page.text?.trim() && page.requiresReview && !page.reviewedByUser).map(page => page.pdfPage);
-  return NextResponse.json({ book: { title: book.title, author: book.author }, assignment, originalPages, missingPages, unreviewedOcrPages, sourceFingerprint: getAssignmentSourceFingerprint(book, assignment, originalPages), isComplete: missingPages.length === 0 && unreviewedOcrPages.length === 0 });
+  return NextResponse.json({
+    book: { id: book.id, title: book.title, author: book.author },
+    assignment,
+    originalPages,
+    markdown: markdownRange?.markdown || '',
+    missingPages,
+    unreviewedOcrPages: [],
+    sourceFingerprint: getAssignmentSourceFingerprint(book, assignment, originalPages),
+    isComplete: missingPages.length === 0,
+  });
 }
 
 export async function PATCH(request: Request, context: RouteContext<'/api/books/[id]/assignments/[assignmentId]'>) {
@@ -81,4 +93,3 @@ export async function PATCH(request: Request, context: RouteContext<'/api/books/
 
   return NextResponse.json({ ok: true, assignment: updated });
 }
-

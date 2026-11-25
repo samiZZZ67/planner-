@@ -168,7 +168,14 @@ function extractFixedPageFallback(
 }
 
 function conceptHeading(page: BookPageRecord): string | null {
-  const lines = page.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 12);
+  if (Array.isArray(page.headings) && page.headings.length > 0 && page.headings[0].trim()) {
+    return page.headings[0].trim().slice(0, 120);
+  }
+  const lines = page.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 14);
+  const mdHeading = lines.find(line => /^#{1,4}\s+\S/.test(line));
+  if (mdHeading) {
+    return mdHeading.replace(/^#{1,4}\s+/, '').trim().slice(0, 120);
+  }
   return lines.find(line => line.length <= 120 && (
     /^(?:chapter|part|section|lesson|unit|module|appendix)\s+[\w.-]+/i.test(line)
     || (/^[A-Z0-9][A-Z0-9\s:,&'’()-]{4,}$/.test(line) && line.split(/\s+/).length <= 12)
@@ -244,10 +251,6 @@ export async function generateConceptReadingPlan(options: ConceptReadingPlanOpti
   if (unreadable.length > 0) {
     issues.push(`Note: ${unreadable.length} page(s) (e.g. p. ${unreadable.slice(0, 3).map(p => p.pdfPage).join(', ')}) have minimal text and were incorporated into adjacent reading sections.`);
   }
-  const uncheckedOcr = relevantPages.filter(page => page.requiresReview && !page.reviewedByUser);
-  if (uncheckedOcr.length > 0) {
-    issues.push(`${uncheckedOcr.length} OCR page(s) have not been visually reviewed yet.`);
-  }
 
   const sectionsPerDay = Math.max(1, Math.min(10, Math.floor(options.sectionsPerDay || book.sectionsPerDay || 1)));
   const times = (options.postingTimes && options.postingTimes.length >= sectionsPerDay)
@@ -273,7 +276,7 @@ export async function generateConceptReadingPlan(options: ConceptReadingPlanOpti
             book: { title: book.title, author: book.author },
             pages: batch.map(page => ({ pdfPage: page.pdfPage, text: page.text })),
           }),
-          'Analyze only the supplied page text. Identify coherent concepts, chapter or section boundaries, and how difficult each concept is to study. Do not rewrite or reproduce the source text. Return only valid JSON: {"sections":[{"startPage":number,"endPage":number,"title":"...","concept":"...","estimatedMinutes":number}]}. The sections must partition every supplied PDF page exactly once, in order, and must not split an explanation mid-concept. Estimate minutes for careful reading of the source pages.',
+          'Analyze only the supplied Markdown pages (`# headings`, lists, body). Identify coherent concept/chapter boundaries and study difficulty. Write brief, direct section titles and concise 1-sentence core-idea concepts without repeating source prose. Return only valid JSON: {"sections":[{"startPage":number,"endPage":number,"title":"...","concept":"...","estimatedMinutes":number}]}. Partition every supplied PDF page in exact order without splitting an explanation mid-concept.',
           options.preferredProvider,
           { jsonMode: true },
         );

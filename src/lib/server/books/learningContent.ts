@@ -695,7 +695,8 @@ Formatting Requirements:
 - Do NOT include Reading Information, Original Content, verbatim page blocks, or any quiz URL.
 
 Rules:
-- Be concise, practical, and insightful.
+- Keep every section brief, direct, and conceptual (essential ideas only; avoid wordy filler or repeating the source Markdown).
+- Do not modify or quote large chunks of the original Markdown.
 - Do not invent connections with previous readings.
 - Distinguish the author's ideas (citing supplied PDF pages) from your interpretations (label clearly, e.g. *Author's idea:* vs *Interpretation:*).
 - End with one specific action to complete before the next reading.`;
@@ -776,7 +777,7 @@ export async function generateSectionSummary(
           model: modelName,
           temperature: 0.2,
           messages: [
-            { role: 'system', content: `Analyze this complete source chunk from an assigned book unit. Use only supplied wording and page labels. Summarize its concepts, arguments, relationships, examples, and details. Return valid JSON: {"summary":"...","keyConcepts":["..."],"definitions":[{"term":"...","explanation":"...","pdfPage":1}]}. Cite only PDF pages shown in this chunk.` },
+            { role: 'system', content: `Analyze this Markdown reading section using only supplied wording and PDF page labels. Summarize essential ideas directly and concisely (2–4 sentences, no long intros or repeating source prose). Return valid JSON: {"summary":"...","keyConcepts":["..."],"definitions":[{"term":"...","explanation":"brief definition","pdfPage":1}]}. Cite only PDF pages shown in this chunk.` },
             { role: 'user', content: JSON.stringify({ bookTitle: book.title, assignedConcepts: conceptsList, sourceText: chunk.sourceText }) },
           ],
         });
@@ -830,7 +831,7 @@ export async function generateSectionSummary(
         model: modelName,
         temperature: 0.2,
         messages: [
-          { role: 'system', content: `Synthesize every supplied chunk analysis into a coherent study summary for the entire assigned unit, pages ${assignment.startPdfPage}-${assignment.endPdfPage}. Account for later sections and show how the ideas relate. Do not add outside claims. Return JSON {"summary":"...","keyConcepts":["..."],"definitions":[{"term":"...","explanation":"...","pdfPage":1}]}. Definition page references must match the evidence.` },
+          { role: 'system', content: `Synthesize the supplied chunk analyses into a brief, direct conceptual summary for pages ${assignment.startPdfPage}-${assignment.endPdfPage}. Focus on core concepts and how ideas connect without repeating document text or adding outside claims. Return JSON {"summary":"...","keyConcepts":["..."],"definitions":[{"term":"...","explanation":"brief definition","pdfPage":1}]}.` },
           { role: 'user', content: JSON.stringify({ bookTitle: book.title, assignedConcepts: conceptsList, chunkAnalyses }) },
         ],
       });

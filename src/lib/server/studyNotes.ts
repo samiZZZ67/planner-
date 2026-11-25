@@ -92,10 +92,6 @@ export async function generateAssignmentStudyNotes(options: {
     return { studyNotes, model: 'system-blank-page-handler', provider: 'system' };
   }
 
-  if (readablePages.some(page => page.method === 'ocr' && page.requiresReview && !page.reviewedByUser)) {
-    throw new Error('The assignment pages contain OCR text that still needs review.');
-  }
-
   // Sample or chunk text if extremely large to prevent context overflow
   let sampledPages = readablePages;
   const charLength = readablePages.reduce((sum, page) => sum + page.text.length, 0);
@@ -109,7 +105,7 @@ export async function generateAssignmentStudyNotes(options: {
   try {
     const result = await executeAIRequestWithFallback(
       JSON.stringify({ book: { title: sanitizeUtf8(book.title), author: sanitizeUtf8(book.author || '') }, assignment: { day: assignment.dayNumber, date: assignment.scheduledDate, pageRange: [assignment.startPdfPage, assignment.endPdfPage], concepts: assignment.concepts }, sourcePages: sampledPages.map(page => ({ pdfPage: page.pdfPage, text: sanitizeUtf8(page.text) })) }),
-      'Write supplemental study material grounded only in the supplied original page text. Never replace, rewrite, quote extensively from, or insert content into the source reading. Return only valid JSON: {"summary":"concise concept summary","keyConcepts":["..."],"definitions":[{"term":"...","explanation":"...","pdfPage":number}],"example":{"kind":"source or illustrative","situation":"...","conceptInAction":"...","lesson":"...","sourceDisclosure":"...","pdfPage":number},"questions":[{"question":"...","answer":"...","pdfPages":[number]}],"notes":"concise study notes"}. Prefer a real-world case or example explicitly described in the supplied book pages; set kind to source, include its supplied PDF page in pdfPage, and identify it as an example from the source. Never invent details or present an unverified event as fact. If the supplied text has no real case, give a useful practical application of the concept, set kind to illustrative, and disclose that it is hypothetical/illustrative. Include 2 or 3 answerable review questions with source PDF pages. Cite only supplied PDF page numbers.',
+      'Write brief, direct, conceptual supplemental study additions grounded only in the supplied Markdown pages (`# headings`, lists, image OCR notes). Leave the original Markdown untouched — do NOT repeat long passages or write lengthy introductions; focus on core concepts and essential takeaways. Return only valid JSON: {"summary":"2-3 sentence conceptual summary","keyConcepts":["crisp core concept"],"definitions":[{"term":"...","explanation":"brief definition","pdfPage":number}],"example":{"kind":"source or illustrative","situation":"...","conceptInAction":"...","lesson":"...","sourceDisclosure":"...","pdfPage":number},"questions":[{"question":"...","answer":"...","pdfPages":[number]}],"notes":"concise essential study notes"}. Prefer a real case explicitly described in the supplied pages (kind="source", with pdfPage & disclosure). Otherwise give one concise practical application (kind="illustrative", disclosing hypothetical/illustrative). Include 2 or 3 review questions with valid PDF page numbers.',
       options.preferredProvider,
       { jsonMode: true },
     );

@@ -230,10 +230,20 @@ export default function SamsSpaceApp() {
       if (d.action === 'stop')   stopTimer();
     };
 
+    const handleAskAi = (e: Event) => {
+      const prompt = (e as CustomEvent)?.detail?.prompt;
+      if (typeof prompt === 'string' && prompt.trim()) {
+        contextSeqRef.current += 1;
+        setPendingChatContext({ id: contextSeqRef.current, text: prompt.trim() });
+      }
+      setIsAIChatOpen(true);
+    };
+
     const NAV_EVENTS   = ['samsspace:navigate', 'nightplanner:navigate', 'np-navigate'] as const;
     const TIMER_EVENTS = ['samsspace:timer-action', 'nightplanner:timer-action'] as const;
     NAV_EVENTS  .forEach(ev => window.addEventListener(ev, handleNav));
     TIMER_EVENTS.forEach(ev => window.addEventListener(ev, handleTimer));
+    window.addEventListener('samsspace:ask-ai', handleAskAi);
 
     /* Auth check */
     (async () => {
@@ -277,6 +287,7 @@ export default function SamsSpaceApp() {
       window.removeEventListener('resize', onResize);
       NAV_EVENTS  .forEach(ev => window.removeEventListener(ev, handleNav));
       TIMER_EVENTS.forEach(ev => window.removeEventListener(ev, handleTimer));
+      window.removeEventListener('samsspace:ask-ai', handleAskAi);
     };
   }, [clearAuthSession]); // eslint-disable-line react-hooks/exhaustive-deps
 

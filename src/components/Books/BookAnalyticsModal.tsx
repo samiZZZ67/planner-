@@ -2,8 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  ArrowRight,
   BarChart3,
   BookOpen,
   Calendar,
@@ -11,20 +9,18 @@ import {
   Clock,
   Edit3,
   ExternalLink,
-  Eye,
   FileCheck2,
   FileText,
   HelpCircle,
-  History,
   Layers,
   Loader2,
   RefreshCw,
-  Save,
   Send,
   Sparkles,
   X,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
+import { FormattedMessage } from '@/components/Chat/FormattedMessage';
 import { defaultPostingTimes, type BookAssignmentRecord, type BookPageRecord, type BookRecord, type BookLearningPackage, type QuizQuestionItem } from '@/lib/books/types';
 import { describeScheduleRemaining } from '@/lib/date/bookDeliverySchedule';
 import { InteractiveQuizCard } from './InteractiveQuizCard';
@@ -54,17 +50,15 @@ export function BookAnalyticsModal({
 }: BookAnalyticsModalProps) {
   const [activeTab, setActiveTab] = useState<'overview' | 'pages' | 'schedule' | 'quiz'>(initialTab || 'overview');
   const [pages, setPages] = useState<BookPageRecord[]>([]);
-  const [loadingPages, setLoadingPages] = useState(false);
-  const [selectedPageNum, setSelectedPageNum] = useState<number>(book.startPage);
-  const [editedText, setEditedText] = useState<string>('');
-  const [loadingSinglePage, setLoadingSinglePage] = useState(false);
-  const [savingPage, setSavingPage] = useState(false);
-  const [pageFilter, setPageFilter] = useState<'all' | 'needs_review' | 'empty'>('all');
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const [, setLoadingPages] = useState(false);
+  const [docMarkdown, setDocMarkdown] = useState<string>('');
+  const [rawMarkdown, setRawMarkdown] = useState<string>('');
+  const [docAssetCount, setDocAssetCount] = useState<number>(0);
+  const [markdownViewMode, setMarkdownViewMode] = useState<'reader' | 'raw'>('reader');
+  const [loadingMarkdown, setLoadingMarkdown] = useState(false);
+  const [markdownError, setMarkdownError] = useState('');
+  const [jumpPageNum, setJumpPageNum] = useState<number>(book.startPage);
 
-  const singlePageAbortRef = useRef<AbortController | null>(null);
-  const previewAbortRef = useRef<AbortController | null>(null);
   const planAbortRef = useRef<AbortController | null>(null);
 
   // Flexible Plan Config
@@ -183,7 +177,7 @@ export function BookAnalyticsModal({
     return () => clearTimeout(t);
   }, [notice]);
 
-  // Load extracted pages (summary metadata only to prevent browser freeze on large books)
+  // Load extracted page summaries
   const loadPages = useCallback(async () => {
     if (!isOpen) return;
     setLoadingPages(true);
@@ -195,19 +189,37 @@ export function BookAnalyticsModal({
       if (!response.ok) throw new Error(data.error || 'Failed to load pages.');
       const loadedPages: BookPageRecord[] = data.pages || [];
       setPages(loadedPages);
-      if (loadedPages.length > 0 && !loadedPages.some(p => p.pdfPage === selectedPageNum)) {
-        setSelectedPageNum(loadedPages[0].pdfPage);
-      }
     } catch (err) {
       console.error('Error loading pages for BA:', err);
     } finally {
       setLoadingPages(false);
     }
-  }, [isOpen, book.id, book.startPage, book.endPage, selectedPageNum]);
+  }, [isOpen, book.id, book.startPage, book.endPage]);
+
+  const loadMarkdownDocument = useCallback(async () => {
+    if (!isOpen) return;
+    setLoadingMarkdown(true);
+    setMarkdownError('');
+    try {
+      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/markdown`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Markdown not generated yet.');
+      setRawMarkdown(String(data.markdown || ''));
+      setDocMarkdown(String(data.renderedMarkdown || data.markdown || ''));
+      setDocAssetCount(Array.isArray(data.assetPaths) ? data.assetPaths.length : 0);
+    } catch (err: any) {
+      setDocMarkdown('');
+      setRawMarkdown('');
+      setMarkdownError(err?.message || 'Markdown document unavailable.');
+    } finally {
+      setLoadingMarkdown(false);
+    }
+  }, [isOpen, book.id]);
 
   useEffect(() => {
     if (isOpen) {
       void loadPages();
+      void loadMarkdownDocument();
       setSectionsPerDay(book.sectionsPerDay || 1);
       setPostingTimes(
         book.postingTimes && book.postingTimes.length >= (book.sectionsPerDay || 1)
@@ -215,110 +227,11 @@ export function BookAnalyticsModal({
           : defaultPostingTimes(book.sectionsPerDay || 1, book.postingTime)
       );
     }
-  }, [isOpen, book.id, loadPages, book.sectionsPerDay, book.postingTimes, book.postingTime]);
+  }, [isOpen, book.id, loadPages, loadMarkdownDocument, book.sectionsPerDay, book.postingTimes, book.postingTime]);
 
-  // Load full single page text on demand to avoid downloading whole book at once
-  const loadSinglePageText = useCallback(async (pageNum: number) => {
-    if (singlePageAbortRef.current) {
-      singlePageAbortRef.current.abort();
-    }
-    const controller = new AbortController();
-    singlePageAbortRef.current = controller;
-    setLoadingSinglePage(true);
-    try {
-      const response = await apiFetch(
-        `/api/books/${encodeURIComponent(book.id)}/pages?pageNumber=${pageNum}`,
-        { signal: controller.signal }
-      );
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to load page text.');
-      if (data.page) {
-        setEditedText(data.page.text || '');
-        setPages(prev => prev.map(p => (p.pdfPage === pageNum ? { ...p, text: data.page.text, charCount: data.page.charCount } : p)));
-      }
-    } catch (err: any) {
-      if (err?.name !== 'AbortError' && !controller.signal.aborted) {
-        console.error('Error fetching page text:', err);
-      }
-    } finally {
-      if (singlePageAbortRef.current === controller) {
-        singlePageAbortRef.current = null;
-        setLoadingSinglePage(false);
-      }
-    }
-  }, [book.id]);
-
-  // Load single page text whenever selectedPageNum changes or modal switches to pages tab
-  useEffect(() => {
-    if (!isOpen || activeTab !== 'pages' || !selectedPageNum) return;
-    void loadSinglePageText(selectedPageNum);
-  }, [isOpen, activeTab, selectedPageNum, loadSinglePageText]);
-
-  // Load preview image on-demand for selected page
-  const loadPreviewImage = useCallback(async (pageNum: number) => {
-    if (previewAbortRef.current) {
-      previewAbortRef.current.abort();
-    }
-    const controller = new AbortController();
-    previewAbortRef.current = controller;
-    setPreviewLoading(true);
-
-    try {
-      const res = await apiFetch(
-        `/api/books/${encodeURIComponent(book.id)}/pages/${pageNum}/preview`,
-        { signal: controller.signal }
-      );
-      if (controller.signal.aborted) return;
-      if (res.ok) {
-        const blob = await res.blob();
-        if (controller.signal.aborted) return;
-        const objectUrl = URL.createObjectURL(blob);
-        setPreviewUrl(prev => {
-          if (prev) URL.revokeObjectURL(prev);
-          return objectUrl;
-        });
-      } else {
-        setPreviewUrl(prev => {
-          if (prev) URL.revokeObjectURL(prev);
-          return null;
-        });
-      }
-    } catch (err: any) {
-      if (!controller.signal.aborted && err?.name !== 'AbortError') {
-        setPreviewUrl(prev => {
-          if (prev) URL.revokeObjectURL(prev);
-          return null;
-        });
-      }
-    } finally {
-      if (previewAbortRef.current === controller) {
-        previewAbortRef.current = null;
-        setPreviewLoading(false);
-      }
-    }
-  }, [book.id]);
-
-  useEffect(() => {
-    if (!isOpen || activeTab !== 'pages' || !selectedPageNum) {
-      setPreviewUrl(prev => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
-      return;
-    }
-    void loadPreviewImage(selectedPageNum);
-  }, [isOpen, activeTab, selectedPageNum, loadPreviewImage]);
-
-  // Cleanup all abort controllers and object URLs on unmount
   useEffect(() => {
     return () => {
-      singlePageAbortRef.current?.abort();
-      previewAbortRef.current?.abort();
       planAbortRef.current?.abort();
-      setPreviewUrl(prev => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
     };
   }, []);
 
@@ -363,9 +276,7 @@ export function BookAnalyticsModal({
   }, [assignments]);
 
   // Extraction Health Audit
-  const emptyPages = useMemo(() => pages.filter(p => p.method === 'empty' || !p.text.trim()), [pages]);
-  const ocrPages = useMemo(() => pages.filter(p => p.method === 'ocr'), [pages]);
-  const unreviewedOcrPages = useMemo(() => pages.filter(p => p.requiresReview && !p.reviewedByUser), [pages]);
+  const emptyPages = useMemo(() => pages.filter(p => p.method === 'empty'), [pages]);
   const missingPageNumbers = useMemo(() => {
     if (!pages.length) return [];
     const existing = new Set(pages.map(p => p.pdfPage));
@@ -375,58 +286,6 @@ export function BookAnalyticsModal({
     }
     return missing;
   }, [pages, book.startPage, book.endPage]);
-
-  // Filtered pages for inspector
-  const filteredPages = useMemo(() => {
-    if (pageFilter === 'needs_review') {
-      return pages.filter(p => (p.requiresReview && !p.reviewedByUser) || p.warnings.length > 0);
-    }
-    if (pageFilter === 'empty') {
-      return pages.filter(p => p.method === 'empty' || !p.text.trim());
-    }
-    return pages;
-  }, [pages, pageFilter]);
-
-  // Save edited page text
-  const handleSavePageText = async () => {
-    if (savingPage) return;
-    setSavingPage(true);
-    setError('');
-    try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/pages`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pdfPage: selectedPageNum, text: editedText }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to save page text.');
-
-      setPages(prev => prev.map(p => (p.pdfPage === selectedPageNum ? data.page : p)));
-      showNotice(`Page ${selectedPageNum} text updated in database! Future Telegram deliveries will use this text.`);
-    } catch (err: any) {
-      showError(err.message || 'Failed to update page text.');
-    } finally {
-      setSavingPage(false);
-    }
-  };
-
-  // Mark page as visually reviewed
-  const handleMarkReviewed = async () => {
-    try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/pages/review`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pdfPage: selectedPageNum }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not record page review.');
-      setPages(prev => prev.map(p => (p.pdfPage === selectedPageNum ? data.page : p)));
-      onBookUpdated(data.book);
-      showNotice(`Page ${selectedPageNum} marked as visually verified.`);
-    } catch (err: any) {
-      showError(err.message || 'Could not record review.');
-    }
-  };
 
   // Regenerate Flexible Plan
   const handleRegeneratePlan = async () => {
@@ -655,7 +514,7 @@ export function BookAnalyticsModal({
         >
           {[
             { id: 'overview', label: 'BA Overview & Analytics', icon: BarChart3 },
-            { id: 'pages', label: `Extracted Pages (${pages.length})`, icon: FileText },
+            { id: 'pages', label: 'Markdown Document', icon: FileText },
             { id: 'schedule', label: `Reading Plan & Multi-Sections (${assignments.length})`, icon: Calendar },
             { id: 'quiz', label: 'Learning & Interactive Quiz', icon: HelpCircle },
           ].map(tab => {
@@ -1051,7 +910,7 @@ export function BookAnalyticsModal({
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    • Empty/Unreadable Pages:{' '}
+                    • Empty/Image-Only Pages:{' '}
                     <strong>{emptyPages.length === 0 ? 'None (Clean)' : `${emptyPages.length} pages`}</strong>
                   </div>
                   <div
@@ -1060,8 +919,8 @@ export function BookAnalyticsModal({
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    • OCR Needs Review:{' '}
-                    <strong>{unreviewedOcrPages.length === 0 ? '0 pages' : `${unreviewedOcrPages.length} pages`}</strong>
+                    • Extracted Images:{' '}
+                    <strong>{book.extractedAssetCount ?? docAssetCount}</strong>
                   </div>
                   <div
                     style={{
@@ -1069,19 +928,18 @@ export function BookAnalyticsModal({
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    • Missing Range Pages:{' '}
-                    <strong>{missingPageNumbers.length === 0 ? 'None' : `${missingPageNumbers.length} pages`}</strong>
+                    • Markdown Status:{' '}
+                    <strong>{docMarkdown ? 'Ready' : missingPageNumbers.length === 0 ? 'Synced' : 'Pending'}</strong>
                   </div>
                 </div>
 
-                {(emptyPages.length > 0 || unreviewedOcrPages.length > 0) && (
+                {Boolean(docMarkdown) && (
                   <div
                     style={{
                       padding: '8px 12px',
                       borderRadius: 10,
-                      background: 'var(--accent-glow)',
-                      border: '1px solid var(--surface-border-bright)',
-                      color: 'var(--text-primary)',
+                      background: 'var(--v-glass-bg-subtle)',
+                      color: 'var(--text-secondary)',
                       fontSize: 12,
                       display: 'flex',
                       alignItems: 'center',
@@ -1091,8 +949,7 @@ export function BookAnalyticsModal({
                     }}
                   >
                     <span>
-                      ⚠️ Notice: {emptyPages.length} empty or {unreviewedOcrPages.length} OCR pages need inspection. You can view
-                      and correct their text directly in the <strong>Extracted Pages</strong> tab.
+                      Full structured Markdown document and extracted figures are ready in the <strong>Markdown Document</strong> tab.
                     </span>
                     <button
                       type="button"
@@ -1100,7 +957,7 @@ export function BookAnalyticsModal({
                       onClick={() => setActiveTab('pages')}
                       style={{ padding: '4px 10px', fontSize: 11 }}
                     >
-                      Go to Extracted Pages →
+                      Open Markdown Document →
                     </button>
                   </div>
                 )}
@@ -1109,11 +966,10 @@ export function BookAnalyticsModal({
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              TAB 2: EXTRACTED PAGES INSPECTOR & INLINE EDITOR
+              TAB 2: MARKDOWN DOCUMENT READER
              ═══════════════════════════════════════════════════════════════ */}
           {activeTab === 'pages' && (
             <div style={{ display: 'grid', gap: 16 }}>
-              {/* Header and Controls */}
               <div
                 style={{
                   display: 'flex',
@@ -1121,272 +977,98 @@ export function BookAnalyticsModal({
                   alignItems: 'center',
                   flexWrap: 'wrap',
                   gap: 10,
-                  borderBottom: '1px solid var(--v-glass-border)',
+                  borderBottom: '1px solid var(--v-glass-border-subtle)',
                   paddingBottom: 12,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>Filter:</label>
-                  <select
-                    value={pageFilter}
-                    onChange={e => setPageFilter(e.target.value as any)}
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: 8,
-                      border: '1px solid var(--v-glass-border)',
-                      background: 'var(--v-glass-bg-subtle)',
-                      color: 'var(--text-primary)',
-                      fontSize: 12,
-                    }}
-                  >
-                    <option value="all">All Extracted Pages ({pages.length})</option>
-                    <option value="needs_review">Needs Review / Warnings ({unreviewedOcrPages.length})</option>
-                    <option value="empty">Empty / No Text ({emptyPages.length})</option>
-                  </select>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>Jump to page:</label>
-                  <select
-                    value={selectedPageNum}
-                    onChange={e => setSelectedPageNum(Number(e.target.value))}
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: 8,
-                      border: '1px solid var(--v-glass-border)',
-                      background: 'var(--v-glass-bg-subtle)',
-                      color: 'var(--text-primary)',
-                      fontSize: 12,
-                    }}
-                  >
-                    {filteredPages.map(p => (
-                      <option key={p.pdfPage} value={p.pdfPage}>
-                        Page {p.pdfPage} ({p.method === 'ocr' ? 'OCR' : p.method === 'empty' ? 'Empty' : 'Native'})
-                      </option>
-                    ))}
-                  </select>
-
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className="v-pill-btn"
-                    disabled={loadingPages}
-                    onClick={() => void loadPages()}
-                    style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
-                    title="Reload extracted pages"
+                    className={`v-pill-btn ${markdownViewMode === 'reader' ? 'v-pill-btn-accent' : ''}`}
+                    onClick={() => setMarkdownViewMode('reader')}
+                    style={{ padding: '5px 11px', fontSize: 12 }}
                   >
-                    <RefreshCw size={12} style={{ animation: loadingPages ? 'sams-action-spin .8s linear infinite' : 'none' }} />
-                    <span style={{ fontSize: 12 }}>Reload</span>
+                    Rendered Markdown
                   </button>
-                </div>
-              </div>
-
-              {/* Inspector Content */}
-              {loadingPages && pages.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                  <Loader2 size={24} style={{ animation: 'sams-action-spin .8s linear infinite', margin: '0 auto 8px' }} />
-                  <div>Loading extracted pages from database…</div>
-                </div>
-              ) : pages.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>
-                  No extracted pages found. Please run PDF extraction first.
-                </div>
-              ) : (() => {
-                const currentPageRecord = pages.find(p => p.pdfPage === selectedPageNum);
-                if (!currentPageRecord) {
-                  return (
-                    <div style={{ color: 'var(--text-muted)' }}>
-                      Selected page {selectedPageNum} not found in the filtered list.
-                    </div>
-                  );
-                }
-
-                return (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-                    {/* Left/Main Column: Text Editor & Metadata */}
-                    <div style={{ display: 'grid', gap: 12 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          flexWrap: 'wrap',
-                          gap: 8,
-                        }}
-                      >
-                        <div>
-                          <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
-                            Original PDF Page {currentPageRecord.pdfPage}
-                          </strong>
-                          <span
-                            style={{
-                              marginLeft: 8,
-                              fontSize: 11,
-                              padding: '2px 8px',
-                              borderRadius: 6,
-                              background: 'var(--surface-elevated)',
-                              border: '1px solid var(--surface-border)',
-                              color: 'var(--text-primary)',
-                            }}
-                          >
-                            {currentPageRecord.method.toUpperCase()}
-                            {currentPageRecord.confidence !== null ? ` (${currentPageRecord.confidence.toFixed(1)}%)` : ''}
-                          </span>
-                          {currentPageRecord.reviewedByUser && (
-                            <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--accent)' }}>✓ Reviewed</span>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          {currentPageRecord.requiresReview && !currentPageRecord.reviewedByUser && (
-                            <button
-                              type="button"
-                              className="v-pill-btn"
-                              onClick={() => void handleMarkReviewed()}
-                              style={{ padding: '6px 10px', fontSize: 12 }}
-                            >
-                              ✓ Verify Page
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="v-pill-btn v-pill-btn-primary"
-                            disabled={savingPage || loadingSinglePage}
-                            onClick={() => void handleSavePageText()}
-                            style={{
-                              padding: '6px 12px',
-                              fontSize: 12,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                            }}
-                          >
-                            {savingPage ? <Loader2 size={13} style={{ animation: 'sams-action-spin .8s linear infinite' }} /> : <Save size={13} />}
-                            <span>Save Corrected Text</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Warnings */}
-                      {currentPageRecord.warnings.map(w => (
-                        <div
-                          key={w}
-                          style={{
-                            fontSize: 12,
-                            color: 'var(--text-primary)',
-                            background: 'var(--accent-glow)',
-                            padding: '6px 10px',
-                            borderRadius: 8,
-                            border: '1px solid var(--surface-border-bright)',
-                          }}
-                        >
-                          ⚠️ {w}
-                        </div>
-                      ))}
-
-                      {/* Editable Text Area */}
-                      <label style={{ display: 'grid', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span>Extracted Page Text (Editable — Corrections are saved to DB):</span>
-                          {loadingSinglePage && (
-                            <span style={{ fontSize: 11, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <Loader2 size={11} style={{ animation: 'sams-action-spin .8s linear infinite' }} /> Loading page text…
-                            </span>
-                          )}
-                        </div>
-                        <textarea
-                          value={loadingSinglePage ? 'Loading page text…' : editedText}
-                          disabled={loadingSinglePage}
-                          onChange={e => setEditedText(e.target.value)}
-                          rows={16}
-                          style={{
-                            width: '100%',
-                            minHeight: 280,
-                            borderRadius: 12,
-                            border: '1px solid var(--v-glass-border)',
-                            padding: '10px 12px',
-                            background: 'var(--v-glass-bg-subtle)',
-                            color: 'var(--text-primary)',
-                            fontFamily: 'ui-monospace, Consolas, monospace',
-                            fontSize: 13,
-                            lineHeight: 1.6,
-                            resize: 'vertical',
-                            opacity: loadingSinglePage ? 0.6 : 1,
-                          }}
-                        />
-                      </label>
-                    </div>
-
-                    {/* Right Column: Visual Preview (Thumbnail/Full Image) */}
-                    <div
+                  <button
+                    type="button"
+                    className={`v-pill-btn ${markdownViewMode === 'raw' ? 'v-pill-btn-accent' : ''}`}
+                    onClick={() => setMarkdownViewMode('raw')}
+                    style={{ padding: '5px 11px', fontSize: 12 }}
+                  >
+                    Raw .md
+                  </button>
+                  {pages.length > 1 && markdownViewMode === 'reader' && (
+                    <select
+                      value={jumpPageNum}
+                      onChange={(e) => {
+                        const p = Number(e.target.value);
+                        setJumpPageNum(p);
+                        document.getElementById(`md-page-${p}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
                       style={{
-                        display: 'grid',
-                        gap: 8,
-                        alignContent: 'start',
-                        borderLeft: '1px solid var(--v-glass-border)',
-                        paddingLeft: 16,
+                        padding: '5px 10px',
+                        borderRadius: 8,
+                        border: '1px solid var(--v-glass-border-subtle)',
+                        background: 'var(--v-glass-bg-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12,
+                        maxWidth: 220,
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                          Original PDF Visual Page Preview
-                        </div>
-                        {previewLoading && (
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <Loader2 size={11} style={{ animation: 'sams-action-spin .8s linear infinite' }} /> Rendering…
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        style={{
-                          borderRadius: 10,
-                          overflow: 'hidden',
-                          border: '1px solid var(--v-glass-border)',
-                          background: previewUrl ? '#ffffff' : 'var(--surface-elevated)',
-                          minHeight: 280,
-                          maxHeight: 520,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        {previewLoading ? (
-                          <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-                            <Loader2 size={24} style={{ animation: 'sams-action-spin .8s linear infinite', margin: '0 auto 8px' }} />
-                            <div style={{ fontSize: 12 }}>Rendering original PDF page view…</div>
-                          </div>
-                        ) : previewUrl ? (
-                          <img
-                            src={previewUrl}
-                            alt={`Preview page ${selectedPageNum}`}
-                            style={{
-                              width: '100%',
-                              height: 'auto',
-                              maxHeight: 520,
-                              objectFit: 'contain',
-                              display: 'block',
-                            }}
-                          />
-                        ) : (
-                          <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-                            <p style={{ margin: '0 0 10px', fontSize: 12 }}>No page preview rendered yet.</p>
-                            <button
-                              type="button"
-                              className="v-pill-btn"
-                              onClick={() => void loadPreviewImage(selectedPageNum)}
-                              style={{ padding: '6px 12px', fontSize: 12 }}
-                            >
-                              Render Page View
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        Compare original layout, diagrams, or typography against the extracted text on the left.
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
+                      {pages.map(p => (
+                        <option key={p.pdfPage} value={p.pdfPage}>
+                          Jump to Page {p.pdfPage}{p.headings?.[0] ? ` — ${p.headings[0].slice(0, 32)}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="v-pill-btn"
+                  disabled={loadingMarkdown}
+                  onClick={() => void loadMarkdownDocument()}
+                  style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
+                >
+                  <RefreshCw size={12} style={{ animation: loadingMarkdown ? 'sams-action-spin .8s linear infinite' : 'none' }} />
+                  <span style={{ fontSize: 12 }}>Reload</span>
+                </button>
+              </div>
+
+              {loadingMarkdown ? (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                  <Loader2 size={24} style={{ animation: 'sams-action-spin .8s linear infinite', margin: '0 auto 8px' }} />
+                  <div>Loading generated Markdown document…</div>
+                </div>
+              ) : markdownError ? (
+                <div style={{ textAlign: 'center', padding: 30, color: 'var(--text-secondary)', fontSize: 13 }}>
+                  {markdownError}
+                </div>
+              ) : !docMarkdown.trim() ? (
+                <div style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)', fontSize: 13 }}>
+                  No Markdown content generated yet. Run Markdown extraction from the Book Planner first.
+                </div>
+              ) : markdownViewMode === 'raw' ? (
+                <pre
+                  style={{
+                    margin: 0,
+                    whiteSpace: 'pre-wrap',
+                    overflowWrap: 'anywhere',
+                    fontFamily: 'ui-monospace, Consolas, monospace',
+                    fontSize: 13,
+                    lineHeight: 1.65,
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {rawMarkdown}
+                </pre>
+              ) : (
+                <article style={{ lineHeight: 1.7, fontSize: 15 }}>
+                  <FormattedMessage content={docMarkdown} />
+                </article>
+              )}
             </div>
           )}
 

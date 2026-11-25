@@ -1,0 +1,3 @@
+# Python dependencies required by extract_order_pdf.py
+pymupdf>=1.24.0
+pillow>=10.0.0

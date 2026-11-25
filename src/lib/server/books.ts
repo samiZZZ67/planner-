@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getDb } from './neon';
-import type { BookPageRecord, BookRecord } from '../books/types';
+import { splitBookMarkdownByPage } from './books/markdownExtractor';
+import type { BookExtractionAsset, BookMarkdownDocument, BookPageRecord, BookRecord } from '../books/types';
 
 const BOOK_DATA_DIR = process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
 const DATA_DIR = path.join(BOOK_DATA_DIR, 'books');
@@ -96,14 +97,22 @@ async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
         size BIGINT NOT NULL,
         updated_at BIGINT NOT NULL
       )`;
-      await sql`CREATE TABLE IF NOT EXISTS book_previews (
+      await sql`CREATE TABLE IF NOT EXISTS book_markdown (
+        book_id VARCHAR(64) PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+        user_id VARCHAR(64) NOT NULL,
+        markdown TEXT NOT NULL DEFAULT '',
+        book_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        manifest JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at BIGINT NOT NULL
+      )`;
+      await sql`CREATE TABLE IF NOT EXISTS book_assets (
         book_id VARCHAR(64) NOT NULL REFERENCES books(id) ON DELETE CASCADE,
-        pdf_page INTEGER NOT NULL,
-        filename TEXT NOT NULL,
-        mime_type VARCHAR(32) NOT NULL DEFAULT 'image/jpeg',
+        user_id VARCHAR(64) NOT NULL,
+        asset_path TEXT NOT NULL,
+        mime_type VARCHAR(64) NOT NULL DEFAULT 'image/png',
         data BYTEA NOT NULL,
         updated_at BIGINT NOT NULL,
-        PRIMARY KEY(book_id, pdf_page)
+        PRIMARY KEY(book_id, asset_path)
       )`;
       await sql`CREATE TABLE IF NOT EXISTS book_tombstones (
         id VARCHAR(64) PRIMARY KEY,
@@ -379,35 +388,10 @@ export async function saveBookPages(book: BookRecord, pages: BookPageRecord[]) {
       await sql`INSERT INTO book_pages (book_id, user_id, pdf_page, text, method, confidence, warnings, requires_review, reviewed_by_user, visual_preview, updated_at)
         SELECT ${book.id}, ${book.userId}, (item->>'pdfPage')::integer, item->>'text', item->>'method',
           NULLIF(item->>'confidence', 'null')::numeric, COALESCE(item->'warnings', '[]'::jsonb),
-          COALESCE((item->>'requiresReview')::boolean, false), COALESCE((item->>'reviewedByUser')::boolean, false), NULLIF(item->'visualPreview', 'null'::jsonb), (item->>'updatedAt')::bigint
+          COALESCE((item->>'requiresReview')::boolean, false), COALESCE((item->>'reviewedByUser')::boolean, true), NULLIF(item->'visualPreview', 'null'::jsonb), (item->>'updatedAt')::bigint
         FROM jsonb_array_elements(${serialized}::jsonb) AS item
         ON CONFLICT (book_id, pdf_page) DO UPDATE SET text = EXCLUDED.text, method = EXCLUDED.method,
-          confidence = EXCLUDED.confidence, warnings = EXCLUDED.warnings, requires_review = EXCLUDED.requires_review, reviewed_by_user = FALSE, visual_preview = EXCLUDED.visual_preview, updated_at = EXCLUDED.updated_at`;
-
-      for (const page of pages) {
-        if (page.visualPreview?.filename) {
-          const previewDiskPath = path.join(DATA_DIR, book.id, 'page-previews', page.visualPreview.filename);
-          if (fs.existsSync(previewDiskPath)) {
-            try {
-              const previewBytes = fs.readFileSync(previewDiskPath);
-              if (previewBytes.length > 0) {
-                const b64 = previewBytes.toString('base64');
-                await sql`
-                  INSERT INTO book_previews (book_id, pdf_page, filename, mime_type, data, updated_at)
-                  VALUES (${book.id}, ${page.pdfPage}, ${page.visualPreview.filename}, ${page.visualPreview.mimeType || 'image/jpeg'}, decode(${b64}, 'base64'), ${Date.now()})
-                  ON CONFLICT (book_id, pdf_page) DO UPDATE SET
-                    filename = EXCLUDED.filename,
-                    mime_type = EXCLUDED.mime_type,
-                    data = EXCLUDED.data,
-                    updated_at = EXCLUDED.updated_at
-                `;
-              }
-            } catch (err) {
-              console.error(`[Books] Failed to store page preview ${page.pdfPage} in DB:`, err);
-            }
-          }
-        }
-      }
+          confidence = EXCLUDED.confidence, warnings = EXCLUDED.warnings, requires_review = EXCLUDED.requires_review, reviewed_by_user = EXCLUDED.reviewed_by_user, visual_preview = EXCLUDED.visual_preview, updated_at = EXCLUDED.updated_at`;
     }
   }
 
@@ -648,111 +632,321 @@ export async function getBookPdfPath(userId: string, id: string): Promise<string
   return fs.existsSync(diskPath) ? diskPath : null;
 }
 
-export async function getBookPagePreviewPath(userId: string, id: string, pdfPage: number): Promise<string | null> {
-  const page = (await listBookPages(userId, id, pdfPage, pdfPage))[0];
-  const book = page ? await getBook(userId, id) : null;
-  if (!book || !page?.visualPreview) return null;
+function getBookExtractedDir(bookId: string): string {
+  return path.join(DATA_DIR, bookId, 'extracted');
+}
 
-  const previewDir = path.join(DATA_DIR, id, 'page-previews');
-  const previewDiskPath = path.join(previewDir, page.visualPreview.filename);
+function normalizeBookAssetPath(rawAssetPath: string): string | null {
+  const cleaned = rawAssetPath.replace(/\\/g, '/').replace(/^\/+/, '').trim();
+  if (!cleaned || cleaned.includes('..')) return null;
+  if (!/^images\/[A-Za-z0-9._-]+$/.test(cleaned)) return null;
+  return cleaned;
+}
 
-  if (fs.existsSync(previewDiskPath)) {
-    try {
-      const stats = fs.statSync(previewDiskPath);
-      if (stats.size > 0) return previewDiskPath;
-    } catch {}
+function guessAssetMime(assetPath: string): string {
+  const ext = path.extname(assetPath).toLowerCase();
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.svg') return 'image/svg+xml';
+  return 'image/png';
+}
+
+function listExtractedDiskAssetPaths(bookId: string): string[] {
+  const imagesDir = path.join(getBookExtractedDir(bookId), 'images');
+  try {
+    return fs.readdirSync(imagesDir, { withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => `images/${entry.name}`)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+export async function saveBookMarkdownExtraction(
+  book: BookRecord,
+  extraction: {
+    markdown: string;
+    bookJson: Record<string, unknown>;
+    manifest: Record<string, unknown>;
+    assets: BookExtractionAsset[];
+    pages: BookPageRecord[];
+  },
+): Promise<BookMarkdownDocument> {
+  const now = Date.now();
+  const extractedDir = getBookExtractedDir(book.id);
+  const imagesDir = path.join(extractedDir, 'images');
+
+  // Remove any legacy page-previews folder if it existed for this book.
+  fs.rmSync(path.join(DATA_DIR, book.id, 'page-previews'), { recursive: true, force: true });
+
+  fs.mkdirSync(imagesDir, { recursive: true });
+  fs.writeFileSync(path.join(extractedDir, 'book.md'), extraction.markdown, 'utf8');
+  fs.writeFileSync(path.join(extractedDir, 'book.json'), JSON.stringify(extraction.bookJson, null, 2), 'utf8');
+  fs.writeFileSync(path.join(extractedDir, 'manifest.json'), JSON.stringify(extraction.manifest, null, 2), 'utf8');
+
+  const assetPaths: string[] = [];
+  for (const asset of extraction.assets) {
+    const safePath = normalizeBookAssetPath(asset.assetPath);
+    if (!safePath) continue;
+    assetPaths.push(safePath);
+    if (asset.data) {
+      fs.writeFileSync(path.join(extractedDir, safePath), asset.data);
+    }
   }
 
-  // Restore preview image from Neon Postgres if missing on local disk
   const sql = getDb();
   if (sql) {
     await ensureBookSchema(sql);
-    try {
-      const rows = await sql`
-        SELECT encode(data, 'base64') AS data_base64
-        FROM book_previews
-        WHERE book_id = ${id} AND pdf_page = ${pdfPage}
-        LIMIT 1
-      `;
-      if (rows.length && rows[0].data_base64) {
-        fs.mkdirSync(previewDir, { recursive: true });
-        const buf = Buffer.from(rows[0].data_base64, 'base64');
-        fs.writeFileSync(previewDiskPath, buf);
-        return previewDiskPath;
-      }
-    } catch (err) {
-      console.error(`[Books] Error restoring page preview ${pdfPage} from database for book ${id}:`, err);
-    }
-  }
+    await sql`
+      INSERT INTO book_markdown (book_id, user_id, markdown, book_json, manifest, updated_at)
+      VALUES (${book.id}, ${book.userId}, ${extraction.markdown}, ${JSON.stringify(extraction.bookJson)}::jsonb, ${JSON.stringify(extraction.manifest)}::jsonb, ${now})
+      ON CONFLICT (book_id) DO UPDATE SET
+        markdown = EXCLUDED.markdown,
+        book_json = EXCLUDED.book_json,
+        manifest = EXCLUDED.manifest,
+        updated_at = EXCLUDED.updated_at
+    `;
 
-  return fs.existsSync(previewDiskPath) ? previewDiskPath : null;
-}
-
-export async function ensurePagePreview(userId: string, id: string, pdfPage: number): Promise<string | null> {
-  const existingPath = await getBookPagePreviewPath(userId, id, pdfPage);
-  if (existingPath && fs.existsSync(existingPath)) {
-    try {
-      const stats = fs.statSync(existingPath);
-      if (stats.size > 0) return existingPath;
-    } catch {}
-  }
-
-  const previewDir = path.join(DATA_DIR, id, 'page-previews');
-  const filename = `page-${pdfPage}.jpg`;
-  const previewDiskPath = path.join(previewDir, filename);
-  if (fs.existsSync(previewDiskPath)) {
-    try {
-      const stats = fs.statSync(previewDiskPath);
-      if (stats.size > 0) return previewDiskPath;
-    } catch {}
-  }
-
-  const pdfPath = await getBookPdfPath(userId, id);
-  if (!pdfPath || !fs.existsSync(pdfPath)) return null;
-
-  let renderDocTask: any = null;
-  try {
-    const bytes = fs.readFileSync(pdfPath);
-    const canvasModule = await import('@napi-rs/canvas');
-    const { getDocument } = await import('./books/pdf.js-extract/lib/pdfjs/pdf.mjs');
-    renderDocTask = getDocument({ data: new Uint8Array(bytes), verbosity: -1 });
-    const doc = await renderDocTask.promise;
-    if (pdfPage < 1 || pdfPage > doc.numPages) return null;
-
-    const pageProxy = await doc.getPage(pdfPage);
-    const baseViewport = pageProxy.getViewport({ scale: 1 });
-    const scale = Math.min(1.5, 1400 / Math.max(baseViewport.width, baseViewport.height));
-    const viewport = pageProxy.getViewport({ scale });
-    const canvas = canvasModule.createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
-    await pageProxy.render({ canvas, viewport, background: '#ffffff' }).promise;
-    pageProxy.cleanup?.();
-
-    fs.mkdirSync(previewDir, { recursive: true });
-    const jpegBuffer = canvas.toBuffer('image/jpeg', 80);
-    fs.writeFileSync(previewDiskPath, jpegBuffer);
-
-    const sql = getDb();
-    if (sql) {
-      await ensureBookSchema(sql);
-      const b64 = jpegBuffer.toString('base64');
+    await sql`DELETE FROM book_assets WHERE book_id = ${book.id}`;
+    for (const asset of extraction.assets) {
+      const safePath = normalizeBookAssetPath(asset.assetPath);
+      if (!safePath || !asset.data) continue;
+      const b64 = asset.data.toString('base64');
       await sql`
-        INSERT INTO book_previews (book_id, pdf_page, filename, mime_type, data, updated_at)
-        VALUES (${id}, ${pdfPage}, ${filename}, 'image/jpeg', decode(${b64}, 'base64'), ${Date.now()})
-        ON CONFLICT (book_id, pdf_page) DO UPDATE SET
-          filename = EXCLUDED.filename,
+        INSERT INTO book_assets (book_id, user_id, asset_path, mime_type, data, updated_at)
+        VALUES (${book.id}, ${book.userId}, ${safePath}, ${asset.mimeType}, decode(${b64}, 'base64'), ${now})
+        ON CONFLICT (book_id, asset_path) DO UPDATE SET
           mime_type = EXCLUDED.mime_type,
           data = EXCLUDED.data,
           updated_at = EXCLUDED.updated_at
-      `.catch(err => console.error('[Books] Error saving on-demand preview to DB:', err));
+      `;
     }
-
-    return previewDiskPath;
-  } catch (err) {
-    console.error(`[Books] Failed to render on-demand preview for page ${pdfPage}:`, err);
-    return null;
-  } finally {
-    if (renderDocTask) await renderDocTask.destroy().catch(() => null);
   }
+
+  // Write authoritative per-page Markdown slices so downstream tools never re-extract.
+  await saveBookPages(book, extraction.pages);
+  writeDiskBookPages(book.id, extraction.pages);
+
+  return {
+    bookId: book.id,
+    markdown: extraction.markdown,
+    bookJson: extraction.bookJson,
+    manifest: extraction.manifest,
+    assetPaths: assetPaths.sort(),
+    updatedAt: now,
+  };
+}
+
+export async function getBookMarkdown(userId: string, id: string): Promise<BookMarkdownDocument | null> {
+  const book = await getBook(userId, id);
+  if (!book) return null;
+
+  const extractedDir = getBookExtractedDir(id);
+  const mdPath = path.join(extractedDir, 'book.md');
+  const jsonPath = path.join(extractedDir, 'book.json');
+  const manifestPath = path.join(extractedDir, 'manifest.json');
+
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    const rows = await sql`
+      SELECT markdown, book_json, manifest, updated_at
+      FROM book_markdown
+      WHERE book_id = ${id} AND user_id = ${userId}
+      LIMIT 1
+    `;
+    if (rows[0]) {
+      const markdown = String(rows[0].markdown || '');
+      const bookJson = (rows[0].book_json && typeof rows[0].book_json === 'object') ? rows[0].book_json : undefined;
+      const manifest = (rows[0].manifest && typeof rows[0].manifest === 'object') ? rows[0].manifest : undefined;
+      const assetRows = await sql`
+        SELECT asset_path FROM book_assets WHERE book_id = ${id} AND user_id = ${userId} ORDER BY asset_path
+      `;
+      const assetPaths = assetRows.map((r: any) => String(r.asset_path));
+
+      try {
+        if (!fs.existsSync(mdPath)) {
+          fs.mkdirSync(extractedDir, { recursive: true });
+          fs.writeFileSync(mdPath, markdown, 'utf8');
+          if (bookJson) fs.writeFileSync(jsonPath, JSON.stringify(bookJson, null, 2), 'utf8');
+          if (manifest) fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+        }
+      } catch {}
+
+      return {
+        bookId: id,
+        markdown,
+        bookJson,
+        manifest,
+        assetPaths,
+        updatedAt: Number(rows[0].updated_at || book.updatedAt),
+      };
+    }
+  }
+
+  if (fs.existsSync(mdPath)) {
+    const markdown = fs.readFileSync(mdPath, 'utf8');
+    let bookJson: Record<string, unknown> | undefined;
+    let manifest: Record<string, unknown> | undefined;
+    try { bookJson = JSON.parse(fs.readFileSync(jsonPath, 'utf8')); } catch {}
+    try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch {}
+    const stats = fs.statSync(mdPath);
+    return {
+      bookId: id,
+      markdown,
+      bookJson,
+      manifest,
+      assetPaths: listExtractedDiskAssetPaths(id),
+      updatedAt: stats.mtimeMs || book.updatedAt,
+    };
+  }
+
+  // Backward compatibility fallback for pre-migration books that only have extracted book_pages.
+  const legacyPages = await listBookPages(userId, id, book.startPage, book.endPage);
+  if (legacyPages.length > 0) {
+    const fallbackMd = legacyPages
+      .map(p => `<!-- page ${p.pdfPage} -->\n\n${p.text || ''}`.trim())
+      .join('\n\n');
+    return {
+      bookId: id,
+      markdown: fallbackMd,
+      assetPaths: [],
+      updatedAt: book.updatedAt,
+    };
+  }
+
+  return null;
+}
+
+export async function getBookMarkdownRange(
+  userId: string,
+  id: string,
+  startPdfPage: number,
+  endPdfPage: number,
+): Promise<{ markdown: string; assetPaths: string[] } | null> {
+  const doc = await getBookMarkdown(userId, id);
+  if (!doc) return null;
+
+  const pageMap = splitBookMarkdownByPage(doc.markdown);
+  const chunks: string[] = [];
+  for (let p = startPdfPage; p <= endPdfPage; p += 1) {
+    const slice = pageMap.get(p);
+    if (slice) {
+      chunks.push(`<!-- page ${p} -->\n\n${slice}`);
+    }
+  }
+
+  const markdown = chunks.length > 0 ? chunks.join('\n\n') : doc.markdown;
+  const assetSet = new Set<string>();
+  const regex = /!\[[^\]]*\]\((images\/[^)\s]+)\)/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(markdown)) !== null) {
+    assetSet.add(m[1]);
+  }
+  return { markdown, assetPaths: Array.from(assetSet) };
+}
+
+export async function updateBookMarkdown(userId: string, id: string, markdown: string): Promise<BookMarkdownDocument> {
+  const book = await getBook(userId, id);
+  if (!book) throw new Error('Book not found.');
+  const now = Date.now();
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  const extractedDir = getBookExtractedDir(id);
+  fs.mkdirSync(extractedDir, { recursive: true });
+  fs.writeFileSync(path.join(extractedDir, 'book.md'), normalized, 'utf8');
+
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    await sql`
+      INSERT INTO book_markdown (book_id, user_id, markdown, updated_at)
+      VALUES (${id}, ${userId}, ${normalized}, ${now})
+      ON CONFLICT (book_id) DO UPDATE SET
+        markdown = EXCLUDED.markdown,
+        updated_at = EXCLUDED.updated_at
+    `;
+  }
+
+  const existingPages = await listBookPages(userId, id, book.startPage, book.endPage);
+  const existingMap = new Map(existingPages.map(p => [p.pdfPage, p]));
+  const pageMap = splitBookMarkdownByPage(normalized);
+  const syncedPages: BookPageRecord[] = [];
+  for (let p = book.startPage; p <= book.endPage; p += 1) {
+    const prev = existingMap.get(p);
+    const slice = (pageMap.get(p) ?? prev?.text ?? '').trim();
+    syncedPages.push({
+      bookId: id,
+      pdfPage: p,
+      text: slice,
+      charCount: slice.length,
+      method: slice ? (prev?.method || 'markdown') : 'empty',
+      confidence: null,
+      warnings: prev?.warnings || [],
+      requiresReview: false,
+      reviewedByUser: true,
+      headings: prev?.headings,
+      assetPaths: prev?.assetPaths,
+      updatedAt: now,
+    });
+  }
+  await saveBookPages(book, syncedPages);
+  writeDiskBookPages(id, syncedPages);
+
+  return {
+    bookId: id,
+    markdown: normalized,
+    assetPaths: listExtractedDiskAssetPaths(id),
+    updatedAt: now,
+  };
+}
+
+export async function getBookAsset(
+  userId: string,
+  id: string,
+  rawAssetPath: string,
+): Promise<{ bytes: Buffer; mimeType: string; assetPath: string } | null> {
+  const assetPath = normalizeBookAssetPath(rawAssetPath);
+  if (!assetPath) return null;
+  const book = await getBook(userId, id);
+  if (!book) return null;
+
+  const extractedDir = getBookExtractedDir(id);
+  const diskPath = path.join(extractedDir, assetPath);
+  if (fs.existsSync(diskPath)) {
+    try {
+      const bytes = fs.readFileSync(diskPath);
+      if (bytes.byteLength > 0) {
+        return { bytes, mimeType: guessAssetMime(assetPath), assetPath };
+      }
+    } catch {}
+  }
+
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    const rows = await sql`
+      SELECT mime_type, encode(data, 'base64') AS data_base64
+      FROM book_assets
+      WHERE book_id = ${id} AND user_id = ${userId} AND asset_path = ${assetPath}
+      LIMIT 1
+    `;
+    if (rows[0]?.data_base64) {
+      const bytes = Buffer.from(String(rows[0].data_base64), 'base64');
+      try {
+        fs.mkdirSync(path.dirname(diskPath), { recursive: true });
+        fs.writeFileSync(diskPath, bytes);
+      } catch {}
+      return {
+        bytes,
+        mimeType: String(rows[0].mime_type || guessAssetMime(assetPath)),
+        assetPath,
+      };
+    }
+  }
+
+  return null;
 }
 
 export async function deleteBook(userId: string, id: string) {
@@ -764,7 +958,8 @@ export async function deleteBook(userId: string, id: string) {
     await ensureBookSchema(sql);
     await sql`DELETE FROM books WHERE id = ${id} AND user_id = ${userId}`;
     await sql`DELETE FROM book_files WHERE book_id = ${id}`;
-    await sql`DELETE FROM book_previews WHERE book_id = ${id}`;
+    await sql`DELETE FROM book_markdown WHERE book_id = ${id}`;
+    await sql`DELETE FROM book_assets WHERE book_id = ${id}`;
   }
   const records = readRecords().filter(item => !(item.id === id && item.userId === userId));
   writeRecords(records);

@@ -34,9 +34,5 @@ export function orderCompleteAssignmentPages(
   }
 
   const ordered = [...pages].sort((a, b) => a.pdfPage - b.pdfPage);
-  const unreviewed = ordered.filter(page => page.method === 'ocr' && page.text?.trim() && page.requiresReview && !page.reviewedByUser);
-  if (unreviewed.length) {
-    throw new Error(`The original source includes OCR pages awaiting OCR review (visual review required): ${unreviewed.map(page => page.pdfPage).join(', ')}. Review them before generating or delivering study materials.`);
-  }
   return ordered;
 }

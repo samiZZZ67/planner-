@@ -1105,33 +1105,6 @@ async function claimDelivery(delivery: TelegramDeliveryRecord, allowBlockedRetry
   return claimed;
 }
 
-async function sendPageImage(bookId: string, filename: string, caption: string) {
-  const imagePath = path.join(DATA_ROOT, 'books', bookId, 'page-previews', path.basename(filename));
-  const image = fs.readFileSync(imagePath);
-  if (image.length > 10 * 1024 * 1024) throw new Error('The rendered page image exceeds Telegram\'s 10 MB photo limit.');
-  const connection = await checkTelegramChannel();
-  if (!connection.canPost) throw new Error(connection.message);
-  const { token, chatId } = envConfig();
-  const form = new FormData();
-  form.set('chat_id', chatId);
-  form.set('caption', truncateUnicode(caption, 1024));
-  form.set('photo', new Blob([image], { type: 'image/jpeg' }), filename);
-  let response: Response;
-  try {
-    response = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(60_000), cache: 'no-store' });
-  } catch {
-    throw Object.assign(new Error('Telegram image upload timed out or could not connect. Check the channel before retrying.'), { uncertain: true });
-  }
-  const data = await response.json().catch(() => null) as { ok?: boolean; result?: { message_id: number }; description?: string; error_code?: number; parameters?: { retry_after?: number } } | null;
-  if (!response.ok || !data?.ok) {
-    const code = data?.error_code ?? response.status;
-    if (code === 429 && data?.parameters?.retry_after) throw Object.assign(new Error(`Telegram rate limited the image; retry after ${data.parameters.retry_after} seconds.`), { retryAfter: data.parameters.retry_after });
-    if (code >= 500) throw Object.assign(new Error('Telegram is temporarily unavailable while uploading the page image.'), { transient: true });
-    throw new Error(data?.description || `Telegram image upload failed (${code}).`);
-  }
-  return data.result!.message_id;
-}
-
 export async function publishApprovedAssignment(
   userId: string,
   book: BookRecord,
@@ -1204,15 +1177,6 @@ export async function publishApprovedAssignment(
       delivery = await saveDelivery({ ...delivery, nextPart: delivery.nextPart + 1, telegramMessageIds: [...delivery.telegramMessageIds, message.message_id], updatedAt: Date.now() });
       sendingStarted = false;
     }
-    if (delivery.imageFilename && !delivery.imageSent) {
-      sendingStarted = true;
-      const messageId = await sendPageImage(book.id, delivery.imageFilename, `${book.title} · Day ${assignment.dayNumber} · original PDF page ${delivery.imagePage}`);
-      delivery = await saveDelivery({ ...delivery, imageSent: true, telegramMessageIds: [...delivery.telegramMessageIds, messageId], updatedAt: Date.now() });
-      sendingStarted = false;
-    }
-
-
-
     return await saveDelivery({ ...delivery, status: 'completed', lastError: '', safeToRetry: false, retryAfterAt: null, updatedAt: Date.now() });
   } catch (error) {
     const err = error as Error & { retryAfter?: number; transient?: boolean };
@@ -1308,29 +1272,6 @@ export async function publishLoadPlanPagesToTelegram(
       });
       sendingStarted = false;
     }
-
-    if (delivery.imageFilename && !delivery.imageSent) {
-      try {
-        sendingStarted = true;
-        const messageId = await sendPageImage(
-          book.id,
-          delivery.imageFilename,
-          `${book.title} · Day ${assignment.dayNumber} · original PDF page ${delivery.imagePage}`
-        );
-        delivery = await saveDelivery({
-          ...delivery,
-          imageSent: true,
-          telegramMessageIds: [...delivery.telegramMessageIds, messageId],
-          updatedAt: Date.now(),
-        });
-      } catch (imgErr) {
-        console.warn('[Telegram] Could not send page preview image, text was sent successfully:', imgErr);
-      } finally {
-        sendingStarted = false;
-      }
-    }
-
-
 
     const completed = await saveDelivery({
       ...delivery,

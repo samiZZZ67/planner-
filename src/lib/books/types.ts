@@ -20,6 +20,8 @@ export interface BookRecord {
   extractionMessage: string;
   extractionProgress?: { completedPages: number; totalPages: number };
   totalPdfPages?: number;
+  markdownUpdatedAt?: number;
+  extractedAssetCount?: number;
   sectionsPerDay?: number;
   postingTimes?: string[];
   autoPublish?: boolean;
@@ -153,15 +155,34 @@ export interface BookStudyNotes {
   generatedAt: number;
 }
 
+export interface BookExtractionAsset {
+  assetPath: string;
+  mimeType: string;
+  byteSize: number;
+  data?: Buffer;
+}
+
+export interface BookMarkdownDocument {
+  bookId: string;
+  markdown: string;
+  bookJson?: Record<string, unknown>;
+  manifest?: Record<string, unknown>;
+  assetPaths: string[];
+  updatedAt: number;
+}
+
 export interface BookPageRecord {
   bookId: string;
   pdfPage: number;
   text: string;
-  method: 'native' | 'ocr' | 'empty';
+  charCount?: number;
+  method: 'markdown' | 'native' | 'ocr' | 'hybrid' | 'empty';
   confidence: number | null;
   warnings: string[];
   requiresReview: boolean;
   reviewedByUser?: boolean;
+  headings?: string[];
+  assetPaths?: string[];
   visualPreview?: { filename: string; mimeType: 'image/jpeg'; width: number; height: number };
   updatedAt: number;
 }

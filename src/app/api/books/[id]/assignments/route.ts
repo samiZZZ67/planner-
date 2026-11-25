@@ -21,7 +21,7 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
   const book = await getBook(session.userId, id);
   if (!book) return NextResponse.json({ error: 'Book not found.' }, { status: 404 });
   if (book.extractionStatus !== 'completed' && book.extractionStatus !== 'needs_review') {
-    return NextResponse.json({ error: 'Complete extraction and review all OCR pages before generating a plan.' }, { status: 409 });
+    return NextResponse.json({ error: 'Complete Markdown extraction before generating a plan.' }, { status: 409 });
   }
 
   const body = await request.json().catch(() => ({}));

@@ -1,6 +1,6 @@
 import { listBookAssignments, updateBookAssignment, replaceDraftAssignments } from './bookAssignments';
-import { getBookPdfPath, isBookDeleted, listAllBooks, listBookPages, saveBookPages, updateBook } from './books';
-import { extractPdfRange } from './books/pdfExtraction';
+import { getBookPdfPath, isBookDeleted, listAllBooks, listBookPages, saveBookMarkdownExtraction, updateBook } from './books';
+import { runMarkdownPdfExtractor } from './books/markdownExtractor';
 import { generateConceptReadingPlan } from './readingPlan';
 import { generateAssignmentStudyNotes } from './studyNotes';
 import { makeBookPublishJob, upsertBookPublishJob } from './bookScheduler';
@@ -25,47 +25,42 @@ async function extractBook(book: BookRecord) {
     throw new Error('Book was deleted during processing.');
   }
   const filePath = await getBookPdfPath(book.userId, book.id);
-  if (!filePath) throw new Error('The saved PDF is unavailable on the Render persistent disk.');
-  let pendingPages: Awaited<ReturnType<typeof extractPdfRange>>['pages'] = [];
-  const result = await extractPdfRange({
+  if (!filePath) throw new Error('The saved PDF is unavailable on the persistent disk.');
+  const totalExpected = book.endPage - book.startPage + 1;
+  await updateBook({
+    ...book,
+    status: 'processing',
+    extractionStatus: 'processing',
+    extractionProgress: { completedPages: 0, totalPages: totalExpected },
+    extractionMessage: 'Automatic Markdown extraction via extract_order_pdf.py started.',
+    automationStatus: 'processing',
+  });
+  const result = await runMarkdownPdfExtractor({
     bookId: book.id,
     filePath,
     startPage: book.startPage,
     endPage: book.endPage,
-    onProgress: async (page, completedPages, totalPages) => {
-      if (await isBookDeleted(book.userId, book.id)) {
-        throw new Error('Book was deleted during extraction.');
-      }
-      pendingPages.push(page);
-      if (pendingPages.length >= 8 || completedPages === totalPages) {
-        await saveBookPages(book, pendingPages);
-        pendingPages = [];
-        await updateBook({
-          ...book,
-          status: 'processing',
-          extractionStatus: 'processing',
-          extractionProgress: { completedPages, totalPages },
-          extractionMessage: `Automatic extraction: ${completedPages} of ${totalPages} pages processed.`,
-          automationStatus: 'processing',
-        });
-      }
-    },
   });
   if (await isBookDeleted(book.userId, book.id)) {
     throw new Error('Book was deleted before completion.');
   }
-  if (pendingPages.length) await saveBookPages(book, pendingPages);
-  const needsReview = result.pages.some(page => page.requiresReview);
+  const savedDoc = await saveBookMarkdownExtraction(book, {
+    markdown: result.markdown,
+    bookJson: result.bookJson,
+    manifest: result.manifest,
+    assets: result.assets,
+    pages: result.pages,
+  });
   return updateBook({
     ...book,
-    status: needsReview ? 'draft' : 'ready',
-    extractionStatus: needsReview ? 'needs_review' : 'completed',
+    status: 'ready',
+    extractionStatus: 'completed',
     extractionProgress: { completedPages: result.pages.length, totalPages: result.pages.length },
     totalPdfPages: result.totalPdfPages,
-    extractionMessage: needsReview
-      ? 'Automatic publishing is waiting for visual review of OCR or right-to-left pages.'
-      : `Extracted ${result.pages.length} pages and saved page images for daily Telegram posts.`,
-    automationStatus: needsReview ? 'needs_review' : 'processing',
+    markdownUpdatedAt: savedDoc.updatedAt,
+    extractedAssetCount: savedDoc.assetPaths.length,
+    extractionMessage: `Extracted Markdown (${result.pages.length} pages, ${result.assets.length} images) for daily study & Telegram posts.`,
+    automationStatus: 'processing',
   });
 }
 
@@ -75,17 +70,12 @@ async function readyBook(book: BookRecord) {
   if (!['completed', 'needs_review'].includes(current.extractionStatus)) current = await extractBook(current);
   if (await isBookDeleted(current.userId, current.id)) return null;
 
-  let pages = await listBookPages(current.userId, current.id, current.startPage, current.endPage);
+  const pages = await listBookPages(current.userId, current.id, current.startPage, current.endPage);
   if (pages.length !== current.endPage - current.startPage + 1) {
     throw new Error('The selected PDF pages are incomplete after extraction.');
   }
-  const unchecked = pages.filter(page => page.requiresReview && !page.reviewedByUser);
-  if (unchecked.length) {
-    await updateBook({ ...current, automationStatus: 'needs_review', extractionStatus: 'needs_review' });
-    return null;
-  }
   if (current.extractionStatus === 'needs_review') {
-    current = await updateBook({ ...current, extractionStatus: 'completed', automationStatus: 'processing', extractionMessage: 'Visual review is complete; automatic publishing is continuing.' });
+    current = await updateBook({ ...current, extractionStatus: 'completed', automationStatus: 'processing', extractionMessage: 'Automatic publishing is continuing.' });
   }
 
   let assignments = await listBookAssignments(current.userId, current.id);

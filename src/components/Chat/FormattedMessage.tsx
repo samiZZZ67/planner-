@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { marked, type Tokens } from 'marked';
 import { Check, Copy } from 'lucide-react';
+import { apiFetch } from '@/lib/api/apiClient';
 
 interface FormattedMessageProps {
   content: string;
@@ -43,11 +44,83 @@ function normalizeMarkdown(raw: string): string {
 
 function sanitizeHref(href?: string): string {
   if (!href) return '#';
-  const clean = href.trim().toLowerCase();
+  const raw = href.trim();
+  if (raw.startsWith('/api/books/') && !raw.includes('..')) {
+    return raw;
+  }
+  const clean = raw.toLowerCase();
   if (clean.startsWith('http://') || clean.startsWith('https://') || clean.startsWith('mailto:') || clean.startsWith('#')) {
-    return href;
+    return raw;
   }
   return '#';
+}
+
+function ProtectedBookAssetImage({ src, alt }: { src: string; alt: string }) {
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
+    void (async () => {
+      try {
+        const response = await apiFetch(src);
+        if (!response.ok) throw new Error('Image unavailable');
+        const blob = await response.blob();
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setFailed(false);
+        setResolvedSrc(objectUrl);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [src]);
+
+  if (failed || !resolvedSrc) return null;
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={resolvedSrc}
+      alt={alt}
+      loading="lazy"
+      style={{
+        maxWidth: '100%',
+        height: 'auto',
+        borderRadius: 10,
+        margin: '12px 0',
+        display: 'block',
+      }}
+    />
+  );
+}
+
+function AuthenticatedMarkdownImage({ src, alt }: { src: string; alt: string }) {
+  if (src.startsWith('/api/books/')) {
+    return <ProtectedBookAssetImage key={src} src={src} alt={alt} />;
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      style={{
+        maxWidth: '100%',
+        height: 'auto',
+        borderRadius: 10,
+        margin: '12px 0',
+        display: 'block',
+      }}
+    />
+  );
 }
 
 function CodeBlock({ code, lang }: { code: string; lang?: string }) {
@@ -188,17 +261,10 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
         const safeSrc = sanitizeHref(token.href);
         if (safeSrc === '#') return null;
         return (
-          <img
+          <AuthenticatedMarkdownImage
             key={key}
             src={safeSrc}
-            alt={token.text || 'AI attachment'}
-            style={{
-              maxWidth: '100%',
-              borderRadius: 8,
-              margin: '8px 0',
-              border: '1.5px solid var(--v-glass-border)',
-              display: 'block',
-            }}
+            alt={token.text || 'Document image'}
           />
         );
       }
@@ -374,7 +440,30 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
         );
 
       case 'html': {
-        const clean = token.text ? token.text.replace(/<[^>]*>/g, '') : '';
+        const rawHtml = String(token.text || '').trim();
+        const pageCommentMatch = /^<!--\s*page\s+(\d+)\s*-->$/i.exec(rawHtml);
+        if (pageCommentMatch) {
+          const pageNumber = pageCommentMatch[1];
+          return (
+            <div
+              key={index}
+              id={`md-page-${pageNumber}`}
+              style={{
+                margin: '18px 0 6px',
+                paddingBottom: 4,
+                borderBottom: '1px solid var(--v-glass-border-subtle)',
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: '0.06em',
+                textTransform: 'uppercase',
+                color: 'var(--text-muted)',
+              }}
+            >
+              Page {pageNumber}
+            </div>
+          );
+        }
+        const clean = token.text ? token.text.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '').trim() : '';
         return clean ? <p key={index} style={{ margin: '4px 0' }}>{clean}</p> : null;
       }
 

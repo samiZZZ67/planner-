@@ -1,14 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, BookOpen, Brain, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, LockKeyhole, Minus, Pencil, Plus, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BarChart3, BookOpen, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, Minus, Pencil, Plus, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
 import { db, enqueueSyncOperation } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import { notifyFeedback } from '@/lib/utils/actionFeedback';
 import styles from './BookPlannerScreen.module.css';
 import { BookAnalyticsModal } from './BookAnalyticsModal';
-import { BookReviewModal } from './BookReviewModal';
+import { BookMarkdownModal } from './BookMarkdownModal';
+import { FormattedMessage } from '@/components/Chat/FormattedMessage';
 import { LiveBookDeliveryCountdown } from './LiveBookDeliveryCountdown';
 import { describeScheduleRemaining } from '@/lib/date/bookDeliverySchedule';
 import type { BookAssignmentRecord, BookLearningPackage, BookPageRecord, BookRecord } from '@/lib/books/types';
@@ -17,12 +18,19 @@ const fieldStyle: React.CSSProperties = { display: 'grid', gap: 6, color: 'var(-
 const inputStyle: React.CSSProperties = { width: '100%', minHeight: 42, borderRadius: 12, border: '1px solid var(--v-glass-border)', padding: '9px 12px', background: 'var(--v-glass-bg-subtle)', color: 'var(--text-primary)' };
 
 interface AssignmentDetail {
-  book: { title: string; author: string };
+  book: { id?: string; title: string; author: string };
   assignment: BookAssignmentRecord;
   originalPages: BookPageRecord[];
+  markdown?: string;
   missingPages?: number[];
-  unreviewedOcrPages?: number[];
   sourceFingerprint?: string;
+}
+
+function rewriteBookMarkdownAssets(markdown: string, bookId: string): string {
+  const prefix = `/api/books/${encodeURIComponent(bookId)}/assets/`;
+  return markdown.replace(/!\[([^\]]*)\]\((images\/[^)\s]+)\)/g, (_, alt: string, relPath: string) => {
+    return `![${alt}](${prefix}${relPath})`;
+  });
 }
 
 function SendNowButton({
@@ -88,10 +96,8 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [isUploading, setIsUploading] = useState(false);
   const [generatingPlanBookId, setGeneratingPlanBookId] = useState<string | null>(null);
   const [loadingAssignmentsBookId, setLoadingAssignmentsBookId] = useState<string | null>(null);
-  const [generatingNotesAssignmentId, setGeneratingNotesAssignmentId] = useState<string | null>(null);
   const [savingBookEditId, setSavingBookEditId] = useState<string | null>(null);
   const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
-  const [loadingPreviewsBookId, setLoadingPreviewsBookId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [startPage, setStartPage] = useState(1);
@@ -100,24 +106,19 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [addTimezone, setAddTimezone] = useState('Africa/Addis_Ababa');
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [sendingAssignmentId, setSendingAssignmentId] = useState<string | null>(null);
-  const [pagesByBook, setPagesByBook] = useState<Record<string, BookPageRecord[]>>({});
   const [assignmentsByBook, setAssignmentsByBook] = useState<Record<string, BookAssignmentRecord[]>>({});
   const [assignmentDetails, setAssignmentDetails] = useState<Record<string, AssignmentDetail>>({});
   const [learningPackages, setLearningPackages] = useState<Record<string, BookLearningPackage>>({});
   const [learningPackageLoadingId, setLearningPackageLoadingId] = useState<string | null>(null);
-  const [fullBookReader, setFullBookReader] = useState<{ book: BookRecord; pages: BookPageRecord[]; missingPages: number[] } | null>(null);
-  const [fullBookReaderLoadingId, setFullBookReaderLoadingId] = useState<string | null>(null);
   const [collapsedBooks, setCollapsedBooks] = useState<Set<string>>(new Set());
   const [isAddBookExpanded, setIsAddBookExpanded] = useState(false);
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [bookDraft, setBookDraft] = useState<Partial<BookRecord>>({});
-  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
-  const previewUrlsRef = useRef<Record<string, string>>({});
   const extractAbortRef = useRef<AbortController | null>(null);
   const planAbortRef = useRef<AbortController | null>(null);
   const [baModalBook, setBaModalBook] = useState<BookRecord | null>(null);
   const [baModalTab, setBaModalTab] = useState<'overview' | 'pages' | 'schedule' | 'quiz'>('overview');
-  const [reviewModalBook, setReviewModalBook] = useState<BookRecord | null>(null);
+  const [markdownModal, setMarkdownModal] = useState<{ book: BookRecord; fromPage?: number; toPage?: number } | null>(null);
   const initializedCollapsedBooksRef = useRef(false);
   const restoredAssignmentRef = useRef(false);
 
@@ -151,9 +152,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     return () => clearTimeout(timer);
   }, [notice]);
 
-  useEffect(() => { previewUrlsRef.current = previewUrls; }, [previewUrls]);
   useEffect(() => () => {
-    Object.values(previewUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
     extractAbortRef.current?.abort();
     planAbortRef.current?.abort();
   }, []);
@@ -164,7 +163,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
       extractAbortRef.current = null;
     }
     setProcessingId(null);
-    showNotice('PDF extraction cancelled by user.');
+    showNotice('Markdown extraction cancelled by user.');
   }
 
   function cancelPlanGeneration() {
@@ -174,19 +173,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     }
     setGeneratingPlanBookId(null);
     showNotice('Plan generation cancelled by user.');
-  }
-
-  async function loadPagePreviews(bookId: string, pages: BookPageRecord[]) {
-    const entries = await Promise.all(pages.filter(page => page.visualPreview).map(async page => {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(bookId)}/pages/${page.pdfPage}/preview`);
-      if (!response.ok) return null;
-      return [`${bookId}:${page.pdfPage}`, URL.createObjectURL(await response.blob())] as const;
-    }));
-    const next = Object.fromEntries(entries.filter((item): item is NonNullable<typeof item> => item !== null));
-    setPreviewUrls(current => {
-      Object.keys(next).forEach(key => { if (current[key]) URL.revokeObjectURL(current[key]); });
-      return { ...current, ...next };
-    });
   }
 
   const loadCachedBooks = useCallback(async () => {
@@ -328,7 +314,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     return () => window.clearInterval(timer);
   }, [processingId, refresh]);
 
-  async function extractBook(book: BookRecord) {
+  async function extractBook(book: BookRecord, options: { openReaderOnComplete?: boolean; force?: boolean } = {}) {
     if (extractAbortRef.current) {
       extractAbortRef.current.abort();
     }
@@ -338,41 +324,34 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     setNotice('');
     setProcessingId(book.id);
     try {
-      let currentBook = book;
-      let isComplete = false;
-      let batchNum = 1;
-      while (!isComplete) {
-        if (controller.signal.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
-        }
-        setBooks(current => current.map(item => item.id === book.id ? {
-          ...item,
-          status: 'processing',
-          extractionStatus: 'processing',
-          extractionMessage: `Extracting batch ${batchNum}...`,
-        } : item));
+      setBooks(current => current.map(item => item.id === book.id ? {
+        ...item,
+        status: 'processing',
+        extractionStatus: 'processing',
+        extractionMessage: 'Generating Markdown and extracting images via extract_order_pdf.py...',
+      } : item));
 
-        const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/extract`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ batchSize: 25, force: batchNum > 1 }),
-          signal: controller.signal,
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'PDF extraction failed.');
-        currentBook = data.book;
-        setBooks(current => current.map(item => item.id === book.id ? currentBook : item));
-        setBaModalBook(current => current && current.id === book.id ? currentBook : current);
-        setReviewModalBook(current => current && current.id === book.id ? currentBook : current);
-        isComplete = Boolean(data.isComplete);
-        batchNum++;
+      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/extract`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: Boolean(options.force ?? true) }),
+        signal: controller.signal,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Markdown extraction failed.');
+
+      const currentBook = data.book as BookRecord;
+      setBooks(current => current.map(item => item.id === book.id ? currentBook : item));
+      setBaModalBook(current => current && current.id === book.id ? currentBook : current);
+      showNotice(currentBook.extractionMessage || 'Markdown extraction complete.');
+      if (options.openReaderOnComplete) {
+        setMarkdownModal({ book: currentBook });
       }
-      showNotice(currentBook.extractionMessage || 'PDF extraction complete.');
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted) {
-        showNotice('PDF extraction cancelled.');
+        showNotice('Markdown extraction cancelled.');
       } else {
-        showError(err instanceof Error ? err.message : 'PDF extraction failed.');
+        showError(err instanceof Error ? err.message : 'Markdown extraction failed.');
       }
       await refresh();
     } finally {
@@ -380,38 +359,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         extractAbortRef.current = null;
         setProcessingId(null);
       }
-    }
-  }
-
-  async function previewPages(book: BookRecord) {
-    setError('');
-    setLoadingPreviewsBookId(book.id);
-    try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/pages?all=true&from=${book.startPage}&to=${book.endPage}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not retrieve extracted pages.');
-      setPagesByBook(current => ({ ...current, [book.id]: data.pages || [] }));
-      await loadPagePreviews(book.id, data.pages || []);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'Could not retrieve extracted pages.');
-    } finally {
-      setLoadingPreviewsBookId(null);
-    }
-  }
-
-  async function markPageReviewed(book: BookRecord, pdfPage: number) {
-    setError('');
-    try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/pages/review`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pdfPage }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not record the page review.');
-      setBooks(current => current.map(item => item.id === book.id ? data.book : item));
-      setPagesByBook(current => ({ ...current, [book.id]: (current[book.id] || []).map(page => page.pdfPage === pdfPage ? data.page : page) }));
-      showNotice(`Page ${pdfPage} marked as visually reviewed.`);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'Could not record the page review.');
     }
   }
 
@@ -476,7 +423,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
       const detail = data as AssignmentDetail;
       setAssignmentDetails(current => ({ ...current, [assignment.id]: detail }));
       if (detail.assignment.learningPackage) setLearningPackages(current => ({ ...current, [assignment.id]: detail.assignment.learningPackage! }));
-      await loadPagePreviews(book.id, detail.originalPages || []);
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Could not load this assignment.');
     }
@@ -511,31 +457,8 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     }
   }
 
-  async function openFullBookReader(book: BookRecord) {
-    setError('');
-    setFullBookReaderLoadingId(book.id);
-    try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/pages?all=true`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not load the full extracted book.');
-      setFullBookReader({ book, pages: data.pages || [], missingPages: data.missingPages || [] });
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'Could not load the full extracted book.');
-    } finally {
-      setFullBookReaderLoadingId(null);
-    }
-  }
-
-  async function openOriginalPdf(book: BookRecord, page: number) {
-    try {
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/pdf?inline=true`);
-      if (!response.ok) throw new Error('Could not open the stored original PDF.');
-      const fileUrl = URL.createObjectURL(await response.blob());
-      window.open(`${fileUrl}#page=${page}`, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60_000);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'Could not open the stored original PDF.');
-    }
+  function openFullBookReader(book: BookRecord) {
+    setMarkdownModal({ book });
   }
 
   function updateAssignmentState(bookId: string, assignment: BookAssignmentRecord) {
@@ -602,12 +525,14 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
       const response = await apiFetch('/api/books', { method: 'POST', body: form });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not save this book.');
-      setBooks(current => [data.book, ...current]);
-      setCollapsedBooks(current => { const next = new Set(current); next.delete(data.book.id); return next; });
-      showNotice('PDF saved privately. Automatic extraction, daily study posts, and Telegram scheduling are queued.');
+      const uploadedBook = data.book as BookRecord;
+      setBooks(current => [uploadedBook, ...current]);
+      setCollapsedBooks(current => { const next = new Set(current); next.delete(uploadedBook.id); return next; });
+      showNotice('PDF saved. Extracting Markdown document via extract_order_pdf.py...');
       formElement.reset();
       setStartPage(1);
       setCurrentPage(1);
+      void extractBook(uploadedBook, { openReaderOnComplete: true, force: true });
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Could not save this book.');
     } finally {
@@ -693,7 +618,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
       const queuedOp = await enqueueSyncOperation('book_delete', book.id, { deletedAt });
 
       setBooks(current => current.filter(item => item.id !== book.id));
-      setPagesByBook(current => { const next = { ...current }; delete next[book.id]; return next; });
       setAssignmentsByBook(current => { const next = { ...current }; delete next[book.id]; return next; });
 
       const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
@@ -855,7 +779,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                   <span>{book.author}</span>
                 </span>
               </div>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{book.automationStatus === 'processing' ? 'Preparing daily posts…' : book.automationStatus === 'needs_review' ? 'Waiting for page review' : book.automationStatus === 'failed' ? 'Automation needs attention' : book.automationStatus === 'ready' ? 'Daily Telegram posts active' : 'Daily Telegram posts queued'}</span>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{book.automationStatus === 'processing' ? 'Preparing daily posts…' : book.automationStatus === 'failed' ? 'Automation needs attention' : book.automationStatus === 'ready' ? 'Daily Telegram posts active' : 'Daily Telegram posts queued'}</span>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <button
@@ -1028,12 +952,12 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
               </div>
             </section>}
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: 12 }}>
-              <span>PDF pages {book.startPage}–{book.endPage}</span><span>Current page {book.currentPage}</span><span>{book.durationDays} days</span><span><Clock3 size={13} style={{ verticalAlign: 'middle' }} /> {book.postingTime} · {book.timezone}</span><span><LockKeyhole size={13} style={{ verticalAlign: 'middle' }} /> Private server file</span>
+              <span>PDF pages {book.startPage}–{book.endPage}</span><span>Current page {book.currentPage}</span><span>{book.durationDays} days</span><span><Clock3 size={13} style={{ verticalAlign: 'middle' }} /> {book.postingTime} · {book.timezone}</span><span><FileText size={13} style={{ verticalAlign: 'middle' }} /> Markdown document</span>
             </div>
-            {book.extractionProgress && <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 12 }}>Progress: {book.extractionProgress.completedPages} / {book.extractionProgress.totalPages} selected pages</p>}
+            {book.extractionProgress && <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 12 }}>Progress: {book.extractionProgress.completedPages} / {book.extractionProgress.totalPages} pages</p>}
             <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.5 }}>{book.extractionMessage}</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <button type="button" className="v-pill-btn" disabled={processingId !== null} onClick={() => void extractBook(book)} style={{ padding: '8px 12px', cursor: processingId !== null ? 'wait' : 'pointer' }}>{processingId === book.id ? 'Extracting…' : book.extractionStatus === 'pending' ? 'Extract PDF text / OCR' : book.extractionStatus === 'processing' ? 'Resume / retry extraction' : 'Re-extract PDF pages'}</button>
+              <button type="button" className="v-pill-btn" disabled={processingId !== null} onClick={() => void extractBook(book, { openReaderOnComplete: book.extractionStatus !== 'completed', force: true })} style={{ padding: '8px 12px', cursor: processingId !== null ? 'wait' : 'pointer' }}>{processingId === book.id ? 'Extracting Markdown…' : book.extractionStatus === 'pending' ? 'Extract Markdown' : book.extractionStatus === 'processing' ? 'Resume Extraction' : 'Re-extract Markdown'}</button>
               {processingId === book.id && (
                 <button
                   type="button"
@@ -1056,40 +980,14 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                 <button
                   type="button"
                   className="v-pill-btn v-pill-btn-accent"
-                  onClick={() => setReviewModalBook(book)}
+                  onClick={() => setMarkdownModal({ book })}
                   style={{ padding: '8px 14px', display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 600 }}
                 >
-                  <FileText size={14} /> Review Extracted Text
+                  <FileText size={14} /> Read Markdown
                 </button>
               )}
-              {book.extractionStatus === 'needs_review' && (
-                <button
-                  type="button"
-                  className="v-pill-btn v-pill-btn-primary"
-                  onClick={async () => {
-                    try {
-                      const res = await apiFetch(`/api/books/${encodeURIComponent(book.id)}/pages/review`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ approveAll: true }),
-                      });
-                      const data = await res.json();
-                      if (data.book) {
-                        setBooks(prev => prev.map(b => b.id === book.id ? data.book : b));
-                        notifyFeedback('success', 'Extracted content approved! You can now generate or load your plan.');
-                      }
-                    } catch (err: any) {
-                      setError(err?.message || 'Failed to approve pages.');
-                    }
-                  }}
-                  style={{ padding: '8px 14px', display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 600 }}
-                  title="Approve all extracted pages and enable reading plan generation / loading"
-                >
-                  <CheckCircle2 size={14} /> Approve Extracted Content
-                </button>
-              )}
-              <button type="button" className="v-pill-btn" onClick={() => void openBookAnalytics(book)} style={{ padding: '8px 12px', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                <Eye size={14} /> Inspect Extracted Pages in BA
+              <button type="button" className="v-pill-btn" onClick={() => void openBookAnalytics(book, 'pages')} style={{ padding: '8px 12px', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                <Eye size={14} /> View Markdown in BA
               </button>
             </div>
             {(book.extractionStatus === 'completed' || book.extractionStatus === 'needs_review' || (assignmentsByBook[book.id] && assignmentsByBook[book.id].length > 0)) && (
@@ -1159,23 +1057,24 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                 {assignmentDetails[assignment.id] && (() => {
                   const detail = assignmentDetails[assignment.id];
                   const candidatePackage = learningPackages[assignment.id] || detail.assignment.learningPackage;
-                  const unreviewedOcrPages = detail.originalPages.filter(page => page.method === 'ocr' && page.text?.trim() && page.requiresReview && !page.reviewedByUser).map(page => page.pdfPage);
-                  const sourceComplete = (detail.missingPages || []).length === 0 && !unreviewedOcrPages.length && detail.originalPages.length === assignment.endPdfPage - assignment.startPdfPage + 1;
+                  const sourceComplete = (detail.missingPages || []).length === 0 && detail.originalPages.length === assignment.endPdfPage - assignment.startPdfPage + 1;
                   const pkg = candidatePackage?.sourceFingerprint === detail.sourceFingerprint ? candidatePackage : undefined;
                   const returnTo = `/?tab=books&bookId=${encodeURIComponent(book.id)}&assignmentId=${encodeURIComponent(assignment.id)}`;
+                  const sectionMarkdown = rewriteBookMarkdownAssets(
+                    detail.markdown?.trim()
+                      || detail.originalPages.map(page => `<!-- page ${page.pdfPage} -->\n\n${page.text || ''}`).join('\n\n'),
+                    book.id,
+                  );
                   return <div style={{ display: 'grid', gap: 12, paddingTop: 8 }}>
-                    <h4 style={{ margin: 0 }}>1. Original source · PDF pages {assignment.startPdfPage}–{assignment.endPdfPage}</h4>
+                    <h4 style={{ margin: 0 }}>1. Reading Section (Markdown) · PDF pages {assignment.startPdfPage}–{assignment.endPdfPage}</h4>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button type="button" className="v-pill-btn" disabled={fullBookReaderLoadingId === book.id} onClick={() => void openFullBookReader(book)} style={{ padding: '8px 12px' }}>{fullBookReaderLoadingId === book.id ? 'Loading full book...' : 'Read full book'}</button>
-                      <button type="button" className="v-pill-btn" onClick={() => void openOriginalPdf(book, assignment.startPdfPage)} style={{ padding: '8px 12px' }}>Open original PDF at page {assignment.startPdfPage}</button>
+                      <button type="button" className="v-pill-btn" onClick={() => openFullBookReader(book)} style={{ padding: '8px 12px' }}>Read full book Markdown</button>
+                      <button type="button" className="v-pill-btn" onClick={() => setMarkdownModal({ book, fromPage: assignment.startPdfPage, toPage: assignment.endPdfPage })} style={{ padding: '8px 12px' }}>Expand section in reader</button>
                     </div>
-                    {detail.originalPages.map(page => <section key={page.pdfPage} data-scroll-reveal="true" style={{ border: '1px solid var(--v-glass-border)', borderRadius: 10, padding: 10 }}>
-                      <strong style={{ fontSize: 12 }}>Original PDF page {page.pdfPage}{page.method === 'ocr' ? (page.requiresReview && !page.reviewedByUser ? ' (OCR, review required)' : page.reviewedByUser ? ' (OCR, reviewed)' : ' (OCR)') : ''}</strong>
-                      {previewUrls[`${book.id}:${page.pdfPage}`] && <img data-scroll-reveal="true" src={previewUrls[`${book.id}:${page.pdfPage}`]} alt={`Visual preview of original PDF page ${page.pdfPage}`} style={{ display: 'block', width: '100%', maxHeight: 600, objectFit: 'contain', marginTop: 8, borderRadius: 8, background: '#fff' }} />}
-                      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '8px 0 0', font: '13px/1.6 ui-monospace,Consolas,monospace' }}>{page.text}</pre>
-                    </section>)}
-                    {!!detail.missingPages?.length && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)', color: 'var(--text-secondary)' }}>Extraction is incomplete for PDF pages {detail.missingPages.join(', ')}. The displayed source is partial; re-run extraction before studying or publishing this unit.</p>}
-                    {!!unreviewedOcrPages.length && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)', color: 'var(--text-secondary)' }}>Review OCR source pages {unreviewedOcrPages.join(', ')} before preparing study materials.</p>}
+                    <section data-scroll-reveal="true" style={{ padding: '8px 4px', lineHeight: 1.7 }}>
+                      <FormattedMessage content={sectionMarkdown || '*(No Markdown extracted for this range yet.)*'} />
+                    </section>
+                    {!!detail.missingPages?.length && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)', color: 'var(--text-secondary)' }}>Extraction is incomplete for PDF pages {detail.missingPages.join(', ')}. Re-extract Markdown to update this section.</p>}
                     {sourceComplete && !pkg ? <button type="button" className="v-pill-btn" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '9px 15px' }}>{learningPackageLoadingId === assignment.id ? 'Preparing study unit...' : 'Prepare concept study unit'}</button> : sourceComplete && pkg ? <div data-reveal-container="true" style={{ display: 'grid', gap: 12, padding: 16, border: '1px solid var(--v-glass-border)', borderRadius: 18, background: 'var(--v-glass-bg-subtle)' }}>
                       <button type="button" className="v-pill-btn" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '8px 12px' }}>{learningPackageLoadingId === assignment.id ? 'Refreshing...' : 'Refresh study material'}</button>
                       <h4 data-scroll-reveal="true" style={{ margin: 0 }}>2. Study summary</h4><p style={{ margin: 0, lineHeight: 1.65 }}>{pkg.summary}</p>
@@ -1193,14 +1092,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           </article>
         ))}
       </div>
-
-      {fullBookReader && <div role="dialog" aria-modal="true" aria-label={`Full book reader: ${fullBookReader.book.title}`} className="v-modal-backdrop" style={{ zIndex: 1000, display: 'block', padding: 20, overflow: 'auto' }}>
-        <div data-reveal-container="true" style={{ maxWidth: 900, margin: '0 auto', display: 'grid', gap: 12, padding: 24, borderRadius: 24, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg)', color: 'var(--text-primary)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}><div data-scroll-reveal="true"><h2 style={{ margin: 0 }}>{fullBookReader.book.title}</h2><p style={{ margin: '6px 0 0', color: 'var(--text-muted)' }}>Full extracted source · PDF pages {fullBookReader.book.startPage}–{fullBookReader.book.endPage}</p></div><button type="button" className="v-pill-btn" aria-label="Close reader" onClick={() => setFullBookReader(null)} style={{ width: 44, height: 44, padding: 0, borderRadius: '50%' }}><X size={18} /></button></div>
-          {fullBookReader.missingPages.length > 0 && <p role="status" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)' }}>Some source pages are not extracted yet: {fullBookReader.missingPages.join(', ')}. Re-run extraction to complete the book.</p>}
-          {fullBookReader.pages.map(page => <article key={page.pdfPage} data-scroll-reveal="true" style={{ padding: 16, borderRadius: 16, border: '1px solid var(--v-glass-border)' }}><strong>PDF page {page.pdfPage}</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: '14px/1.75 inherit', margin: '10px 0 0' }}>{page.text?.trim() || '(No extractable text on this page.)'}</pre></article>)}
-        </div>
-      </div>}
 
       {/* Book Analytics Modal */}
       {baModalBook && (
@@ -1233,15 +1124,24 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         />
       )}
 
-      {/* Dedicated Book Review Modal */}
-      {reviewModalBook && (
-        <BookReviewModal
-          isOpen={Boolean(reviewModalBook)}
-          book={reviewModalBook}
-          onClose={() => setReviewModalBook(null)}
+      {/* Markdown Document Reader Modal */}
+      {markdownModal && (
+        <BookMarkdownModal
+          key={`${markdownModal.book.id}-${markdownModal.fromPage ?? 'all'}-${markdownModal.toPage ?? 'all'}`}
+          isOpen={Boolean(markdownModal)}
+          book={markdownModal.book}
+          initialFromPage={markdownModal.fromPage}
+          initialToPage={markdownModal.toPage}
+          onClose={() => setMarkdownModal(null)}
           onBookUpdated={(updated) => {
             setBooks(current => current.map(b => b.id === updated.id ? updated : b));
-            setReviewModalBook(updated);
+            setMarkdownModal(current => current ? { ...current, book: updated } : null);
+          }}
+          onAskAi={(prompt) => {
+            setMarkdownModal(null);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('samsspace:ask-ai', { detail: { prompt } }));
+            }
           }}
         />
       )}
