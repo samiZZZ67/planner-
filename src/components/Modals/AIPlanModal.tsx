@@ -419,8 +419,8 @@ export function AIPlanModal({
               style={{
                 padding: '12px 16px',
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
+                background: 'var(--accent-glow)',
+                border: '1px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
@@ -744,9 +744,9 @@ export function AIPlanModal({
                         <span
                           className="v-status-badge"
                           style={{
-                            color: task.priority === 'High' ? '#ffffff' : task.priority === 'Low' ? '#a1a1aa' : '#d4d4d8',
-                            borderColor: 'transparent',
-                            background: 'var(--v-glass-bg-subtle)',
+                            color: task.priority === 'High' ? 'var(--text-primary)' : task.priority === 'Low' ? 'var(--text-muted)' : 'var(--text-secondary)',
+                            borderColor: 'var(--surface-border)',
+                            background: 'var(--surface-elevated)',
                           }}
                         >
                           {task.priority}

@@ -60,21 +60,15 @@ export function ScheduleConflictModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="conflict-modal-title"
+      className="v-modal-backdrop"
       style={{
-        position: 'fixed',
-        inset: 0,
         zIndex: 95,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         padding: 16,
-        background: 'rgba(0, 0, 0, 0.75)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
       }}
       onClick={onClose}
     >
       <div
+        className="v-modal-dialog"
         onClick={e => e.stopPropagation()}
         style={{
           width: '100%',
@@ -83,10 +77,10 @@ export function ScheduleConflictModal({
           display: 'flex',
           flexDirection: 'column',
           borderRadius: 20,
-          background: 'rgba(20, 20, 30, 0.95)',
-          border: '1.5px solid rgba(245, 158, 11, 0.4)',
-          boxShadow: '0 25px 60px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 158, 11, 0.2)',
-          color: '#ffffff',
+          background: 'var(--surface)',
+          border: '1.5px solid var(--surface-border-bright)',
+          boxShadow: 'var(--shadow-spatial)',
+          color: 'var(--text-primary)',
           overflow: 'hidden',
         }}
       >
@@ -94,11 +88,11 @@ export function ScheduleConflictModal({
         <div
           style={{
             padding: '16px 20px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+            borderBottom: '1px solid var(--surface-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'rgba(245, 158, 11, 0.1)',
+            background: 'var(--surface-elevated)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -107,12 +101,12 @@ export function ScheduleConflictModal({
                 width: 34,
                 height: 34,
                 borderRadius: 10,
-                background: 'rgba(255, 255, 255, 0.1)',
-                border: '1px solid rgba(255, 255, 255, 0.3)',
+                background: 'var(--accent-glow)',
+                border: '1px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#ffffff',
+                color: 'var(--text-primary)',
               }}
             >
               <AlertTriangle size={18} />
@@ -124,7 +118,7 @@ export function ScheduleConflictModal({
               >
                 Schedule Conflict & Overlap Resolver
               </h2>
-              <div style={{ fontSize: 11, color: 'rgba(255, 255, 255, 0.6)', marginTop: 2 }}>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
                 {analysis.timeCollisions.length} time collision(s) · Focus budget: {freeHours}h
               </div>
             </div>
@@ -158,8 +152,8 @@ export function ScheduleConflictModal({
                 style={{
                   padding: '10px 14px',
                   borderRadius: 12,
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  background: 'var(--accent-glow)',
+                  border: '1px solid var(--surface-border-bright)',
                   fontSize: 12,
                   color: 'var(--text-primary)',
                   display: 'flex',
@@ -168,7 +162,7 @@ export function ScheduleConflictModal({
                 }}
               >
                 <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <AlertTriangle size={14} style={{ color: '#ffffff' }} />
+                  <AlertTriangle size={14} style={{ color: 'var(--text-primary)' }} />
                   <span>Time Collisions Detected:</span>
                 </div>
                 {analysis.timeCollisions.map((c, i) => (
@@ -184,8 +178,8 @@ export function ScheduleConflictModal({
                 style={{
                   padding: '10px 14px',
                   borderRadius: 12,
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--surface-border-bright)',
                   fontSize: 12,
                   color: 'var(--text-primary)',
                   display: 'flex',
@@ -193,7 +187,7 @@ export function ScheduleConflictModal({
                   gap: 8,
                 }}
               >
-                <Clock size={15} style={{ color: '#ffffff', flexShrink: 0 }} />
+                <Clock size={15} style={{ color: 'var(--text-primary)', flexShrink: 0 }} />
                 <span>
                   Planned tasks (<strong>{Math.round((analysis.totalPlannedMinutes / 60) * 10) / 10}h</strong>) exceed your daily budget (<strong>{freeHours}h</strong>) by {Math.round(analysis.budgetOverflowMinutes / 6) / 10}h.
                 </span>
@@ -211,8 +205,8 @@ export function ScheduleConflictModal({
             <div
               style={{
                 borderRadius: 12,
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                background: 'rgba(0, 0, 0, 0.35)',
+                border: '1px solid var(--surface-border)',
+                background: 'var(--surface-elevated)',
                 padding: '8px 12px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -222,7 +216,7 @@ export function ScheduleConflictModal({
               }}
             >
               {resolveResult.changes.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: '12px 0' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', padding: '12px 0' }}>
                   No schedule shifts needed. All tasks are sequentially aligned.
                 </div>
               ) : (
@@ -235,20 +229,21 @@ export function ScheduleConflictModal({
                       justifyContent: 'space-between',
                       padding: '6px 8px',
                       borderRadius: 8,
-                      background: 'rgba(255, 255, 255, 0.04)',
+                      background: 'var(--surface)',
+                      border: '1px solid var(--surface-border)',
                       fontSize: 11.5,
                       gap: 8,
                     }}
                   >
-                    <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>
+                    <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600, color: 'var(--text-primary)' }}>
                       {ch.title}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, fontFamily: 'monospace', fontSize: 11 }}>
-                      <span style={{ color: 'rgba(255, 255, 255, 0.4)', textDecoration: ch.oldStartTime ? 'line-through' : 'none' }}>
+                      <span style={{ color: 'var(--text-muted)', textDecoration: ch.oldStartTime ? 'line-through' : 'none' }}>
                         {ch.oldStartTime ? `${ch.oldStartTime}–${ch.oldEndTime}` : 'Unscheduled'}
                       </span>
-                      <ArrowRight size={11} style={{ color: '#ffffff' }} />
-                      <span style={{ color: '#ffffff', fontWeight: 700 }}>
+                      <ArrowRight size={11} style={{ color: 'var(--text-primary)' }} />
+                      <span style={{ color: 'var(--accent)', fontWeight: 700 }}>
                         {ch.newStartTime}–{ch.newEndTime} ({ch.durationMinutes}m)
                       </span>
                     </div>
@@ -263,12 +258,12 @@ export function ScheduleConflictModal({
         <div
           style={{
             padding: '14px 20px',
-            borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+            borderTop: '1px solid var(--surface-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'flex-end',
             gap: 10,
-            background: 'rgba(0, 0, 0, 0.25)',
+            background: 'var(--surface-elevated)',
           }}
         >
           <button

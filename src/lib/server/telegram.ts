@@ -474,6 +474,23 @@ export async function sendTelegramPlainTextWithKeyboard(
   });
 }
 
+const MAX_TELEGRAM_BOOK_TITLE_SEGMENT = 72;
+
+/** Format the outgoing Telegram attachment filename as `[BookTitle][DayNumber].md`. */
+export function formatTelegramBookDocumentFilename(bookTitle: string, dayNumber: number): string {
+  const normalizedTitle = sanitizeUtf8(bookTitle || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’`]/g, '');
+  const asciiWords = normalizedTitle.match(/[A-Za-z0-9]+/g);
+  const compactTitle = asciiWords && asciiWords.length > 0
+    ? asciiWords.map(word => word.charAt(0).toUpperCase() + word.slice(1)).join('')
+    : normalizedTitle.replace(/[\\/:*?"<>|\s.,;!@#$%^&*()+=[\]{}~-]+/g, '');
+  const safeBase = (compactTitle || 'Book').slice(0, MAX_TELEGRAM_BOOK_TITLE_SEGMENT) || 'Book';
+  const safeDay = Number.isFinite(dayNumber) && dayNumber > 0 ? Math.trunc(dayNumber) : 1;
+  return `${safeBase}${safeDay}.md`;
+}
+
 export async function sendTelegramMarkdownDocument(
   chatId: string | number,
   filename: string,
@@ -1168,7 +1185,8 @@ export async function publishApprovedAssignment(
     while ((delivery.nextMarkdownFile || 0) < (delivery.markdownFiles?.length || 0)) {
       sendingStarted = true;
       const file = delivery.markdownFiles![delivery.nextMarkdownFile || 0];
-      const document = await sendTelegramMarkdownDocument(chatId, file.filename, file.content);
+      const telegramFilename = formatTelegramBookDocumentFilename(book.title, assignment.dayNumber);
+      const document = await sendTelegramMarkdownDocument(chatId, telegramFilename, file.content);
       const nextMarkdownFile = (delivery.nextMarkdownFile || 0) + 1;
       delivery = await saveDelivery({
         ...delivery,
@@ -1266,7 +1284,8 @@ export async function publishLoadPlanPagesToTelegram(
     while ((delivery.nextMarkdownFile || 0) < (delivery.markdownFiles?.length || 0)) {
       sendingStarted = true;
       const file = delivery.markdownFiles![delivery.nextMarkdownFile || 0];
-      const document = await sendTelegramMarkdownDocument(chatId, file.filename, file.content);
+      const telegramFilename = formatTelegramBookDocumentFilename(book.title, assignment.dayNumber);
+      const document = await sendTelegramMarkdownDocument(chatId, telegramFilename, file.content);
       const nextMarkdownFile = (delivery.nextMarkdownFile || 0) + 1;
       delivery = await saveDelivery({
         ...delivery,

@@ -138,7 +138,7 @@ describe('Telegram reading assignment formatting', () => {
       expect(sentMessages.length).toBeGreaterThan(0);
       expect(sentMessages[0].text).toContain('/quiz?assignmentId=');
       expect(sentDocuments).toHaveLength(1);
-      expect(sentDocuments[0].filename).toBe('day1.md');
+      expect(sentDocuments[0].filename).toBe('Learning1.md');
       const doc = sentDocuments[0].content;
       expect(doc).toContain('# Reading Information');
       expect(doc).toContain('- **Book:** Learning');
@@ -260,6 +260,15 @@ describe('Telegram reading assignment formatting', () => {
     expect(text.indexOf('[PDF Page 1]')).toBeLessThan(offsets[1]);
     expect(text).toContain('/quiz?assignmentId=assignment-1');
     expect(text).not.toContain('What is A?');
+  });
+
+  it('formats outgoing Telegram book attachment filenames as [BookTitle][DayNumber].md', async () => {
+    const { formatTelegramBookDocumentFilename } = await import('./telegram');
+    expect(formatTelegramBookDocumentFilename('Limitless', 2)).toBe('Limitless2.md');
+    expect(formatTelegramBookDocumentFilename('Atomic Habits', 5)).toBe('AtomicHabits5.md');
+    expect(formatTelegramBookDocumentFilename('Deep Work', 23)).toBe('DeepWork23.md');
+    expect(formatTelegramBookDocumentFilename("Don't Make Me Think!", 7)).toBe('DontMakeMeThink7.md');
+    expect(formatTelegramBookDocumentFilename('', 4)).toBe('Book4.md');
   });
 
   it('refuses partial page ranges for scheduled delivery', () => {

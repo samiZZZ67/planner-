@@ -11,8 +11,9 @@ import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { apiFetch } from '@/lib/api/apiClient';
 
 /* ── Navigation (eager — tiny, needed immediately) ── */
+import { X } from 'lucide-react';
 import { Header } from '@/components/Header';
-import { PCSidebar } from '@/components/Navigation/PCSidebar';
+import { PCSidebar, NAV_GROUPS } from '@/components/Navigation/PCSidebar';
 import { PhoneTabBar, type TabType } from '@/components/Navigation/PhoneTabBar';
 import { UpdateBanner } from '@/components/Navigation/UpdateBanner';
 import { MasterLockScreen } from '@/components/Auth/MasterLockScreen';
@@ -90,6 +91,8 @@ export default function SamsSpaceApp() {
   const [focusTaskId,     setFocusTaskId]     = useState<string | null>(null);
   const [isLoginOpen,     setIsLoginOpen]     = useState(false);
   const [isAIChatOpen,    setIsAIChatOpen]    = useState(false);
+  const [isSidebarPinned, setIsSidebarPinned] = useState(false);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [avatarUrl,       setAvatarUrl]       = useState('/icons/icon-192.png');
   const [returnBookId,    setReturnBookId]    = useState<string | null>(null);
   const [returnAssignId,  setReturnAssignId]  = useState<string | null>(null);
@@ -202,6 +205,8 @@ export default function SamsSpaceApp() {
     const savedTheme = (localStorage.getItem('np_theme') as 'dark' | 'light') || 'dark';
     setTheme(savedTheme);
     document.documentElement.setAttribute('data-theme', savedTheme);
+
+    setIsSidebarPinned(localStorage.getItem('np_sidebar_pinned') === 'true');
 
     const savedAvatar = localStorage.getItem('np_sams_ai_avatar');
     if (savedAvatar) setAvatarUrl(savedAvatar);
@@ -325,7 +330,7 @@ export default function SamsSpaceApp() {
     };
   }, [isAuthenticated, clearAuthSession]);
 
-  /* ── Theme Toggle ── */
+  /* ── Theme & Navigation Helpers ── */
   const toggleTheme = useCallback(() => {
     setTheme(prev => {
       const next = prev === 'dark' ? 'light' : 'dark';
@@ -334,6 +339,25 @@ export default function SamsSpaceApp() {
       return next;
     });
   }, []);
+
+  const toggleSidebarPin = useCallback(() => {
+    setIsSidebarPinned(prev => {
+      const next = !prev;
+      localStorage.setItem('np_sidebar_pinned', String(next));
+      return next;
+    });
+  }, []);
+
+  const effectiveMobileNavOpen = isPhone && isMobileNavOpen;
+
+  useEffect(() => {
+    if (!effectiveMobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [effectiveMobileNavOpen]);
 
   /* ── Logout ── */
   const handleLogout = useCallback(async () => {
@@ -388,8 +412,8 @@ export default function SamsSpaceApp() {
         <div style={{
           width: 72, height: 72, borderRadius: '50%',
           overflow: 'hidden', padding: 3,
-          background: 'rgba(255,255,255,0.08)',
-          border: '1px solid rgba(255,255,255,0.18)',
+          background: 'var(--surface-elevated)',
+          border: '1px solid var(--surface-border-bright)',
           boxShadow: '0 0 32px var(--accent-glow)',
           animation: 'splashPulse 2s ease-in-out infinite',
         }}>
@@ -444,16 +468,95 @@ export default function SamsSpaceApp() {
         onToggleTheme={toggleTheme}
         onOpenAIChat={() => setIsAIChatOpen(true)}
         onOpenSettings={() => setCurrentTab('settings')}
+        showMenuButton={isPhone}
+        isMenuOpen={effectiveMobileNavOpen}
+        onToggleMenu={() => setIsMobileNavOpen(prev => !prev)}
+        menuControlsId="primary-navigation-drawer"
       />
 
+      {/* Mobile Hamburger Navigation Drawer */}
+      {effectiveMobileNavOpen && (
+        <div
+          className="mobile-nav-backdrop"
+          onClick={() => setIsMobileNavOpen(false)}
+          role="presentation"
+        >
+          <aside
+            id="primary-navigation-drawer"
+            className="mobile-nav-drawer"
+            aria-label="Workspace navigation"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mobile-nav-drawer__header">
+              <span className="mobile-nav-drawer__title">Navigation</span>
+              <button
+                type="button"
+                className="v-circle-btn"
+                style={{ width: 38, height: 38 }}
+                onClick={() => setIsMobileNavOpen(false)}
+                aria-label="Close navigation menu"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <nav className="workspace-nav" aria-label="Main navigation">
+              {NAV_GROUPS.map((group) => (
+                <div className="workspace-nav__group" key={group.label} role="group" aria-label={group.label}>
+                  <p className="workspace-nav__label">{group.label}</p>
+                  <div className="workspace-nav__items">
+                    {group.items.map(({ id, icon, label, shortcut }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          setCurrentTab(id);
+                          setIsMobileNavOpen(false);
+                        }}
+                        className="workspace-nav__item"
+                        aria-current={currentTab === id ? 'page' : undefined}
+                      >
+                        <span className="workspace-nav__item-icon" aria-hidden="true">{icon}</span>
+                        <span className="workspace-nav__item-label">{label}</span>
+                        <kbd aria-hidden="true">{shortcut}</kbd>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </nav>
+
+            <div className="workspace-sidebar__footer">
+              <button
+                type="button"
+                className="workspace-sidebar__assistant"
+                onClick={() => {
+                  setIsMobileNavOpen(false);
+                  setIsAIChatOpen(true);
+                }}
+                aria-label="Open Sam's AI assistant"
+              >
+                <img src="/icons/icon-192.png" alt="" aria-hidden="true" />
+                <span className="workspace-sidebar__assistant-copy">
+                  <span>Ask Sam</span>
+                  <small>Planning assistant</small>
+                </span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Workspace */}
-      <div className="app-workspace">
-        {/* PC Vertical Dock */}
+      <div className={`app-workspace${isPC && isSidebarPinned ? ' is-sidebar-pinned' : ''}`}>
+        {/* PC Expandable Hamburger Sidebar */}
         {isPC && (
           <PCSidebar
             currentTab={currentTab}
             onSelectTab={setCurrentTab}
             onOpenAIChat={() => setIsAIChatOpen(true)}
+            isPinned={isSidebarPinned}
+            onTogglePin={toggleSidebarPin}
           />
         )}
 

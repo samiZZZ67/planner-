@@ -177,8 +177,9 @@ export function InteractiveQuizCard({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              background: 'rgba(255, 255, 255, 0.1)',
-              color: '#ffffff',
+              background: 'var(--accent-glow)',
+              border: '1px solid var(--surface-border-bright)',
+              color: 'var(--text-primary)',
             }}
           >
             <Award size={30} />
@@ -224,8 +225,8 @@ export function InteractiveQuizCard({
               style={{
                 padding: 14,
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
+                background: 'var(--v-glass-bg-subtle)',
+                border: '1px solid var(--surface-border-bright)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, color: 'var(--text-primary)', fontSize: 13, fontWeight: 600 }}>
@@ -245,7 +246,7 @@ export function InteractiveQuizCard({
               style={{
                 padding: 14,
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.05)',
+                background: 'var(--v-glass-bg-subtle)',
                 border: '1px solid var(--v-glass-border)',
               }}
             >
@@ -264,8 +265,8 @@ export function InteractiveQuizCard({
               style={{
                 padding: 14,
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
+                background: 'var(--accent-glow)',
+                border: '1px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
@@ -330,17 +331,17 @@ export function InteractiveQuizCard({
 
   const difficultyColor =
     currentQuestion.difficulty === 'hard'
-      ? '#ffffff'
+      ? 'var(--text-primary)'
       : currentQuestion.difficulty === 'medium'
-      ? '#d4d4d8'
-      : '#a1a1aa';
+      ? 'var(--text-secondary)'
+      : 'var(--text-muted)';
 
   const difficultyBg =
     currentQuestion.difficulty === 'hard'
-      ? 'rgba(255, 255, 255, 0.15)'
+      ? 'var(--accent-glow)'
       : currentQuestion.difficulty === 'medium'
-      ? 'rgba(255, 255, 255, 0.1)'
-      : 'rgba(255, 255, 255, 0.06)';
+      ? 'var(--surface-hover)'
+      : 'var(--v-glass-bg-subtle)';
 
   return (
     <div
@@ -378,7 +379,8 @@ export function InteractiveQuizCard({
               style={{
                 fontSize: 11,
                 color: 'var(--text-muted)',
-                background: 'rgba(255,255,255,0.06)',
+                background: 'var(--v-glass-bg-subtle)',
+                border: '1px solid var(--surface-border)',
                 padding: '2px 8px',
                 borderRadius: 6,
               }}
@@ -401,7 +403,8 @@ export function InteractiveQuizCard({
         style={{
           width: '100%',
           height: 6,
-          background: 'rgba(255, 255, 255, 0.08)',
+          background: 'var(--surface-elevated)',
+          border: '1px solid var(--surface-border)',
           borderRadius: 3,
           overflow: 'hidden',
         }}
@@ -410,7 +413,7 @@ export function InteractiveQuizCard({
           style={{
             height: '100%',
             width: `${((currentIndex + 1) / totalQuestions) * 100}%`,
-            background: 'var(--text-primary, #ffffff)',
+            background: 'var(--accent)',
             transition: 'width 0.25s ease',
           }}
         />
@@ -442,20 +445,20 @@ export function InteractiveQuizCard({
 
           if (isSubmitted) {
             if (isCorrectOption) {
-              optionBorder = '#ffffff';
-              optionBg = 'rgba(255, 255, 255, 0.16)';
-              optionTextColor = '#ffffff';
+              optionBorder = 'var(--accent)';
+              optionBg = 'var(--accent-glow)';
+              optionTextColor = 'var(--text-primary)';
             } else if (isSelected && !isCorrectOption) {
-              optionBorder = 'var(--v-glass-border)';
-              optionBg = 'rgba(255, 255, 255, 0.05)';
+              optionBorder = 'var(--surface-border-bright)';
+              optionBg = 'var(--surface-elevated)';
               optionTextColor = 'var(--text-muted)';
             } else {
-              optionBg = 'rgba(255, 255, 255, 0.02)';
+              optionBg = 'var(--v-glass-bg-subtle)';
               optionTextColor = 'var(--text-muted)';
             }
           } else if (isSelected) {
-            optionBorder = 'var(--text-primary, #ffffff)';
-            optionBg = 'rgba(255, 255, 255, 0.14)';
+            optionBorder = 'var(--accent)';
+            optionBg = 'var(--accent-glow)';
           }
 
           return (
@@ -492,8 +495,9 @@ export function InteractiveQuizCard({
                     justifyContent: 'center',
                     fontWeight: 700,
                     fontSize: 11,
-                    background: isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.08)',
-                    color: isSelected ? '#000000' : 'var(--text-secondary)',
+                    background: isSelected ? 'var(--accent)' : 'var(--surface-elevated)',
+                    color: isSelected ? 'var(--ink)' : 'var(--text-secondary)',
+                    border: '1px solid var(--surface-border)',
                     flexShrink: 0,
                   }}
                 >
@@ -503,7 +507,7 @@ export function InteractiveQuizCard({
               </div>
 
               {isSubmitted && isCorrectOption && (
-                <CheckCircle2 size={18} style={{ color: '#ffffff', flexShrink: 0 }} />
+                <CheckCircle2 size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
               )}
               {isSubmitted && isSelected && !isCorrectOption && (
                 <XCircle size={18} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
@@ -519,19 +523,19 @@ export function InteractiveQuizCard({
           style={{
             padding: 16,
             borderRadius: 12,
-            background: 'rgba(255, 255, 255, 0.06)',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
+            background: 'var(--surface-elevated)',
+            border: '1px solid var(--surface-border-bright)',
             display: 'grid',
             gap: 8,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {isCurrentCorrect ? (
-              <CheckCircle2 size={18} style={{ color: '#ffffff' }} />
+              <CheckCircle2 size={18} style={{ color: 'var(--accent)' }} />
             ) : (
               <XCircle size={18} style={{ color: 'var(--text-secondary)' }} />
             )}
-            <strong style={{ fontSize: 13, color: '#ffffff' }}>
+            <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>
               {isCurrentCorrect ? 'Correct Answer! Excellent recall.' : 'Incorrect Response.'}
             </strong>
           </div>

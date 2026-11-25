@@ -345,7 +345,7 @@ describe('Telegram Book Delivery Content Structure & 7 Sections Suite', () => {
       expect(delivery.status).toBe('completed');
       expect(delivery.telegramMessageIds.length).toBeGreaterThanOrEqual(1);
       expect(dispatchedBodies.length + dispatchedDocuments.length).toBe(delivery.telegramMessageIds.length);
-      expect(dispatchedDocuments[0].filename).toBe('day1.md');
+      expect(dispatchedDocuments[0].filename).toBe('AtomicHabitsAnEasyProvenWayToBuildGoodHabits1.md');
       const doc = dispatchedDocuments[0].content;
       expect(doc).toContain('# Reading Information');
       expect(doc).toContain('- **Book:** Atomic Habits: An Easy & Proven Way to Build Good Habits');

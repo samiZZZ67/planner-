@@ -498,15 +498,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
 
   return (
     <div
+      className="v-modal-backdrop"
       style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0, 0, 0, 0.85)',
-        backdropFilter: 'blur(8px)',
         zIndex: 2000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         padding: 16,
       }}
       onClick={e => {
@@ -514,9 +508,10 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
       }}
     >
       <div
+        className="v-modal-dialog"
         style={{
-          background: 'var(--v-glass-bg, #101014)',
-          border: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.12))',
+          background: 'var(--surface)',
+          border: '1px solid var(--surface-border-bright)',
           borderRadius: 16,
           width: '98vw',
           maxWidth: 1380,
@@ -524,21 +519,21 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.7)',
-          color: 'var(--text-primary, #f1f5f9)',
+          boxShadow: 'var(--shadow-spatial)',
+          color: 'var(--text-primary)',
         }}
       >
         {/* Header */}
         <div
           style={{
             padding: '14px 20px',
-            borderBottom: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.1))',
+            borderBottom: '1px solid var(--surface-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 16,
             flexWrap: 'wrap',
-            background: 'rgba(15, 23, 42, 0.6)',
+            background: 'var(--surface-elevated)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -547,8 +542,8 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid var(--v-glass-border)',
+                background: 'var(--surface)',
+                border: '1px solid var(--surface-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -559,16 +554,16 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
                   Review Extracted Text: {currentBook.title}
                 </h3>
                 {/* Extraction status badges */}
                 {currentBook.extractionStatus === 'completed' && (
                   <span
                     style={{
-                      background: 'rgba(255, 255, 255, 0.12)',
-                      color: '#ffffff',
-                      border: '1px solid rgba(255, 255, 255, 0.3)',
+                      background: 'var(--accent-glow)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--accent)',
                       borderRadius: 12,
                       padding: '2px 8px',
                       fontSize: 11,
@@ -581,9 +576,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 {currentBook.extractionStatus === 'needs_review' && (
                   <span
                     style={{
-                      background: 'rgba(255, 255, 255, 0.08)',
-                      color: '#d4d4d8',
-                      border: '1px solid rgba(255, 255, 255, 0.25)',
+                      background: 'var(--surface)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--surface-border-bright)',
                       borderRadius: 12,
                       padding: '2px 8px',
                       fontSize: 11,
@@ -596,9 +591,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 {currentBook.extractionStatus === 'processing' && (
                   <span
                     style={{
-                      background: 'rgba(255, 255, 255, 0.08)',
-                      color: '#ffffff',
-                      border: '1px solid rgba(255, 255, 255, 0.25)',
+                      background: 'var(--accent-glow)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--surface-border-bright)',
                       borderRadius: 12,
                       padding: '2px 8px',
                       fontSize: 11,
@@ -611,9 +606,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 {currentBook.extractionStatus === 'failed' && (
                   <span
                     style={{
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      color: '#a1a1aa',
-                      border: '1px solid var(--v-glass-border)',
+                      background: 'var(--surface)',
+                      color: 'var(--text-secondary)',
+                      border: '1px solid var(--surface-border-bright)',
                       borderRadius: 12,
                       padding: '2px 8px',
                       fontSize: 11,
@@ -624,7 +619,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                   </span>
                 )}
               </div>
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted, #71717a)' }}>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
                 PDF Pages {currentBook.startPage}–{currentBook.endPage} ({totalPages} pages total) · Author: {currentBook.author || 'Unknown'}
               </p>
             </div>
@@ -649,7 +644,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                     type="button"
                     className="v-pill-btn"
                     onClick={cancelBatchExtraction}
-                    style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', gap: 6, alignItems: 'center', color: 'var(--text-secondary)', borderColor: 'var(--v-glass-border)' }}
+                    style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', gap: 6, alignItems: 'center' }}
                     title="Cancel active extraction batch"
                   >
                     <X size={13} />
@@ -662,7 +657,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
             {/* Approve Extracted Content button */}
             <button
               type="button"
-              className="v-pill-btn v-pill-btn-accent"
+              className={`v-pill-btn ${currentBook?.extractionStatus === 'completed' ? 'v-pill-btn-primary' : 'v-pill-btn-accent'}`}
               disabled={approvingAll || extractingBatch}
               onClick={() => void approveAllContent()}
               style={{
@@ -672,9 +667,6 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 display: 'inline-flex',
                 gap: 6,
                 alignItems: 'center',
-                background: currentBook?.extractionStatus === 'completed' ? 'rgba(255, 255, 255, 0.15)' : undefined,
-                borderColor: currentBook?.extractionStatus === 'completed' ? '#ffffff' : undefined,
-                color: currentBook?.extractionStatus === 'completed' ? '#ffffff' : undefined,
               }}
               title="Approve all extracted pages to enable reading plan generation and loading"
             >
@@ -685,16 +677,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
             <button
               type="button"
               onClick={onClose}
-              style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.15))',
-                borderRadius: 8,
-                padding: '6px 10px',
-                color: 'var(--text-secondary, #d4d4d8)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-              }}
+              className="v-circle-btn"
+              style={{ width: 34, height: 34 }}
+              aria-label="Close review modal"
             >
               <X size={16} />
             </button>
@@ -706,8 +691,8 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
           <div
             style={{
               padding: '8px 20px',
-              background: 'rgba(255, 255, 255, 0.08)',
-              borderBottom: '1px solid rgba(255, 255, 255, 0.15)',
+              background: 'var(--accent-glow)',
+              borderBottom: '1px solid var(--surface-border)',
               color: 'var(--text-primary)',
               fontSize: 12,
               display: 'flex',
@@ -725,14 +710,12 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 type="button"
                 disabled={extractingBatch}
                 onClick={() => void resumeBatchExtraction()}
+                className="v-pill-btn v-pill-btn-primary"
                 style={{
-                  background: 'rgba(255, 255, 255, 0.15)',
-                  border: '1px solid rgba(255, 255, 255, 0.3)',
                   borderRadius: 6,
                   padding: '3px 8px',
-                  color: '#fff',
                   fontSize: 11,
-                  cursor: 'pointer',
+                  minHeight: 28,
                 }}
               >
                 {extractingBatch ? 'Processing...' : 'Extract Next Batch'}
@@ -741,14 +724,12 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 <button
                   type="button"
                   onClick={cancelBatchExtraction}
+                  className="v-pill-btn"
                   style={{
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
                     borderRadius: 6,
                     padding: '3px 8px',
-                    color: 'var(--text-secondary)',
                     fontSize: 11,
-                    cursor: 'pointer',
+                    minHeight: 28,
                   }}
                 >
                   Cancel
@@ -763,9 +744,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
           <div
             style={{
               padding: '8px 20px',
-              background: 'rgba(255, 255, 255, 0.08)',
-              borderBottom: '1px solid rgba(255, 255, 255, 0.15)',
-              color: '#ffffff',
+              background: 'var(--accent-glow)',
+              borderBottom: '1px solid var(--surface-border)',
+              color: 'var(--text-primary)',
               fontSize: 12,
               display: 'flex',
               alignItems: 'center',
@@ -776,7 +757,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
             <button
               type="button"
               onClick={() => setNotice('')}
-              style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer' }}
             >
               <X size={14} />
             </button>
@@ -786,9 +767,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
           <div
             style={{
               padding: '8px 20px',
-              background: 'rgba(255, 255, 255, 0.08)',
-              borderBottom: '1px solid rgba(255, 255, 255, 0.15)',
-              color: '#ffffff',
+              background: 'var(--surface-elevated)',
+              borderBottom: '1px solid var(--surface-border-bright)',
+              color: 'var(--text-primary)',
               fontSize: 12,
               display: 'flex',
               alignItems: 'center',
@@ -799,7 +780,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
             <button
               type="button"
               onClick={() => setError('')}
-              style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer' }}
             >
               <X size={14} />
             </button>
@@ -810,18 +791,18 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
         <div
           style={{
             padding: '10px 20px',
-            borderBottom: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.08))',
+            borderBottom: '1px solid var(--surface-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 12,
             flexWrap: 'wrap',
-            background: 'rgba(255, 255, 255, 0.02)',
+            background: 'var(--surface)',
           }}
         >
           {/* Filter Pills */}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: 'var(--text-muted, #71717a)', marginRight: 4 }}>Filter:</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', marginRight: 4 }}>Filter:</span>
             <button
               type="button"
               onClick={() => setFilter('all')}
@@ -830,9 +811,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 borderRadius: 8,
                 fontSize: 12,
                 cursor: 'pointer',
-                border: filter === 'all' ? '1px solid #ffffff' : '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.1))',
-                background: filter === 'all' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                color: filter === 'all' ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                border: filter === 'all' ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                background: filter === 'all' ? 'var(--accent)' : 'var(--surface-elevated)',
+                color: filter === 'all' ? 'var(--ink)' : 'var(--text-secondary)',
               }}
             >
               All Pages ({summaries.length})
@@ -845,9 +826,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 borderRadius: 8,
                 fontSize: 12,
                 cursor: 'pointer',
-                border: filter === 'needs_review' ? '1px solid #ffffff' : '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.1))',
-                background: filter === 'needs_review' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                color: filter === 'needs_review' ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                border: filter === 'needs_review' ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                background: filter === 'needs_review' ? 'var(--accent)' : 'var(--surface-elevated)',
+                color: filter === 'needs_review' ? 'var(--ink)' : 'var(--text-secondary)',
               }}
             >
               Needs Review ({needsReviewCount})
@@ -860,9 +841,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 borderRadius: 8,
                 fontSize: 12,
                 cursor: 'pointer',
-                border: filter === 'ocr' ? '1px solid #ffffff' : '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.1))',
-                background: filter === 'ocr' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                color: filter === 'ocr' ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                border: filter === 'ocr' ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                background: filter === 'ocr' ? 'var(--accent)' : 'var(--surface-elevated)',
+                color: filter === 'ocr' ? 'var(--ink)' : 'var(--text-secondary)',
               }}
             >
               OCR Pages ({ocrCount})
@@ -875,9 +856,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 borderRadius: 8,
                 fontSize: 12,
                 cursor: 'pointer',
-                border: filter === 'empty' ? '1px solid #ffffff' : '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.1))',
-                background: filter === 'empty' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                color: filter === 'empty' ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                border: filter === 'empty' ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                background: filter === 'empty' ? 'var(--accent)' : 'var(--surface-elevated)',
+                color: filter === 'empty' ? 'var(--ink)' : 'var(--text-secondary)',
               }}
             >
               Empty ({emptyCount})
@@ -891,13 +872,13 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
               onClick={goToPrevPage}
               disabled={selectedPageNum <= (currentBook?.startPage || 1)}
               style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.12))',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--surface-border)',
                 borderRadius: 8,
                 padding: '5px 8px',
-                color: 'var(--text-primary, #f1f5f9)',
+                color: 'var(--text-primary)',
                 cursor: selectedPageNum <= (currentBook?.startPage || 1) ? 'not-allowed' : 'pointer',
-                opacity: selectedPageNum <= (currentBook?.startPage || 1) ? 0.4 : 1,
+                opacity: selectedPageNum <= (currentBook?.startPage || 1) ? 0.5 : 1,
                 display: 'inline-flex',
                 alignItems: 'center',
               }}
@@ -908,7 +889,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
 
             {/* Jump to page form */}
             <form onSubmit={handleJumpSubmit} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontSize: 13, color: 'var(--text-secondary, #d4d4d8)' }}>Page</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Page</span>
               <input
                 type="number"
                 min={currentBook.startPage}
@@ -920,14 +901,14 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                   width: 58,
                   padding: '4px 6px',
                   borderRadius: 6,
-                  border: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.15))',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  color: '#fff',
+                  border: '1px solid var(--surface-border)',
+                  background: 'var(--surface-elevated)',
+                  color: 'var(--text-primary)',
                   fontSize: 12,
                   textAlign: 'center',
                 }}
               />
-              <span style={{ fontSize: 13, color: 'var(--text-muted, #71717a)' }}>of {currentBook.endPage}</span>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>of {currentBook.endPage}</span>
             </form>
 
             <button
@@ -935,13 +916,13 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
               onClick={goToNextPage}
               disabled={selectedPageNum >= (currentBook?.endPage || 1)}
               style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.12))',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--surface-border)',
                 borderRadius: 8,
                 padding: '5px 8px',
-                color: 'var(--text-primary, #f1f5f9)',
+                color: 'var(--text-primary)',
                 cursor: selectedPageNum >= (currentBook?.endPage || 1) ? 'not-allowed' : 'pointer',
-                opacity: selectedPageNum >= (currentBook?.endPage || 1) ? 0.4 : 1,
+                opacity: selectedPageNum >= (currentBook?.endPage || 1) ? 0.5 : 1,
                 display: 'inline-flex',
                 alignItems: 'center',
               }}
@@ -951,15 +932,15 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
             </button>
 
             {/* View Mode Toggle */}
-            <div style={{ display: 'inline-flex', border: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.15))', borderRadius: 8, overflow: 'hidden', marginLeft: 8 }}>
+            <div style={{ display: 'inline-flex', border: '1px solid var(--surface-border)', borderRadius: 8, overflow: 'hidden', marginLeft: 8 }}>
               <button
                 type="button"
                 onClick={() => setViewMode('split')}
                 style={{
                   padding: '4px 8px',
                   fontSize: 11,
-                  background: viewMode === 'split' ? 'rgba(255, 255, 255, 0.15)' : 'none',
-                  color: viewMode === 'split' ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                  background: viewMode === 'split' ? 'var(--accent)' : 'var(--surface-elevated)',
+                  color: viewMode === 'split' ? 'var(--ink)' : 'var(--text-secondary)',
                   border: 'none',
                   cursor: 'pointer',
                 }}
@@ -972,8 +953,8 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 style={{
                   padding: '4px 8px',
                   fontSize: 11,
-                  background: viewMode === 'text' ? 'rgba(255, 255, 255, 0.15)' : 'none',
-                  color: viewMode === 'text' ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                  background: viewMode === 'text' ? 'var(--accent)' : 'var(--surface-elevated)',
+                  color: viewMode === 'text' ? 'var(--ink)' : 'var(--text-secondary)',
                   border: 'none',
                   cursor: 'pointer',
                 }}
@@ -986,8 +967,8 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 style={{
                   padding: '4px 8px',
                   fontSize: 11,
-                  background: viewMode === 'preview' ? 'rgba(255, 255, 255, 0.15)' : 'none',
-                  color: viewMode === 'preview' ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                  background: viewMode === 'preview' ? 'var(--accent)' : 'var(--surface-elevated)',
+                  color: viewMode === 'preview' ? 'var(--ink)' : 'var(--text-secondary)',
                   border: 'none',
                   cursor: 'pointer',
                 }}
@@ -1004,14 +985,14 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
           <div
             style={{
               width: 140,
-              borderRight: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.08))',
-              background: 'rgba(10, 10, 10, 0.5)',
+              borderRight: '1px solid var(--surface-border)',
+              background: 'var(--surface-elevated)',
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden',
             }}
           >
-            <div style={{ padding: '8px 10px', fontSize: 11, color: 'var(--text-muted, #71717a)', borderBottom: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.05))', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '8px 10px', fontSize: 11, color: 'var(--text-muted)', borderBottom: '1px solid var(--surface-border)', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>PAGES ({filteredSummaries.length})</span>
               {totalWindows > 1 && (
                 <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
@@ -1019,17 +1000,17 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                     type="button"
                     disabled={pageWindowIndex === 0}
                     onClick={() => setPageWindowIndex(w => Math.max(0, w - 1))}
-                    style={{ background: 'none', border: 'none', color: pageWindowIndex === 0 ? '#52525b' : '#a1a1aa', cursor: pageWindowIndex === 0 ? 'not-allowed' : 'pointer', padding: '0 2px' }}
+                    style={{ background: 'none', border: 'none', color: pageWindowIndex === 0 ? 'var(--text-dim)' : 'var(--text-secondary)', cursor: pageWindowIndex === 0 ? 'not-allowed' : 'pointer', padding: '0 2px' }}
                     title="Previous 50 pages"
                   >
                     ◀
                   </button>
-                  <span style={{ fontSize: 9 }}>{pageWindowIndex + 1}/{totalWindows}</span>
+                  <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>{pageWindowIndex + 1}/{totalWindows}</span>
                   <button
                     type="button"
                     disabled={pageWindowIndex >= totalWindows - 1}
                     onClick={() => setPageWindowIndex(w => Math.min(totalWindows - 1, w + 1))}
-                    style={{ background: 'none', border: 'none', color: pageWindowIndex >= totalWindows - 1 ? '#52525b' : '#a1a1aa', cursor: pageWindowIndex >= totalWindows - 1 ? 'not-allowed' : 'pointer', padding: '0 2px' }}
+                    style={{ background: 'none', border: 'none', color: pageWindowIndex >= totalWindows - 1 ? 'var(--text-dim)' : 'var(--text-secondary)', cursor: pageWindowIndex >= totalWindows - 1 ? 'not-allowed' : 'pointer', padding: '0 2px' }}
                     title="Next 50 pages"
                   >
                     ▶
@@ -1044,21 +1025,21 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 const isOcr = p.method === 'ocr';
                 const isEmpty = p.method === 'empty';
 
-                let badgeColor = 'rgba(255, 255, 255, 0.05)';
-                let textColor = '#d4d4d8';
+                let badgeColor = 'var(--v-glass-bg-subtle)';
+                let textColor = 'var(--text-secondary)';
                 let border = '1px solid transparent';
 
                 if (isSelected) {
-                  badgeColor = 'rgba(255, 255, 255, 0.2)';
-                  textColor = '#fff';
-                  border = '1px solid #ffffff';
+                  badgeColor = 'var(--accent)';
+                  textColor = 'var(--ink)';
+                  border = '1px solid var(--accent)';
                 } else if (isUnreviewed) {
-                  badgeColor = 'rgba(255, 255, 255, 0.08)';
-                  textColor = '#e4e4e7';
-                  border = '1px solid rgba(255, 255, 255, 0.2)';
+                  badgeColor = 'var(--surface-hover)';
+                  textColor = 'var(--text-primary)';
+                  border = '1px solid var(--surface-border-bright)';
                 } else if (isEmpty) {
-                  badgeColor = 'rgba(255, 255, 255, 0.04)';
-                  textColor = '#a1a1aa';
+                  badgeColor = 'var(--surface)';
+                  textColor = 'var(--text-muted)';
                 }
 
                 return (
@@ -1082,7 +1063,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                     title={`Page ${p.pdfPage} (${p.method})${p.requiresReview && !p.reviewedByUser ? ' - Needs Review' : ''}`}
                   >
                     <span>p. {p.pdfPage}</span>
-                    <span style={{ fontSize: 9, opacity: 0.7 }}>
+                    <span style={{ fontSize: 9, opacity: 0.8 }}>
                       {isUnreviewed ? '⚠ review' : p.method === 'ocr' ? 'ocr' : p.method === 'empty' ? 'empty' : 'clean'}
                     </span>
                   </button>
@@ -1096,8 +1077,8 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
             <div
               style={{
                 flex: viewMode === 'split' ? '1 1 50%' : '1 1 100%',
-                borderRight: viewMode === 'split' ? '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.08))' : 'none',
-                background: '#000000',
+                borderRight: viewMode === 'split' ? '1px solid var(--surface-border)' : 'none',
+                background: 'var(--bg-void)',
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
@@ -1107,12 +1088,13 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
               <div
                 style={{
                   padding: '8px 16px',
-                  borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+                  borderBottom: '1px solid var(--surface-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   fontSize: 12,
-                  color: 'var(--text-muted, #71717a)',
+                  color: 'var(--text-muted)',
+                  background: 'var(--surface)',
                 }}
               >
                 <span>Original PDF Rendering — Page {selectedPageNum}</span>
@@ -1120,11 +1102,11 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                   type="button"
                   onClick={() => setImageFit(current => (current === 'contain' ? 'full' : 'contain'))}
                   style={{
-                    background: 'none',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--surface-border)',
                     borderRadius: 6,
                     padding: '2px 8px',
-                    color: 'var(--text-secondary, #d4d4d8)',
+                    color: 'var(--text-secondary)',
                     fontSize: 11,
                     cursor: 'pointer',
                     display: 'inline-flex',
@@ -1146,11 +1128,11 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                   alignItems: imageFit === 'contain' ? 'center' : 'flex-start',
                   justifyContent: 'center',
                   padding: 16,
-                  background: '#000000',
+                  background: 'var(--bg-void)',
                 }}
               >
                 {loadingPreview ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, color: 'var(--text-muted, #71717a)' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, color: 'var(--text-muted)' }}>
                     <Loader2 size={24} className="animate-spin" />
                     <span style={{ fontSize: 13 }}>Loading page preview...</span>
                   </div>
@@ -1165,14 +1147,14 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                       width: imageFit === 'full' ? '100%' : 'auto',
                       objectFit: 'contain',
                       borderRadius: 8,
-                      boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
+                      boxShadow: 'var(--shadow-spatial)',
                       background: '#fff',
                     }}
                   />
                 ) : (
-                  <div style={{ textAlign: 'center', color: 'var(--text-muted, #71717a)', padding: 32 }}>
-                    <p style={{ margin: '0 0 6px', fontSize: 14 }}>Page {selectedPageNum} preview is not rendered yet.</p>
-                    <span style={{ fontSize: 12, opacity: 0.7 }}>Click below to render the original PDF page view on-demand.</span>
+                  <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 32 }}>
+                    <p style={{ margin: '0 0 6px', fontSize: 14, color: 'var(--text-primary)' }}>Page {selectedPageNum} preview is not rendered yet.</p>
+                    <span style={{ fontSize: 12 }}>Click below to render the original PDF page view on-demand.</span>
                     <div style={{ marginTop: 12 }}>
                       <button
                         type="button"
@@ -1198,30 +1180,31 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
-                background: 'rgba(15, 23, 42, 0.4)',
+                background: 'var(--surface)',
               }}
             >
               {/* Page Status Header */}
               <div
                 style={{
                   padding: '10px 16px',
-                  borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                  borderBottom: '1px solid var(--surface-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   gap: 8,
-                  background: 'rgba(15, 23, 42, 0.5)',
+                  background: 'var(--surface-elevated)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <strong style={{ fontSize: 14 }}>PDF Page {selectedPageNum}</strong>
+                  <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>PDF Page {selectedPageNum}</strong>
                   {currentPage && (
                     <>
                       <span
                         style={{
-                          background: currentPage.method === 'native' ? 'rgba(255, 255, 255, 0.15)' : currentPage.method === 'ocr' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.05)',
-                          color: currentPage.method === 'native' ? '#ffffff' : currentPage.method === 'ocr' ? '#d4d4d8' : '#a1a1aa',
+                          background: currentPage.method === 'native' ? 'var(--accent-glow)' : 'var(--surface)',
+                          color: currentPage.method === 'native' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                          border: '1px solid var(--surface-border)',
                           borderRadius: 6,
                           padding: '2px 8px',
                           fontSize: 11,
@@ -1231,15 +1214,15 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                         {currentPage.method === 'native' ? 'Native text' : currentPage.method === 'ocr' ? `OCR (${currentPage.confidence ? `${currentPage.confidence.toFixed(0)}%` : 'est'})` : 'Empty / Unreadable'}
                       </span>
                       {currentPage.reviewedByUser ? (
-                        <span style={{ color: '#ffffff', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600 }}>
+                        <span style={{ color: 'var(--accent)', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600 }}>
                           <CheckCircle2 size={12} /> Visually Reviewed
                         </span>
                       ) : currentPage.requiresReview ? (
-                        <span style={{ color: '#d4d4d8', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600 }}>
+                        <span style={{ color: 'var(--text-primary)', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600 }}>
                           <AlertTriangle size={12} /> Needs Visual Review
                         </span>
                       ) : (
-                        <span style={{ color: '#a1a1aa', fontSize: 11 }}>Clean</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>Clean</span>
                       )}
                     </>
                   )}
@@ -1250,11 +1233,11 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                     type="button"
                     onClick={copyTextToClipboard}
                     style={{
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      background: 'var(--surface)',
+                      border: '1px solid var(--surface-border)',
                       borderRadius: 6,
                       padding: '4px 8px',
-                      color: 'var(--text-secondary, #d4d4d8)',
+                      color: 'var(--text-secondary)',
                       fontSize: 11,
                       cursor: 'pointer',
                       display: 'inline-flex',
@@ -1263,18 +1246,18 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                     }}
                     title="Copy full page text"
                   >
-                    {copied ? <Check size={12} color="#ffffff" /> : <Copy size={12} />}
+                    {copied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
                     {copied ? 'Copied!' : 'Copy'}
                   </button>
                   <button
                     type="button"
                     onClick={togglePageVoice}
                     style={{
-                      background: isSpeakingPage ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.05)',
-                      border: `1px solid ${isSpeakingPage ? 'rgba(255, 255, 255, 0.4)' : 'rgba(255, 255, 255, 0.1)'}`,
+                      background: isSpeakingPage ? 'var(--accent)' : 'var(--surface)',
+                      border: `1px solid ${isSpeakingPage ? 'var(--accent)' : 'var(--surface-border)'}`,
                       borderRadius: 6,
                       padding: '4px 8px',
-                      color: isSpeakingPage ? '#ffffff' : 'var(--text-secondary, #d4d4d8)',
+                      color: isSpeakingPage ? 'var(--ink)' : 'var(--text-secondary)',
                       fontSize: 11,
                       cursor: 'pointer',
                       display: 'inline-flex',
@@ -1284,10 +1267,10 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                     title={isSpeakingPage ? 'Stop voice reading' : 'Read page aloud (Voice)'}
                     aria-label="Voice reading"
                   >
-                    {isSpeakingPage ? <VolumeX size={12} color="#ffffff" /> : <Volume2 size={12} />}
+                    {isSpeakingPage ? <VolumeX size={12} color="var(--ink)" /> : <Volume2 size={12} />}
                     <span>{isSpeakingPage ? 'Stop' : 'Voice'}</span>
                   </button>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted, #71717a)' }}>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {editedText.length} chars · {editedText.trim() ? editedText.trim().split(/\s+/).length : 0} words
                   </span>
                 </div>
@@ -1298,16 +1281,16 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                 <div
                   style={{
                     padding: '8px 16px',
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    borderBottom: '1px solid rgba(255, 255, 255, 0.15)',
-                    color: '#ffffff',
+                    background: 'var(--accent-glow)',
+                    borderBottom: '1px solid var(--surface-border-bright)',
+                    color: 'var(--text-primary)',
                     fontSize: 12,
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: 8,
                   }}
                 >
-                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1, color: '#ffffff' }} />
+                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1, color: 'var(--accent)' }} />
                   <div>
                     {currentPage.warnings.map((w, idx) => (
                       <div key={idx}>{w}</div>
@@ -1319,7 +1302,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
               {/* Text Editor Area */}
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
                 {loadingPage ? (
-                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #71717a)' }}>
+                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
                     <Loader2 size={24} className="animate-spin" />
                   </div>
                 ) : (
@@ -1331,9 +1314,9 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                       flex: 1,
                       width: '100%',
                       padding: '16px 20px',
-                      background: 'rgba(0, 0, 0, 0.25)',
+                      background: 'var(--surface)',
                       border: 'none',
-                      color: 'var(--text-primary, #f1f5f9)',
+                      color: 'var(--text-primary)',
                       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                       fontSize: 13,
                       lineHeight: 1.6,
@@ -1348,12 +1331,12 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
               <div
                 style={{
                   padding: '12px 16px',
-                  borderTop: '1px solid var(--v-glass-border, rgba(255, 255, 255, 0.08))',
+                  borderTop: '1px solid var(--surface-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 12,
-                  background: 'rgba(15, 23, 42, 0.5)',
+                  background: 'var(--surface-elevated)',
                 }}
               >
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -1370,7 +1353,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
 
                   <button
                     type="button"
-                    className="v-pill-btn"
+                    className={`v-pill-btn${currentPage?.reviewedByUser ? ' v-pill-btn-primary' : ''}`}
                     disabled={reviewingPage || loadingPage}
                     onClick={() => void markReviewed()}
                     style={{
@@ -1380,8 +1363,6 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                       gap: 6,
                       alignItems: 'center',
                       cursor: reviewingPage ? 'wait' : 'pointer',
-                      border: currentPage?.reviewedByUser ? '1px solid #ffffff' : undefined,
-                      color: currentPage?.reviewedByUser ? '#ffffff' : undefined,
                     }}
                     title={!editedText.trim() ? 'Approve this blank or skipped page' : 'Approve this page against the visual PDF'}
                   >
@@ -1391,7 +1372,7 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
 
                   <button
                     type="button"
-                    className="v-pill-btn v-pill-btn-accent"
+                    className={`v-pill-btn ${currentBook?.extractionStatus === 'completed' ? 'v-pill-btn-primary' : 'v-pill-btn-accent'}`}
                     disabled={approvingAll || loadingPage}
                     onClick={() => void approveAllContent()}
                     style={{
@@ -1401,9 +1382,6 @@ export function BookReviewModal({ book, isOpen, onClose, onBookUpdated }: BookRe
                       gap: 6,
                       alignItems: 'center',
                       cursor: approvingAll ? 'wait' : 'pointer',
-                      background: currentBook?.extractionStatus === 'completed' ? 'rgba(255, 255, 255, 0.15)' : undefined,
-                      borderColor: currentBook?.extractionStatus === 'completed' ? '#ffffff' : undefined,
-                      color: currentBook?.extractionStatus === 'completed' ? '#ffffff' : undefined,
                     }}
                     title="Approve all extracted pages to load or generate the study plan"
                   >

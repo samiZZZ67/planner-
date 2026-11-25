@@ -649,8 +649,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 18,
-                border: '2px solid #ffffff',
-                boxShadow: '0 0 35px rgba(255, 255, 255, 0.15)',
+                border: '1.5px solid var(--surface-border-bright)',
+                boxShadow: 'var(--shadow-spatial)',
               }}
             >
               {/* Ranking Header with Sub-Tabs */}
@@ -682,7 +682,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                 </div>
 
                 {/* Sub-tab switcher */}
-                <div style={{ display: 'flex', gap: 6, background: 'rgba(0, 0, 0, 0.3)', padding: 4, borderRadius: 12 }}>
+                <div style={{ display: 'flex', gap: 6, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', padding: 4, borderRadius: 12 }}>
                   <button
                     type="button"
                     onClick={() => setRankingSubTab('weekly')}
@@ -768,7 +768,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                           borderRadius: 8,
                           background: 'var(--v-glass-bg-card)',
                           color: 'var(--text-primary)',
-                          border: '1.5px solid #ffffff',
+                          border: '1.5px solid var(--surface-border-bright)',
                           fontSize: 12,
                           fontWeight: 700,
                           outline: 'none',
@@ -811,8 +811,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                         style={{
                           padding: '14px 18px',
                           borderRadius: 14,
-                          background: isTop3 ? 'rgba(255, 255, 255, 0.08)' : 'var(--v-glass-bg-subtle)',
-                          border: `1.5px solid ${isTop3 ? '#ffffff' : 'var(--v-glass-border-subtle)'}`,
+                          background: isTop3 ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
+                          border: `1.5px solid ${isTop3 ? 'var(--accent)' : 'var(--v-glass-border-subtle)'}`,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
@@ -898,8 +898,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                           style={{
                             padding: '14px 18px',
                             borderRadius: 14,
-                            background: isTop3 ? 'rgba(255, 255, 255, 0.08)' : 'var(--v-glass-bg-subtle)',
-                            border: `1.5px solid ${isTop3 ? '#ffffff' : 'var(--v-glass-border-subtle)'}`,
+                            background: isTop3 ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
+                            border: `1.5px solid ${isTop3 ? 'var(--accent)' : 'var(--v-glass-border-subtle)'}`,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
@@ -923,8 +923,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                                       fontWeight: 800,
                                       padding: '1px 6px',
                                       borderRadius: 4,
-                                      background: 'rgba(255, 255, 255, 0.1)',
-                                      color: 'var(--text-muted)',
+                                      background: 'var(--surface-elevated)',
+                                      color: 'var(--text-secondary)',
                                     }}
                                   >
                                     Tie
@@ -1151,8 +1151,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
 
                           {/* 2. Tasks Completed */}
                           <div style={{ padding: '12px', borderRadius: 10, background: 'var(--v-glass-bg-subtle)' }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#e4e4e7' }}>TASKS COMPLETED</div>
-                            <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, fontFamily: 'monospace' }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>TASKS COMPLETED</div>
+                            <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, fontFamily: 'monospace', color: 'var(--text-primary)' }}>
                               {day.completedTasks} of {day.totalTasks}
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
@@ -1162,8 +1162,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
 
                           {/* 3. Pomodoro Sessions */}
                           <div style={{ padding: '12px', borderRadius: 10, background: 'var(--v-glass-bg-subtle)' }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#d4d4d8' }}>POMODORO SESSIONS</div>
-                            <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, fontFamily: 'monospace' }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>POMODORO SESSIONS</div>
+                            <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, fontFamily: 'monospace', color: 'var(--text-primary)' }}>
                               {day.pomodoros} blocks
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
@@ -1173,7 +1173,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
 
                           {/* 4. Peak Focus */}
                           <div style={{ padding: '12px', borderRadius: 10, background: 'var(--v-glass-bg-subtle)' }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#a1a1aa' }}>PEAK FOCUS TASK</div>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>PEAK FOCUS TASK</div>
                             <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4, color: 'var(--text-primary)' }}>
                               {day.peakTaskName}
                             </div>
@@ -1239,11 +1239,11 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                 <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="focusHoursGlow" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#e7e7ea" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#e7e7ea" stopOpacity={0.03} />
+                      <stop offset="5%" stopColor="var(--text-primary)" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="var(--text-primary)" stopOpacity={0.05} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 5" stroke="rgba(255,255,255,.13)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 5" stroke="var(--divider)" vertical={false} />
                   <XAxis
                     dataKey="label"
                     tick={{ fill: 'var(--text-muted)', fontSize: 12, fontWeight: 600 }}
@@ -1270,17 +1270,17 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                     dataKey="tasks"
                     name="Tasks Completed"
                     yAxisId="tasks"
-                    stroke="#ffffff"
+                    stroke="var(--line-stroke)"
                     strokeWidth={2}
                     dot={({ cx = 0, cy = 0 }) => (
                       <path
                         d={`M ${cx} ${cy - 4} L ${cx + 4} ${cy} L ${cx} ${cy + 4} L ${cx - 4} ${cy} Z`}
-                        fill="#ffffff"
-                        stroke="#000000"
+                        fill="var(--accent)"
+                        stroke="var(--ink)"
                         strokeWidth={1.5}
                       />
                     )}
-                    activeDot={{ r: 5, fill: '#ffffff', stroke: '#000000', strokeWidth: 2 }}
+                    activeDot={{ r: 5, fill: 'var(--accent)', stroke: 'var(--ink)', strokeWidth: 2 }}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -1340,7 +1340,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                   <Bar
                     dataKey="tasks"
                     name="Tasks Completed"
-                    fill="#e7e7ea"
+                    fill="var(--accent)"
                     radius={[8, 8, 0, 0]}
                     maxBarSize={44}
                   />

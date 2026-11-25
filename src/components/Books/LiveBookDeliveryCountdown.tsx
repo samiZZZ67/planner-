@@ -280,12 +280,12 @@ function SingleBookDeliveryCard({
                 width: 34,
                 height: 34,
                 borderRadius: 10,
-                background: 'rgba(255, 255, 255, 0.1)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#ffffff',
+                color: 'var(--text-primary)',
               }}
             >
               {isCompleted ? <CheckCircle2 size={18} /> : <BookOpen size={18} />}
@@ -297,7 +297,7 @@ function SingleBookDeliveryCard({
                   by {book.author || 'Unknown'}
                 </span>
               </div>
-              <div style={{ fontSize: 12, color: isCompleted ? '#ffffff' : 'var(--text-muted)', marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: isCompleted ? 'var(--text-primary)' : 'var(--text-muted)', marginTop: 2 }}>
                 {scheduleInfo.statusText}
               </div>
             </div>
@@ -310,9 +310,9 @@ function SingleBookDeliveryCard({
                 padding: '3px 10px',
                 borderRadius: 999,
                 fontWeight: 600,
-                background: 'rgba(255, 255, 255, 0.1)',
-                color: isCompleted ? '#ffffff' : 'var(--text-muted)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
+                background: 'var(--surface-elevated)',
+                color: isCompleted ? 'var(--text-primary)' : 'var(--text-muted)',
+                border: '1px solid var(--surface-border-bright)',
               }}
             >
               {isCompleted ? 'Completed' : 'No Schedule'}
@@ -390,8 +390,8 @@ function SingleBookDeliveryCard({
         padding: '18px 20px',
         borderRadius: 16,
         background: 'var(--v-glass-bg-subtle)',
-        border: `1px solid ${isSubMinute ? '#ffffff' : isUrgent ? 'rgba(255, 255, 255, 0.4)' : 'var(--v-glass-border)'}`,
-        boxShadow: isSubMinute ? '0 0 20px rgba(255, 255, 255, 0.15)' : 'none',
+        border: `1px solid ${isSubMinute ? 'var(--accent)' : isUrgent ? 'var(--surface-border-bright)' : 'var(--v-glass-border)'}`,
+        boxShadow: isSubMinute ? '0 0 20px var(--accent-glow)' : 'none',
         display: 'grid',
         gap: 14,
         position: 'relative',
@@ -408,12 +408,12 @@ function SingleBookDeliveryCard({
               width: 36,
               height: 36,
               borderRadius: 10,
-              background: 'rgba(255, 255, 255, 0.1)',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--surface-border-bright)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#ffffff',
+              color: 'var(--text-primary)',
             }}
           >
             <AlarmClock
@@ -476,10 +476,10 @@ function SingleBookDeliveryCard({
       {/* Alarm-Clock Digital Display Block */}
       <div
         style={{
-          background: 'rgba(0, 0, 0, 0.35)',
+          background: 'var(--surface-elevated)',
           borderRadius: 14,
           padding: '14px 18px',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          border: '1px solid var(--surface-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -499,9 +499,9 @@ function SingleBookDeliveryCard({
                     lineHeight: 1,
                     padding: '6px 10px',
                     borderRadius: 8,
-                    background: 'rgba(255, 255, 255, 0.06)',
-                    color: '#f8fafc',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    background: 'var(--surface)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--surface-border)',
                   }}
                 >
                   {countdown.digits.days}
@@ -523,9 +523,9 @@ function SingleBookDeliveryCard({
                 lineHeight: 1,
                 padding: '6px 10px',
                 borderRadius: 8,
-                background: 'rgba(255, 255, 255, 0.06)',
-                color: '#f8fafc',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
+                background: 'var(--surface)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--surface-border)',
               }}
             >
               {countdown.digits.hours}
@@ -546,9 +546,9 @@ function SingleBookDeliveryCard({
                 lineHeight: 1,
                 padding: '6px 10px',
                 borderRadius: 8,
-                background: 'rgba(255, 255, 255, 0.06)',
-                color: '#f8fafc',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
+                background: 'var(--surface)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--surface-border)',
               }}
             >
               {countdown.digits.minutes}
@@ -569,15 +569,15 @@ function SingleBookDeliveryCard({
                 lineHeight: 1,
                 padding: '6px 10px',
                 borderRadius: 8,
-                background: isSubMinute ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.06)',
-                color: '#ffffff',
-                border: isSubMinute ? '1px solid #ffffff' : '1px solid rgba(255, 255, 255, 0.1)',
+                background: isSubMinute ? 'var(--accent-glow)' : 'var(--surface)',
+                color: 'var(--text-primary)',
+                border: isSubMinute ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
                 transition: 'all 0.2s ease',
               }}
             >
               {countdown.digits.seconds}
             </span>
-            <span style={{ fontSize: 10, color: isSubMinute ? '#ffffff' : 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <span style={{ fontSize: 10, color: isSubMinute ? 'var(--text-primary)' : 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
               Seconds
             </span>
           </div>
@@ -748,7 +748,7 @@ function SingleBookDeliveryCard({
           style={{
             padding: 14,
             borderRadius: 12,
-            background: 'rgba(0, 0, 0, 0.4)',
+            background: 'var(--surface-elevated)',
             border: '1px solid var(--v-glass-border)',
             display: 'grid',
             gap: 12,
@@ -920,12 +920,12 @@ export function LiveBookDeliveryCountdown({
               width: 40,
               height: 40,
               borderRadius: 12,
-              background: 'rgba(255, 255, 255, 0.1)',
-              border: '1px solid rgba(255, 255, 255, 0.2)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--surface-border-bright)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#ffffff',
+              color: 'var(--text-primary)',
             }}
           >
             <AlarmClock size={20} />

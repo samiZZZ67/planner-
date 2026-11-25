@@ -165,7 +165,7 @@ export function TodoListScreen({
     };
   }, [tasks, dayFreeHours]);
 
-  const budgetBarColor = budget.percentage >= 100 ? '#71717a' : budget.percentage >= 80 ? '#a1a1aa' : '#ffffff';
+  const budgetBarColor = budget.percentage >= 100 ? 'var(--text-muted)' : budget.percentage >= 80 ? 'var(--text-secondary)' : 'var(--accent)';
 
   // Daily Task Completion Progress
   const taskProgress = useMemo(() => {
@@ -183,11 +183,11 @@ export function TodoListScreen({
 
   const taskProgressBarColor =
     taskProgress.percentage === 100
-      ? '#ffffff'
+      ? 'var(--accent)'
       : taskProgress.percentage >= 60
-      ? '#d4d4d8'
+      ? 'var(--text-primary)'
       : taskProgress.percentage > 0
-      ? '#a1a1aa'
+      ? 'var(--text-secondary)'
       : 'var(--text-muted)';
 
   const handleSaveBudget = async () => {
@@ -464,7 +464,7 @@ export function TodoListScreen({
             Allocated: <strong style={{ color: budgetBarColor }}>{Math.round(budget.allocatedMinutes / 60 * 10) / 10}h</strong>
           </span>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Remaining: <strong style={{ color: budget.remainingMinutes <= 0 ? '#a1a1aa' : '#ffffff' }}>
+            Remaining: <strong style={{ color: budget.remainingMinutes <= 0 ? 'var(--text-muted)' : 'var(--text-primary)' }}>
               {Math.max(0, Math.round(budget.remainingMinutes / 60 * 10) / 10)}h
             </strong>
           </span>
@@ -684,7 +684,7 @@ export function TodoListScreen({
           >
             <div style={{
               width: 56, height: 56, borderRadius: '50%',
-              background: 'rgba(255,255,255,0.055)',
+              background: 'var(--surface-elevated)',
               border: '1px solid var(--surface-border)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               marginBottom: 4,
@@ -741,8 +741,8 @@ export function TodoListScreen({
                       width: 26,
                       height: 26,
                       borderRadius: '50%',
-                      border: `2px solid ${task.isCompleted ? '#ffffff' : 'var(--v-glass-border)'}`,
-                      background: task.isCompleted ? '#ffffff' : 'transparent',
+                      border: `2px solid ${task.isCompleted ? 'var(--accent)' : 'var(--surface-border-bright)'}`,
+                      background: task.isCompleted ? 'var(--accent)' : 'transparent',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -752,7 +752,7 @@ export function TodoListScreen({
                     }}
                     aria-label={task.isCompleted ? 'Mark incomplete' : 'Mark complete'}
                   >
-                    {task.isCompleted && <Check size={15} color="#000000" strokeWidth={3} />}
+                    {task.isCompleted && <Check size={15} color="var(--ink)" strokeWidth={3} />}
                   </button>
 
                   {/* Section Color Pip */}

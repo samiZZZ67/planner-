@@ -508,17 +508,17 @@ export function TaskFormModal({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   borderRadius: 12,
-                  borderColor: mustDo ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.08)',
-                  background: mustDo ? 'rgba(255,255,255,0.12)' : 'var(--glass-bg-light)',
-                  color: mustDo ? '#ffffff' : 'var(--text-muted)',
+                  borderColor: mustDo ? 'var(--accent)' : 'var(--surface-border)',
+                  background: mustDo ? 'var(--accent-glow)' : 'var(--glass-bg-light)',
+                  color: mustDo ? 'var(--text-primary)' : 'var(--text-muted)',
                 }}
                 aria-pressed={mustDo}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                  <Star size={14} style={{ color: mustDo ? '#ffffff' : 'currentColor', fill: mustDo ? '#ffffff' : 'none' }} />
+                  <Star size={14} style={{ color: mustDo ? 'var(--accent)' : 'currentColor', fill: mustDo ? 'var(--accent)' : 'none' }} />
                   <span>{mustDo ? 'Must-Do' : 'Normal'}</span>
                 </div>
-                <span style={{ fontSize: 10, opacity: 0.6 }}>Max 3</span>
+                <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Max 3</span>
               </button>
             </div>
           </div>
@@ -530,7 +530,7 @@ export function TaskFormModal({
                 <Clock size={12} />
                 <span>How Long Will It Take? *</span>
               </label>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'rgba(139,92,246,0.9)', fontFamily: 'monospace' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', fontFamily: 'monospace' }}>
                 {estimatedMinutes} min ({Math.round((estimatedMinutes / 60) * 10) / 10}h)
               </span>
             </div>
@@ -541,14 +541,11 @@ export function TaskFormModal({
                   key={mins}
                   type="button"
                   onClick={() => setEstimatedMinutes(mins)}
-                  className="g-btn"
+                  className={`g-btn${estimatedMinutes === mins ? ' g-btn-primary' : ''}`}
                   style={{
                     padding: '8px 0',
                     fontSize: 12,
                     textAlign: 'center',
-                    background: estimatedMinutes === mins ? 'rgba(139,92,246,0.2)' : 'var(--glass-bg-light)',
-                    borderColor: estimatedMinutes === mins ? 'rgba(139,92,246,0.45)' : 'rgba(255,255,255,0.08)',
-                    color: estimatedMinutes === mins ? 'rgba(255,255,255,0.95)' : 'var(--text-muted)',
                   }}
                 >
                   {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
@@ -572,7 +569,7 @@ export function TaskFormModal({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
               <label className="g-label" style={{ margin: 0 }}>Strategy: How Exactly Will I Do It?</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 3, background: 'rgba(20,20,24,0.8)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 3, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', borderRadius: 8 }}>
                 <button
                   type="button"
                   onClick={() => executeCommand('bold')}
@@ -612,10 +609,10 @@ export function TaskFormModal({
                         top: 30,
                         zIndex: 30,
                         padding: 8,
-                        background: 'rgba(20,20,24,0.98)',
-                        border: '1px solid rgba(255,255,255,0.12)',
+                        background: 'var(--surface)',
+                        border: '1px solid var(--surface-border-bright)',
                         borderRadius: 12,
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
+                        boxShadow: 'var(--shadow-spatial)',
                         display: 'grid',
                         gridTemplateColumns: 'repeat(4, 1fr)',
                         gap: 6,
@@ -634,7 +631,7 @@ export function TaskFormModal({
                             width: 24,
                             height: 24,
                             borderRadius: '50%',
-                            border: '1px solid rgba(255,255,255,0.2)',
+                            border: '1px solid var(--surface-border-bright)',
                             backgroundColor: c.darkHex,
                             cursor: 'pointer',
                           }}
@@ -658,9 +655,9 @@ export function TaskFormModal({
                 minHeight: 85,
                 padding: '12px 14px',
                 borderRadius: 12,
-                background: 'rgba(10, 10, 12, 0.8)',
-                border: '1px solid rgba(255,255,255,0.1)',
-                color: 'rgba(255,255,255,0.88)',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--surface-border)',
+                color: 'var(--text-primary)',
                 fontSize: 13,
                 outline: 'none',
               }}
@@ -704,25 +701,21 @@ export function TaskFormModal({
                       gap: 6,
                       background: isSelected
                         ? lvl === 'High'
-                          ? 'rgba(239,68,68,0.15)'
+                          ? 'rgba(239,68,68,0.16)'
                           : lvl === 'Medium'
-                          ? 'rgba(234,179,8,0.15)'
-                          : 'rgba(34,197,94,0.15)'
+                          ? 'rgba(234,179,8,0.16)'
+                          : 'rgba(34,197,94,0.16)'
                         : 'var(--glass-bg-light)',
                       borderColor: isSelected
                         ? lvl === 'High'
-                          ? 'rgba(239,68,68,0.5)'
+                          ? 'rgba(220,38,38,0.65)'
                           : lvl === 'Medium'
-                          ? 'rgba(234,179,8,0.5)'
-                          : 'rgba(34,197,94,0.5)'
-                        : 'rgba(255,255,255,0.08)',
+                          ? 'rgba(202,138,4,0.65)'
+                          : 'rgba(22,163,74,0.65)'
+                        : 'var(--surface-border)',
                       color: isSelected
-                        ? lvl === 'High'
-                          ? 'rgba(239,68,68,0.95)'
-                          : lvl === 'Medium'
-                          ? 'rgba(234,179,8,0.95)'
-                          : 'rgba(34,197,94,0.95)'
-                        : 'var(--text-muted)',
+                        ? 'var(--text-primary)'
+                        : 'var(--text-secondary)',
                     }}
                   >
                     {lvl === 'High' && <Flame size={13} />}
@@ -768,15 +761,15 @@ export function TaskFormModal({
                 {tags.map(t => (
                   <span
                     key={t}
-                    className="g-pill"
-                    style={{ padding: '3px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5, color: 'rgba(255,255,255,0.7)' }}
+                    className="v-status-badge"
+                    style={{ padding: '3px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-primary)' }}
                   >
-                    <Tag size={10} style={{ opacity: 0.5 }} />
+                    <Tag size={10} style={{ color: 'var(--text-muted)' }} />
                     <span>{t}</span>
                     <button
                       type="button"
                       onClick={() => removeTag(t)}
-                      style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', padding: 0, fontSize: 14 }}
+                      style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0, fontSize: 14 }}
                     >
                       &times;
                     </button>
@@ -797,7 +790,7 @@ export function TaskFormModal({
                 <button
                   type="button"
                   onClick={() => setImage(null)}
-                  style={{ background: 'none', border: 'none', color: 'rgba(239,68,68,0.8)', fontSize: 11, cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: '#dc2626', fontSize: 11, cursor: 'pointer' }}
                 >
                   Remove
                 </button>
@@ -810,8 +803,8 @@ export function TaskFormModal({
                   position: 'relative',
                   borderRadius: 14,
                   overflow: 'hidden',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  background: 'rgba(10,10,12,0.8)',
+                  border: '1px solid var(--surface-border)',
+                  background: 'var(--surface-elevated)',
                   maxHeight: 180,
                   display: 'flex',
                   alignItems: 'center',
@@ -830,18 +823,18 @@ export function TaskFormModal({
                 onClick={() => fileInputRef.current?.click()}
                 style={{
                   padding: 20,
-                  border: '1px dashed rgba(255,255,255,0.12)',
+                  border: '1px dashed var(--surface-border-bright)',
                   borderRadius: 14,
                   textAlign: 'center',
                   cursor: 'pointer',
-                  background: 'rgba(10,10,12,0.4)',
+                  background: 'var(--surface-elevated)',
                 }}
               >
-                <ImageIcon size={22} style={{ color: 'rgba(255,255,255,0.3)', margin: '0 auto 6px' }} />
-                <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
+                <ImageIcon size={22} style={{ color: 'var(--text-muted)', margin: '0 auto 6px' }} />
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>
                   Tap to upload or paste (Ctrl+V) reference screenshot
                 </p>
-                <p style={{ margin: '4px 0 0', fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>
+                <p style={{ margin: '4px 0 0', fontSize: 10, color: 'var(--text-muted)' }}>
                   Automatically resized & compressed to ~150KB
                 </p>
                 <input

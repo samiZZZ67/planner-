@@ -375,9 +375,9 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
                 borderRadius: 9999,
                 fontSize: 12,
                 fontWeight: 700,
-                border: `1.5px solid ${isWordCountValid ? 'rgba(255, 255, 255, 0.4)' : 'rgba(255, 255, 255, 0.15)'}`,
-                background: isWordCountValid ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.04)',
-                color: isWordCountValid ? '#ffffff' : 'var(--text-muted)',
+                border: `1.5px solid ${isWordCountValid ? 'var(--accent)' : 'var(--surface-border-bright)'}`,
+                background: isWordCountValid ? 'var(--accent-glow)' : 'var(--surface-elevated)',
+                color: isWordCountValid ? 'var(--text-primary)' : 'var(--text-muted)',
                 transition: 'all 0.2s',
               }}
             >
@@ -456,8 +456,8 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
               style={{
                 padding: '12px 16px',
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
+                background: 'var(--accent-glow)',
+                border: '1px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,

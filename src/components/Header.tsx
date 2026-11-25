@@ -5,7 +5,7 @@ import { useSync } from '@/lib/sync/useSync';
 import { useTimer } from '@/lib/timer/useTimer';
 import {
   WifiOff, RefreshCw, CheckCircle2, Clock, AlertTriangle,
-  Moon, Sun, Lock, Play, Pause, Square, Save, Settings,
+  Moon, Sun, Lock, Play, Pause, Square, Save, Settings, Menu, X,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -16,6 +16,10 @@ interface HeaderProps {
   onOpenAIChat?: () => void;
   onLockSession?: () => void;
   onOpenSettings?: () => void;
+  showMenuButton?: boolean;
+  isMenuOpen?: boolean;
+  onToggleMenu?: () => void;
+  menuControlsId?: string;
 }
 
 /** Format seconds as "1m 30s" or "45s" */
@@ -68,7 +72,7 @@ function SyncBadge({
           className="v-pill-btn"
           style={{
             padding: '5px 11px', fontSize: 11, minHeight: 32,
-            borderColor: 'rgba(255,255,255,0.32)', gap: 4,
+            borderColor: 'var(--surface-border-bright)', gap: 4,
             animation: 'timerPulse 2s ease-in-out infinite',
           }}
           title={sync.errorMessage || 'Save error — click Retry'}
@@ -158,6 +162,7 @@ function SyncBadge({
 export function Header({
   onOpenLogin, isPC, theme, onToggleTheme,
   onOpenAIChat, onLockSession, onOpenSettings,
+  showMenuButton, isMenuOpen, onToggleMenu, menuControlsId,
 }: HeaderProps) {
   const [avatarUrl, setAvatarUrl] = React.useState('/icons/icon-192.png');
 
@@ -173,6 +178,20 @@ export function Header({
     <header className={`app-header ${isPC ? 'is-desktop' : 'is-mobile'}`}>
       {/* ── Logo / AI Chat Trigger ── */}
       <div className="app-header__identity">
+        {showMenuButton && onToggleMenu && (
+          <button
+            type="button"
+            onClick={onToggleMenu}
+            className={`v-circle-btn header-nav-toggle${isMenuOpen ? ' active' : ''}`}
+            style={{ width: 38, height: 38 }}
+            aria-expanded={Boolean(isMenuOpen)}
+            aria-controls={menuControlsId}
+            aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            title={isMenuOpen ? 'Close menu' : 'Navigation menu'}
+          >
+            {isMenuOpen ? <X size={17} aria-hidden="true" /> : <Menu size={17} aria-hidden="true" />}
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenAIChat}

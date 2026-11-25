@@ -177,12 +177,12 @@ export function SettingsScreen({
           >
             {theme === 'dark' ? (
               <>
-                <Sun size={15} style={{ color: '#ffffff' }} />
+                <Sun size={15} style={{ color: 'currentColor' }} aria-hidden="true" />
                 <span>Switch to White Glass</span>
               </>
             ) : (
               <>
-                <Moon size={15} style={{ color: '#000000' }} />
+                <Moon size={15} style={{ color: 'currentColor' }} aria-hidden="true" />
                 <span>Switch to Dark Glass</span>
               </>
             )}

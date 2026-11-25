@@ -485,7 +485,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
               Monthly Deliverables Completion
             </span>
           </div>
-          <span style={{ fontSize: 14, fontWeight: 800, color: completionPercentage === 100 ? '#ffffff' : 'var(--accent-color)' }}>
+          <span style={{ fontSize: 14, fontWeight: 800, color: completionPercentage === 100 ? 'var(--text-primary)' : 'var(--accent-color)' }}>
             {completionPercentage}%
           </span>
         </div>
@@ -495,7 +495,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
             className="v-budget-bar-fill"
             style={{
               width: `${completionPercentage}%`,
-              background: completionPercentage === 100 ? '#ffffff' : 'var(--accent-color)',
+              background: completionPercentage === 100 ? 'var(--accent)' : 'var(--accent-color)',
             }}
           />
         </div>
@@ -545,8 +545,8 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
           <div style={{ display: 'grid', gridTemplateColumns: isPhone ? '1fr' : 'repeat(2, 1fr)', gap: 14 }}>
             <EditablePriorityCard
               title="Academic Priorities & Coursework (AASTU)"
-              icon={<BookOpen size={14} color="#ffffff" />}
-              accentColor="#ffffff"
+              icon={<BookOpen size={14} color="var(--accent)" />}
+              accentColor="var(--accent)"
               value={academicPriorities}
               onChange={val => {
                 setAcademicPriorities(val);
@@ -559,8 +559,8 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
 
             <EditablePriorityCard
               title="Video-Editing & Deep-Work Deliverables"
-              icon={<Video size={14} color="#ffffff" />}
-              accentColor="#ffffff"
+              icon={<Video size={14} color="var(--accent)" />}
+              accentColor="var(--accent)"
               value={editingTargets}
               onChange={val => {
                 setEditingTargets(val);
@@ -634,8 +634,8 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
                       width: 20,
                       height: 20,
                       borderRadius: 6,
-                      border: `2px solid ${g.completed ? '#ffffff' : 'var(--v-glass-border)'}`,
-                      background: g.completed ? '#ffffff' : 'transparent',
+                      border: `2px solid ${g.completed ? 'var(--accent)' : 'var(--surface-border-bright)'}`,
+                      background: g.completed ? 'var(--accent)' : 'transparent',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -643,7 +643,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
                       flexShrink: 0,
                     }}
                   >
-                    {g.completed && <Check size={12} color="#000000" strokeWidth={3} />}
+                    {g.completed && <Check size={12} color="var(--ink)" strokeWidth={3} />}
                   </button>
                   <span
                     style={{

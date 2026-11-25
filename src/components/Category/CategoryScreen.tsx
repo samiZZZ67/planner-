@@ -20,15 +20,15 @@ interface CategoryScreenProps {
 }
 
 const PRIORITY_COLORS: Record<PriorityLevel, string> = {
-  Low: '#71717a',
-  Medium: '#a1a1aa',
-  High: '#ffffff',
+  Low: 'var(--text-muted)',
+  Medium: 'var(--text-secondary)',
+  High: 'var(--text-primary)',
 };
 
 const STATUS_COLORS: Record<TaskStatus, string> = {
   not_started: 'var(--text-muted)',
-  in_progress: '#ffffff',
-  completed: '#d4d4d8',
+  in_progress: 'var(--accent)',
+  completed: 'var(--text-secondary)',
 };
 
 const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -607,7 +607,7 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                   <span>•</span>
                   <span>{remainingCount} remaining</span>
                   <span>•</span>
-                  <span style={{ color: remainingMinutes > 0 ? 'var(--accent-color)' : '#d4d4d8', fontWeight: 600 }}>
+                  <span style={{ color: remainingMinutes > 0 ? 'var(--accent-color)' : 'var(--text-muted)', fontWeight: 600 }}>
                     {remHrs > 0 ? `${remHrs}h ` : ''}{remMins}m focus left
                   </span>
                 </div>
@@ -766,8 +766,8 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                               width: 22,
                               height: 22,
                               borderRadius: 6,
-                              border: `2px solid ${task.isCompleted ? '#ffffff' : 'var(--v-glass-border)'}`,
-                              background: task.isCompleted ? '#ffffff' : 'transparent',
+                              border: `2px solid ${task.isCompleted ? 'var(--accent)' : 'var(--surface-border-bright)'}`,
+                              background: task.isCompleted ? 'var(--accent)' : 'transparent',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -777,7 +777,7 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                             }}
                             aria-label="Toggle complete"
                           >
-                            {task.isCompleted && <Check size={13} color="#000000" />}
+                            {task.isCompleted && <Check size={13} color="var(--ink)" />}
                           </button>
 
                           <div

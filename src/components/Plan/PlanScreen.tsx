@@ -370,8 +370,8 @@ export function PlanScreen({
       <div
         key={t.id}
         style={{
-          background: 'rgba(22, 22, 28, 0.88)',
-          border: '1px solid rgba(255, 255, 255, 0.14)',
+          background: 'var(--surface-elevated)',
+          border: '1px solid var(--surface-border)',
           borderRadius: 10,
           padding: '8px 10px',
           display: 'flex',
@@ -387,7 +387,7 @@ export function PlanScreen({
             <button
               type="button"
               onClick={event => { void withActionFeedback('Reordering task', () => handleMoveTask(t.id, 'up'), event.currentTarget); }}
-              style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', padding: 0, lineHeight: 1 }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 0, lineHeight: 1 }}
               title="Move Up"
               aria-label="Move task up"
             >
@@ -396,7 +396,7 @@ export function PlanScreen({
             <button
               type="button"
               onClick={event => { void withActionFeedback('Reordering task', () => handleMoveTask(t.id, 'down'), event.currentTarget); }}
-              style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', padding: 0, lineHeight: 1 }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 0, lineHeight: 1 }}
               title="Move Down"
               aria-label="Move task down"
             >
@@ -412,7 +412,7 @@ export function PlanScreen({
               border: 'none',
               padding: 0,
               cursor: 'pointer',
-              color: t.isCompleted ? '#ffffff' : 'rgba(255, 255, 255, 0.45)',
+              color: t.isCompleted ? 'var(--accent)' : 'var(--text-muted)',
               display: 'flex',
               alignItems: 'center',
               flexShrink: 0,
@@ -429,7 +429,7 @@ export function PlanScreen({
               flex: 1,
               fontSize: 13,
               fontWeight: 600,
-              color: t.isCompleted ? 'rgba(255, 255, 255, 0.35)' : (t.textColor || '#ffffff'),
+              color: t.isCompleted ? 'var(--text-muted)' : (t.textColor && t.textColor.toLowerCase() !== '#ffffff' && t.textColor.toLowerCase() !== '#000000' ? t.textColor : 'var(--text-primary)'),
               textDecoration: t.isCompleted ? 'line-through' : 'none',
               cursor: 'pointer',
               overflow: 'hidden',
@@ -450,9 +450,9 @@ export function PlanScreen({
                 fontSize: 9,
                 padding: '1px 5px',
                 borderRadius: 4,
-                background: 'rgba(255, 255, 255, 0.1)',
-                color: '#ffffff',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
+                background: 'var(--accent-glow)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--surface-border-bright)',
                 cursor: 'pointer',
                 flexShrink: 0,
               }}
@@ -467,9 +467,9 @@ export function PlanScreen({
             <span
               style={{
                 fontSize: 9,
-                color: sec.color,
-                background: `${sec.color}15`,
-                border: `1px solid ${sec.color}35`,
+                color: 'var(--text-secondary)',
+                background: 'var(--surface)',
+                border: '1px solid var(--surface-border)',
                 borderRadius: 4,
                 padding: '1px 5px',
                 flexShrink: 0,
@@ -487,9 +487,9 @@ export function PlanScreen({
                 fontSize: 9,
                 padding: '1px 6px',
                 borderRadius: 4,
-                background: 'rgba(255, 255, 255, 0.12)',
-                border: '1px solid rgba(255, 255, 255, 0.35)',
-                color: '#ffffff',
+                background: 'var(--accent-glow)',
+                border: '1px solid var(--accent)',
+                color: 'var(--text-primary)',
                 cursor: 'pointer',
                 fontWeight: 700,
                 display: 'inline-flex',
@@ -499,7 +499,7 @@ export function PlanScreen({
               }}
               title="Time overlap detected with another scheduled task. Click to resolve."
             >
-              <AlertTriangle size={10} style={{ color: '#ffffff' }} />
+              <AlertTriangle size={10} style={{ color: 'var(--text-primary)' }} />
               Overlap
             </span>
           )}
@@ -517,11 +517,11 @@ export function PlanScreen({
                 }
               }}
               style={{
-                background: isThisTimerActive ? 'rgba(255, 255, 255, 0.2)' : 'none',
-                border: isThisTimerActive ? '1px solid #ffffff' : 'none',
+                background: isThisTimerActive ? 'var(--accent)' : 'none',
+                border: isThisTimerActive ? '1px solid var(--accent)' : 'none',
                 borderRadius: 4,
                 padding: '2px 4px',
-                color: isThisTimerActive ? '#ffffff' : 'rgba(255,255,255,0.45)',
+                color: isThisTimerActive ? 'var(--ink)' : 'var(--text-secondary)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -538,14 +538,14 @@ export function PlanScreen({
           <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
             <button
               onClick={() => onOpenTaskModal(t)}
-              style={{ background: 'none', border: 'none', color: 'rgba(255, 255, 255, 0.35)', cursor: 'pointer', padding: 2 }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2 }}
               title="Edit Task Strategy"
             >
               <Edit2 size={12} />
             </button>
             <button
               onClick={event => { void withActionFeedback('Deleting task', () => handleDeleteTask(t.id), event.currentTarget); }}
-              style={{ background: 'none', border: 'none', color: 'rgba(239, 68, 68, 0.45)', cursor: 'pointer', padding: 2 }}
+              style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 2 }}
               title="Delete Task"
             >
               <Trash2 size={12} />
@@ -561,13 +561,13 @@ export function PlanScreen({
             justifyContent: 'space-between',
             gap: 6,
             paddingTop: 4,
-            borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+            borderTop: '1px solid var(--surface-border)',
             flexWrap: 'wrap',
           }}
         >
           {/* Quick Time Selector Buttons at Bottom */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', display: 'flex', alignItems: 'center', gap: 2, marginRight: 2 }}>
+            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 2, marginRight: 2 }}>
               <Clock size={10} />
             </span>
             {QUICK_TIMES.map(mins => {
@@ -582,9 +582,9 @@ export function PlanScreen({
                     fontWeight: 700,
                     padding: '2px 5px',
                     borderRadius: 4,
-                    border: isSelected ? '1px solid #ffffff' : '1px solid rgba(255, 255, 255, 0.1)',
-                    background: isSelected ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                    color: isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.5)',
+                    border: isSelected ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                    background: isSelected ? 'var(--accent)' : 'var(--surface)',
+                    color: isSelected ? 'var(--ink)' : 'var(--text-secondary)',
                     cursor: 'pointer',
                     transition: 'all 0.15s',
                   }}
@@ -601,9 +601,15 @@ export function PlanScreen({
             {(['High', 'Medium', 'Low'] as PriorityLevel[]).map(lvl => {
               const label = lvl === 'High' ? 'Hard' : lvl;
               const isSelected = t.priority === lvl;
-              const color = lvl === 'High' ? '#ffffff' : lvl === 'Medium' ? '#d4d4d8' : '#a1a1aa';
-              const bgColor = lvl === 'High' ? 'rgba(255,255,255,0.25)' : lvl === 'Medium' ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.08)';
-              const borderColor = lvl === 'High' ? 'rgba(255,255,255,0.6)' : lvl === 'Medium' ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.2)';
+              const color = isSelected
+                ? (lvl === 'High' ? 'var(--ink)' : 'var(--text-primary)')
+                : 'var(--text-secondary)';
+              const bgColor = isSelected
+                ? (lvl === 'High' ? 'var(--accent)' : lvl === 'Medium' ? 'var(--accent-glow)' : 'var(--surface-hover)')
+                : 'var(--surface)';
+              const borderColor = isSelected
+                ? (lvl === 'High' ? 'var(--accent)' : 'var(--surface-border-bright)')
+                : 'var(--surface-border)';
 
               return (
                 <button
@@ -615,9 +621,9 @@ export function PlanScreen({
                     fontWeight: 700,
                     padding: '2px 6px',
                     borderRadius: 4,
-                    border: isSelected ? `1px solid ${borderColor}` : '1px solid rgba(255, 255, 255, 0.1)',
-                    background: isSelected ? bgColor : 'rgba(255, 255, 255, 0.04)',
-                    color: isSelected ? color : 'rgba(255, 255, 255, 0.45)',
+                    border: `1px solid ${borderColor}`,
+                    background: bgColor,
+                    color,
                     cursor: 'pointer',
                     transition: 'all 0.15s',
                   }}
@@ -641,7 +647,7 @@ export function PlanScreen({
          ══════════════════════════════════════════════════════════════════ */}
       <div
         style={{
-          borderBottom: '2.5px solid rgba(255, 255, 255, 0.45)',
+          borderBottom: '2.5px solid var(--surface-border-bright)',
           paddingBottom: 12,
           display: 'flex',
           flexWrap: 'wrap',
@@ -652,7 +658,7 @@ export function PlanScreen({
       >
         {/* Date Selector Row */}
         <div>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 4 }}>
             DATE:
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -662,9 +668,9 @@ export function PlanScreen({
 
             <div
               className="v-pill-btn"
-              style={{ padding: '4px 12px', background: 'rgba(255,255,255,0.08)', cursor: 'pointer' }}
+              style={{ padding: '4px 12px', background: 'var(--surface-elevated)', cursor: 'pointer' }}
             >
-              <Calendar size={13} style={{ opacity: 0.7 }} />
+              <Calendar size={13} style={{ color: 'var(--text-muted)' }} />
               <input
                 type="date"
                 value={currentDate}
@@ -672,7 +678,7 @@ export function PlanScreen({
                 style={{
                   background: 'transparent',
                   border: 'none',
-                  color: '#ffffff',
+                  color: 'var(--text-primary)',
                   fontSize: 13,
                   fontWeight: 600,
                   outline: 'none',
@@ -697,35 +703,34 @@ export function PlanScreen({
               letterSpacing: '0.04em',
               margin: 0,
               lineHeight: 1,
-              color: '#ffffff',
+              color: 'var(--text-primary)',
               textTransform: 'uppercase',
-              textShadow: '0 2px 10px rgba(0,0,0,0.5)',
             }}
           >
             {dayOfWeekName}
           </h2>
           {/* Budget adjuster & progress bar */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-            <span style={{ fontSize: 11, color: isOverBudget ? '#ffffff' : 'rgba(255,255,255,0.5)', fontFamily: 'monospace' }}>
+            <span style={{ fontSize: 11, color: isOverBudget ? 'var(--text-primary)' : 'var(--text-muted)', fontFamily: 'monospace' }}>
               Planned: <strong>{totalPlannedHrs}h</strong>
             </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, padding: '2px 6px' }}>
-              <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)' }}>Budget:</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 3, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', borderRadius: 999, padding: '2px 6px' }}>
+              <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Budget:</span>
               <button
                 type="button"
                 onClick={event => { void withActionFeedback('Updating available hours', () => handleUpdateFreeHours(freeHours - 0.5), event.currentTarget); }}
-                style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', fontSize: 11, padding: '0 3px', fontWeight: 700 }}
+                style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', fontSize: 11, padding: '0 3px', fontWeight: 700 }}
                 title="Decrease budget by 0.5h"
               >
                 -
               </button>
-              <span style={{ fontSize: 11, fontWeight: 700, fontFamily: 'monospace', color: '#ffffff' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-primary)' }}>
                 {freeHours}h
               </span>
               <button
                 type="button"
                 onClick={event => { void withActionFeedback('Updating available hours', () => handleUpdateFreeHours(freeHours + 0.5), event.currentTarget); }}
-                style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', fontSize: 11, padding: '0 3px', fontWeight: 700 }}
+                style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', fontSize: 11, padding: '0 3px', fontWeight: 700 }}
                 title="Increase budget by 0.5h"
               >
                 +
@@ -735,18 +740,18 @@ export function PlanScreen({
 
           {/* Visual Budget Progress Bar */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
-            <div style={{ width: 130, height: 4, borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+            <div style={{ width: 130, height: 4, borderRadius: 999, background: 'var(--surface-border)', overflow: 'hidden' }}>
               <div
                 style={{
                   height: '100%',
                   width: `${Math.min(100, (totalPlannedHrs / (freeHours || 1)) * 100)}%`,
-                  background: isOverBudget ? 'linear-gradient(90deg, #ffffff, #d4d4d8)' : 'linear-gradient(90deg, #d4d4d8, #71717a)',
+                  background: isOverBudget ? 'var(--text-primary)' : 'var(--accent)',
                   transition: 'width 0.3s ease',
                 }}
               />
             </div>
             {isOverBudget && (
-              <span style={{ fontSize: 10, color: '#ffffff', fontWeight: 700 }}>
+              <span style={{ fontSize: 10, color: 'var(--text-primary)', fontWeight: 700 }}>
                 ⚠ OVER
               </span>
             )}
@@ -760,8 +765,8 @@ export function PlanScreen({
           className="v-card"
           style={{
             padding: '10px 16px',
-            background: 'rgba(255, 255, 255, 0.08)',
-            borderColor: 'rgba(255, 255, 255, 0.25)',
+            background: 'var(--accent-glow)',
+            borderColor: 'var(--surface-border-bright)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -770,8 +775,8 @@ export function PlanScreen({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <AlertTriangle size={16} style={{ color: '#ffffff', flexShrink: 0 }} />
-            <div style={{ fontSize: 12, color: '#ffffff' }}>
+            <AlertTriangle size={16} style={{ color: 'var(--text-primary)', flexShrink: 0 }} />
+            <div style={{ fontSize: 12, color: 'var(--text-primary)' }}>
               <strong>
                 {conflictAnalysis.timeCollisions.length > 0
                   ? `${conflictAnalysis.timeCollisions.length} Time Overlap${conflictAnalysis.timeCollisions.length > 1 ? 's' : ''}`
@@ -783,7 +788,7 @@ export function PlanScreen({
                   ? `${Math.round(conflictAnalysis.budgetOverflowMinutes / 6) / 10}h Over Focus Budget`
                   : ''}
               </strong>
-              <span style={{ color: 'rgba(255,255,255,0.7)', marginLeft: 6 }}>
+              <span style={{ color: 'var(--text-secondary)', marginLeft: 6 }}>
                 Schedule collisions detected on today&apos;s timeline.
               </span>
             </div>
@@ -791,18 +796,15 @@ export function PlanScreen({
           <button
             type="button"
             onClick={() => setShowConflictModal(true)}
-            className="v-pill-btn"
+            className="v-pill-btn v-pill-btn-primary"
             style={{
               padding: '5px 14px',
               fontSize: 11,
-              background: 'rgba(255, 255, 255, 0.15)',
-              borderColor: 'rgba(255, 255, 255, 0.4)',
-              color: '#ffffff',
               fontWeight: 700,
               gap: 5,
             }}
           >
-            <Sparkles size={12} style={{ color: '#ffffff' }} />
+            <Sparkles size={12} style={{ color: 'currentColor' }} />
             Auto-Resolve Conflicts with AI
           </button>
         </div>
@@ -814,8 +816,8 @@ export function PlanScreen({
           className="v-card"
           style={{
             padding: '10px 16px',
-            background: 'rgba(255, 255, 255, 0.08)',
-            borderColor: 'rgba(255, 255, 255, 0.25)',
+            background: 'var(--accent-glow)',
+            borderColor: 'var(--surface-border-bright)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -824,16 +826,16 @@ export function PlanScreen({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Clock size={15} style={{ color: '#ffffff', flexShrink: 0 }} />
-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.9)' }}>
-              You have <strong style={{ color: '#ffffff' }}>{prevUnfinished.length}</strong> unfinished tasks from {prevDate}.
+            <Clock size={15} style={{ color: 'var(--text-primary)', flexShrink: 0 }} />
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              You have <strong style={{ color: 'var(--text-primary)' }}>{prevUnfinished.length}</strong> unfinished tasks from {prevDate}.
             </div>
           </div>
           <button
             type="button"
             onClick={() => onOpenAutoPlan(prevDate, prevUnfinished)}
             className="v-pill-btn v-pill-btn-primary"
-            style={{ padding: '4px 12px', fontSize: 11, background: 'rgba(255, 255, 255, 0.15)', borderColor: 'rgba(255, 255, 255, 0.4)', color: '#ffffff' }}
+            style={{ padding: '4px 12px', fontSize: 11 }}
           >
             Review & Rollover →
           </button>
@@ -846,16 +848,16 @@ export function PlanScreen({
           className="v-card"
           style={{
             padding: '10px 16px',
-            background: 'rgba(255, 255, 255, 0.08)',
-            borderColor: 'rgba(255, 255, 255, 0.25)',
+            background: 'var(--surface-elevated)',
+            borderColor: 'var(--surface-border-bright)',
             display: 'flex',
             alignItems: 'center',
             gap: 10,
           }}
         >
-          <Sparkles size={15} style={{ color: '#ffffff', flexShrink: 0 }} />
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)' }}>
-            <strong>One Change Promised Yesterday:</strong> {yesterdayReflection}
+          <Sparkles size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            <strong style={{ color: 'var(--text-primary)' }}>One Change Promised Yesterday:</strong> {yesterdayReflection}
           </div>
         </div>
       )}
@@ -863,7 +865,7 @@ export function PlanScreen({
       {/* Tag Filter Bar */}
       {allTags.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
             <TagIcon size={11} /> Filter:
           </span>
           <button
@@ -874,9 +876,9 @@ export function PlanScreen({
               fontWeight: 600,
               padding: '2px 8px',
               borderRadius: 999,
-              border: !selectedTag ? '1px solid rgba(255,255,255,0.4)' : '1px solid rgba(255,255,255,0.08)',
-              background: !selectedTag ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.03)',
-              color: !selectedTag ? '#ffffff' : 'rgba(255,255,255,0.5)',
+              border: !selectedTag ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+              background: !selectedTag ? 'var(--accent)' : 'var(--surface-elevated)',
+              color: !selectedTag ? 'var(--ink)' : 'var(--text-secondary)',
               cursor: 'pointer',
             }}
           >
@@ -895,9 +897,9 @@ export function PlanScreen({
                   fontWeight: 600,
                   padding: '2px 8px',
                   borderRadius: 999,
-                  border: isSel ? '1px solid #ffffff' : '1px solid rgba(255,255,255,0.08)',
-                  background: isSel ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.03)',
-                  color: isSel ? '#ffffff' : 'rgba(255,255,255,0.5)',
+                  border: isSel ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                  background: isSel ? 'var(--accent)' : 'var(--surface-elevated)',
+                  color: isSel ? 'var(--ink)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                 }}
               >
@@ -927,25 +929,25 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
               }}
             >
               NOTES
             </div>
-            <div style={{ padding: '10px 14px', background: 'rgba(16, 16, 20, 0.75)' }}>
+            <div style={{ padding: '10px 14px', background: 'var(--surface)' }}>
               <textarea
                 value={sheetData.notes || ''}
                 onChange={e => saveSheetData({ notes: e.target.value })}
@@ -956,13 +958,13 @@ export function PlanScreen({
                   width: '100%',
                   background: 'transparent',
                   border: 'none',
-                  color: 'rgba(255, 255, 255, 0.85)',
+                  color: 'var(--text-primary)',
                   fontSize: 12,
                   lineHeight: '24px',
                   resize: 'vertical',
                   outline: 'none',
                   fontFamily: 'inherit',
-                  backgroundImage: 'repeating-linear-gradient(transparent, transparent 23px, rgba(255,255,255,0.08) 23px, rgba(255,255,255,0.08) 24px)',
+                  backgroundImage: 'repeating-linear-gradient(transparent, transparent 23px, var(--divider) 23px, var(--divider) 24px)',
                 }}
               />
             </div>
@@ -974,26 +976,26 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
               }}
             >
               TODAY&apos;S SCHEDULE
             </div>
 
-            <div style={{ padding: '8px 12px', background: 'rgba(16, 16, 20, 0.75)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ padding: '8px 12px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 6 }}>
               {SCHEDULE_HOURS.map(hour => {
                 const val = (sheetData.schedule && sheetData.schedule[hour]) || '';
                 return (
@@ -1003,7 +1005,7 @@ export function PlanScreen({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 6,
-                      borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                      borderBottom: '1px solid var(--surface-border)',
                       paddingBottom: 2,
                     }}
                   >
@@ -1011,7 +1013,7 @@ export function PlanScreen({
                       style={{
                         fontSize: 10,
                         fontFamily: 'monospace',
-                        color: 'rgba(255, 255, 255, 0.45)',
+                        color: 'var(--text-muted)',
                         width: 58,
                         flexShrink: 0,
                         textAlign: 'right',
@@ -1029,7 +1031,7 @@ export function PlanScreen({
                         flex: 1,
                         background: 'transparent',
                         border: 'none',
-                        color: '#ffffff',
+                        color: 'var(--text-primary)',
                         fontSize: 12,
                         outline: 'none',
                         padding: '2px 4px',
@@ -1039,7 +1041,7 @@ export function PlanScreen({
                       <button
                         type="button"
                         onClick={() => handleClearScheduleHour(hour)}
-                        style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', padding: 2 }}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
                         title="Clear slot"
                       >
                         <X size={11} />
@@ -1060,33 +1062,33 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 6,
               }}
             >
-              <Star size={12} style={{ color: '#ffffff', fill: '#ffffff' }} />
+              <Star size={12} style={{ color: 'var(--accent)', fill: 'var(--accent)' }} />
               <span>GOALS (TOP 3)</span>
             </div>
 
-            <div style={{ padding: '8px 10px', background: 'rgba(16, 16, 20, 0.75)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ padding: '8px 10px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 6 }}>
               {goalTasks.length === 0 ? (
-                <div style={{ padding: '6px 0', fontSize: 11, color: 'rgba(255,255,255,0.3)', fontStyle: 'italic', textAlign: 'center' }}>
+                <div style={{ padding: '6px 0', fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', textAlign: 'center' }}>
                   No top goals set for today (max 3)
                 </div>
               ) : (
@@ -1108,7 +1110,7 @@ export function PlanScreen({
                     flexDirection: 'column',
                     gap: 6,
                     marginTop: 4,
-                    borderTop: '1px dashed rgba(255,255,255,0.12)',
+                    borderTop: '1px dashed var(--surface-border-bright)',
                     paddingTop: 6,
                   }}
                 >
@@ -1119,7 +1121,7 @@ export function PlanScreen({
                       onChange={e => setNewGoalTitle(e.target.value)}
                       onFocus={handleUserTyping}
                       placeholder="+ Add Must-Do Goal..."
-                      style={{ flex: 1, background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                      style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
                     />
                     <button
                       type="submit"
@@ -1143,9 +1145,9 @@ export function PlanScreen({
                             fontSize: 9,
                             padding: '1px 4px',
                             borderRadius: 3,
-                            border: newGoalTime === m ? '1px solid #ffffff' : '1px solid rgba(255,255,255,0.08)',
-                            background: newGoalTime === m ? 'rgba(255, 255, 255, 0.2)' : 'transparent',
-                            color: newGoalTime === m ? '#ffffff' : 'rgba(255,255,255,0.4)',
+                            border: newGoalTime === m ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                            background: newGoalTime === m ? 'var(--accent)' : 'var(--surface-elevated)',
+                            color: newGoalTime === m ? 'var(--ink)' : 'var(--text-secondary)',
                             cursor: 'pointer',
                           }}
                         >
@@ -1163,9 +1165,9 @@ export function PlanScreen({
                             fontSize: 9,
                             padding: '1px 4px',
                             borderRadius: 3,
-                            border: newGoalPriority === lvl ? '1px solid #ffffff' : '1px solid rgba(255,255,255,0.08)',
-                            background: newGoalPriority === lvl ? 'rgba(255, 255, 255, 0.2)' : 'transparent',
-                            color: newGoalPriority === lvl ? '#ffffff' : 'rgba(255,255,255,0.4)',
+                            border: newGoalPriority === lvl ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                            background: newGoalPriority === lvl ? 'var(--accent)' : 'var(--surface-elevated)',
+                            color: newGoalPriority === lvl ? 'var(--ink)' : 'var(--text-secondary)',
                             cursor: 'pointer',
                           }}
                         >
@@ -1185,20 +1187,20 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1209,7 +1211,7 @@ export function PlanScreen({
               <span>NEED TO CALL</span>
             </div>
 
-            <div style={{ padding: '8px 10px', background: 'rgba(16, 16, 20, 0.75)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ padding: '8px 10px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 6 }}>
               {callTasks.map(t => renderTaskItem(t))}
 
               <form
@@ -1220,7 +1222,7 @@ export function PlanScreen({
                     setNewCallTitle('');
                   }, e.currentTarget);
                 }}
-                style={{ display: 'flex', gap: 6, marginTop: 4, borderTop: '1px dashed rgba(255,255,255,0.1)', paddingTop: 6 }}
+                style={{ display: 'flex', gap: 6, marginTop: 4, borderTop: '1px dashed var(--surface-border-bright)', paddingTop: 6 }}
               >
                 <input
                   type="text"
@@ -1228,9 +1230,9 @@ export function PlanScreen({
                   onChange={e => setNewCallTitle(e.target.value)}
                   onFocus={handleUserTyping}
                   placeholder="+ Add person to call..."
-                  style={{ flex: 1, background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                  style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
                 />
-                <button type="submit" disabled={!newCallTitle.trim()} style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer' }}>
+                <button type="submit" disabled={!newCallTitle.trim()} style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer' }}>
                   <Plus size={14} />
                 </button>
               </form>
@@ -1243,20 +1245,20 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1267,7 +1269,7 @@ export function PlanScreen({
               <span>ERRANDS TO RUN</span>
             </div>
 
-            <div style={{ padding: '8px 10px', background: 'rgba(16, 16, 20, 0.75)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ padding: '8px 10px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 6 }}>
               {errandTasks.map(t => renderTaskItem(t))}
 
               <form
@@ -1278,7 +1280,7 @@ export function PlanScreen({
                     setNewErrandTitle('');
                   }, e.currentTarget);
                 }}
-                style={{ display: 'flex', gap: 6, marginTop: 4, borderTop: '1px dashed rgba(255,255,255,0.1)', paddingTop: 6 }}
+                style={{ display: 'flex', gap: 6, marginTop: 4, borderTop: '1px dashed var(--surface-border-bright)', paddingTop: 6 }}
               >
                 <input
                   type="text"
@@ -1286,9 +1288,9 @@ export function PlanScreen({
                   onChange={e => setNewErrandTitle(e.target.value)}
                   onFocus={handleUserTyping}
                   placeholder="+ Add errand to run..."
-                  style={{ flex: 1, background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                  style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
                 />
-                <button type="submit" disabled={!newErrandTitle.trim()} style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer' }}>
+                <button type="submit" disabled={!newErrandTitle.trim()} style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer' }}>
                   <Plus size={14} />
                 </button>
               </form>
@@ -1301,20 +1303,20 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1325,9 +1327,9 @@ export function PlanScreen({
               <span>TO DO</span>
             </div>
 
-            <div style={{ padding: '8px 10px', background: 'rgba(16, 16, 20, 0.75)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ padding: '8px 10px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {todoTasks.length === 0 ? (
-                <div style={{ padding: '12px 0', fontSize: 11, color: 'rgba(255,255,255,0.3)', fontStyle: 'italic', textAlign: 'center' }}>
+                <div style={{ padding: '12px 0', fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', textAlign: 'center' }}>
                   No tasks on to-do list. Add below or configure details.
                 </div>
               ) : (
@@ -1348,7 +1350,7 @@ export function PlanScreen({
                   flexDirection: 'column',
                   gap: 8,
                   marginTop: 6,
-                  borderTop: '1px dashed rgba(255,255,255,0.12)',
+                  borderTop: '1px dashed var(--surface-border-bright)',
                   paddingTop: 8,
                 }}
               >
@@ -1359,7 +1361,7 @@ export function PlanScreen({
                     onChange={e => setNewTodoTitle(e.target.value)}
                     onFocus={handleUserTyping}
                     placeholder="+ Add new task to daily to-do..."
-                    style={{ flex: 1, background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                    style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
                   />
                   <button
                     type="submit"
@@ -1374,7 +1376,7 @@ export function PlanScreen({
                 {/* Quick Time and Hard/Med/Low Pickers */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                    <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.35)', marginRight: 2 }}>Time:</span>
+                    <span style={{ fontSize: 9, color: 'var(--text-muted)', marginRight: 2 }}>Time:</span>
                     {QUICK_TIMES.map(m => (
                       <button
                         key={m}
@@ -1385,9 +1387,9 @@ export function PlanScreen({
                           fontWeight: 700,
                           padding: '2px 5px',
                           borderRadius: 4,
-                          border: newTodoTime === m ? '1px solid #ffffff' : '1px solid rgba(255,255,255,0.1)',
-                          background: newTodoTime === m ? 'rgba(255, 255, 255, 0.25)' : 'rgba(255, 255, 255, 0.04)',
-                          color: newTodoTime === m ? '#ffffff' : 'rgba(255, 255, 255, 0.5)',
+                          border: newTodoTime === m ? '1px solid var(--accent)' : '1px solid var(--surface-border)',
+                          background: newTodoTime === m ? 'var(--accent)' : 'var(--surface-elevated)',
+                          color: newTodoTime === m ? 'var(--ink)' : 'var(--text-secondary)',
                           cursor: 'pointer',
                         }}
                       >
@@ -1397,13 +1399,19 @@ export function PlanScreen({
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                    <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.35)', marginRight: 2 }}>Difficulty:</span>
+                    <span style={{ fontSize: 9, color: 'var(--text-muted)', marginRight: 2 }}>Difficulty:</span>
                     {(['High', 'Medium', 'Low'] as PriorityLevel[]).map(lvl => {
                       const label = lvl === 'High' ? 'Hard' : lvl;
                       const isSelected = newTodoPriority === lvl;
-                      const color = lvl === 'High' ? '#ffffff' : lvl === 'Medium' ? '#d4d4d8' : '#a1a1aa';
-                      const bgColor = lvl === 'High' ? 'rgba(255,255,255,0.25)' : lvl === 'Medium' ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.08)';
-                      const borderColor = lvl === 'High' ? 'rgba(255,255,255,0.6)' : lvl === 'Medium' ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.2)';
+                      const color = isSelected
+                        ? (lvl === 'High' ? 'var(--ink)' : 'var(--text-primary)')
+                        : 'var(--text-secondary)';
+                      const bgColor = isSelected
+                        ? (lvl === 'High' ? 'var(--accent)' : lvl === 'Medium' ? 'var(--accent-glow)' : 'var(--surface-hover)')
+                        : 'var(--surface-elevated)';
+                      const borderColor = isSelected
+                        ? (lvl === 'High' ? 'var(--accent)' : 'var(--surface-border-bright)')
+                        : 'var(--surface-border)';
 
                       return (
                         <button
@@ -1415,9 +1423,9 @@ export function PlanScreen({
                             fontWeight: 700,
                             padding: '2px 6px',
                             borderRadius: 4,
-                            border: isSelected ? `1px solid ${borderColor}` : '1px solid rgba(255, 255, 255, 0.1)',
-                            background: isSelected ? bgColor : 'rgba(255, 255, 255, 0.04)',
-                            color: isSelected ? color : 'rgba(255, 255, 255, 0.45)',
+                            border: `1px solid ${borderColor}`,
+                            background: bgColor,
+                            color,
                             cursor: 'pointer',
                           }}
                         >
@@ -1440,20 +1448,20 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1463,14 +1471,14 @@ export function PlanScreen({
               <Coffee size={12} />
               <span>BREAKFAST</span>
             </div>
-            <div style={{ padding: '8px 12px', background: 'rgba(16, 16, 20, 0.75)' }}>
+            <div style={{ padding: '8px 12px', background: 'var(--surface)' }}>
               <input
                 type="text"
                 value={sheetData.breakfast || ''}
                 onChange={e => saveSheetData({ breakfast: e.target.value })}
                 onFocus={handleUserTyping}
                 placeholder="e.g. Eggs, toast & avocado"
-                style={{ width: '100%', background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                style={{ width: '100%', background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
               />
             </div>
           </div>
@@ -1481,20 +1489,20 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1504,14 +1512,14 @@ export function PlanScreen({
               <Utensils size={12} />
               <span>LUNCH</span>
             </div>
-            <div style={{ padding: '8px 12px', background: 'rgba(16, 16, 20, 0.75)' }}>
+            <div style={{ padding: '8px 12px', background: 'var(--surface)' }}>
               <input
                 type="text"
                 value={sheetData.lunch || ''}
                 onChange={e => saveSheetData({ lunch: e.target.value })}
                 onFocus={handleUserTyping}
                 placeholder="e.g. Chicken bowl & salad"
-                style={{ width: '100%', background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                style={{ width: '100%', background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
               />
             </div>
           </div>
@@ -1522,32 +1530,32 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
               }}
             >
               DINNER
             </div>
-            <div style={{ padding: '8px 12px', background: 'rgba(16, 16, 20, 0.75)' }}>
+            <div style={{ padding: '8px 12px', background: 'var(--surface)' }}>
               <input
                 type="text"
                 value={sheetData.dinner || ''}
                 onChange={e => saveSheetData({ dinner: e.target.value })}
                 onFocus={handleUserTyping}
                 placeholder="e.g. Grilled salmon & rice"
-                style={{ width: '100%', background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                style={{ width: '100%', background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
               />
             </div>
           </div>
@@ -1558,32 +1566,32 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
               }}
             >
               SNACKS
             </div>
-            <div style={{ padding: '8px 12px', background: 'rgba(16, 16, 20, 0.75)' }}>
+            <div style={{ padding: '8px 12px', background: 'var(--surface)' }}>
               <input
                 type="text"
                 value={sheetData.snacks || ''}
                 onChange={e => saveSheetData({ snacks: e.target.value })}
                 onFocus={handleUserTyping}
                 placeholder="e.g. Protein shake, fruit"
-                style={{ width: '100%', background: 'transparent', border: 'none', color: '#ffffff', fontSize: 12, outline: 'none' }}
+                style={{ width: '100%', background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12, outline: 'none' }}
               />
             </div>
           </div>
@@ -1594,20 +1602,20 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1617,7 +1625,7 @@ export function PlanScreen({
               <span>WATER ({sheetData.waterGlasses || 0}/10)</span>
             </div>
 
-            <div style={{ padding: '12px 10px', background: 'rgba(16, 16, 20, 0.75)' }}>
+            <div style={{ padding: '12px 10px', background: 'var(--surface)' }}>
               {/* Row 1: Cups 1 to 5 */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, marginBottom: 8 }}>
                 {[1, 2, 3, 4, 5].map(num => {
@@ -1631,9 +1639,9 @@ export function PlanScreen({
                         height: 42,
                         clipPath: 'polygon(10% 0%, 90% 0%, 80% 100%, 20% 100%)', // realistic tumbler cup silhouette
                         borderRadius: '2px 2px 4px 4px',
-                        border: `1.5px solid ${isFilled ? '#ffffff' : 'rgba(255,255,255,0.3)'}`,
-                        background: isFilled ? 'linear-gradient(180deg, rgba(255,255,255,0.4) 0%, rgba(200,200,200,0.8) 100%)' : 'rgba(255,255,255,0.04)',
-                        color: isFilled ? '#000000' : 'rgba(255,255,255,0.45)',
+                        border: `1.5px solid ${isFilled ? 'var(--accent)' : 'var(--surface-border-bright)'}`,
+                        background: isFilled ? 'var(--accent)' : 'var(--surface-elevated)',
+                        color: isFilled ? 'var(--ink)' : 'var(--text-secondary)',
                         fontSize: 11,
                         fontWeight: 800,
                         cursor: 'pointer',
@@ -1641,7 +1649,7 @@ export function PlanScreen({
                         alignItems: 'center',
                         justifyContent: 'center',
                         transition: 'all 0.15s ease',
-                        boxShadow: isFilled ? '0 0 10px rgba(255,255,255,0.4)' : 'none',
+                        boxShadow: isFilled ? '0 0 10px var(--accent-glow)' : 'none',
                       }}
                       title={`Glass ${num} - click to toggle`}
                     >
@@ -1664,9 +1672,9 @@ export function PlanScreen({
                         height: 42,
                         clipPath: 'polygon(10% 0%, 90% 0%, 80% 100%, 20% 100%)',
                         borderRadius: '2px 2px 4px 4px',
-                        border: `1.5px solid ${isFilled ? '#ffffff' : 'rgba(255,255,255,0.3)'}`,
-                        background: isFilled ? 'linear-gradient(180deg, rgba(255,255,255,0.4) 0%, rgba(200,200,200,0.8) 100%)' : 'rgba(255,255,255,0.04)',
-                        color: isFilled ? '#000000' : 'rgba(255,255,255,0.45)',
+                        border: `1.5px solid ${isFilled ? 'var(--accent)' : 'var(--surface-border-bright)'}`,
+                        background: isFilled ? 'var(--accent)' : 'var(--surface-elevated)',
+                        color: isFilled ? 'var(--ink)' : 'var(--text-secondary)',
                         fontSize: 11,
                         fontWeight: 800,
                         cursor: 'pointer',
@@ -1674,7 +1682,7 @@ export function PlanScreen({
                         alignItems: 'center',
                         justifyContent: 'center',
                         transition: 'all 0.15s ease',
-                        boxShadow: isFilled ? '0 0 10px rgba(255,255,255,0.4)' : 'none',
+                        boxShadow: isFilled ? '0 0 10px var(--accent-glow)' : 'none',
                       }}
                       title={`Glass ${num} - click to toggle`}
                     >
@@ -1692,25 +1700,25 @@ export function PlanScreen({
             style={{
               padding: 0,
               borderRadius: 14,
-              border: '1.5px solid rgba(255, 255, 255, 0.25)',
+              border: '1.5px solid var(--surface-border-bright)',
               overflow: 'hidden',
             }}
           >
             <div
               style={{
-                background: '#000000',
-                color: '#ffffff',
+                background: 'var(--surface-elevated)',
+                color: 'var(--text-primary)',
                 padding: '6px 12px',
                 fontSize: 11,
                 fontWeight: 900,
                 letterSpacing: '0.12em',
                 textAlign: 'center',
-                borderBottom: '1.5px solid rgba(255, 255, 255, 0.25)',
+                borderBottom: '1.5px solid var(--surface-border-bright)',
               }}
             >
               EXERCISE
             </div>
-            <div style={{ padding: '8px 12px', background: 'rgba(16, 16, 20, 0.75)' }}>
+            <div style={{ padding: '8px 12px', background: 'var(--surface)' }}>
               <textarea
                 value={sheetData.exercise || ''}
                 onChange={e => saveSheetData({ exercise: e.target.value })}
@@ -1721,7 +1729,7 @@ export function PlanScreen({
                   width: '100%',
                   background: 'transparent',
                   border: 'none',
-                  color: '#ffffff',
+                  color: 'var(--text-primary)',
                   fontSize: 12,
                   outline: 'none',
                   resize: 'vertical',

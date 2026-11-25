@@ -883,8 +883,8 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                   onClick={cancelExtraction}
                   style={{
                     padding: '8px 12px',
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    borderColor: 'rgba(255, 255, 255, 0.25)',
+                    background: 'var(--surface-elevated)',
+                    borderColor: 'var(--surface-border-bright)',
                     color: 'var(--text-secondary)',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -952,8 +952,8 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                     onClick={cancelPlanGeneration}
                     style={{
                       padding: '8px 12px',
-                      background: 'rgba(255, 255, 255, 0.08)',
-                      borderColor: 'rgba(255, 255, 255, 0.25)',
+                      background: 'var(--surface-elevated)',
+                      borderColor: 'var(--surface-border-bright)',
                       color: 'var(--text-secondary)',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -1036,7 +1036,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         ))}
       </div>
 
-      {fullBookReader && <div role="dialog" aria-modal="true" aria-label={`Full book reader: ${fullBookReader.book.title}`} style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,.82)', backdropFilter: 'blur(12px)', padding: 20, overflow: 'auto' }}>
+      {fullBookReader && <div role="dialog" aria-modal="true" aria-label={`Full book reader: ${fullBookReader.book.title}`} className="v-modal-backdrop" style={{ zIndex: 1000, display: 'block', padding: 20, overflow: 'auto' }}>
         <div style={{ maxWidth: 900, margin: '0 auto', display: 'grid', gap: 12, padding: 24, borderRadius: 24, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg)', color: 'var(--text-primary)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}><div><h2 style={{ margin: 0 }}>{fullBookReader.book.title}</h2><p style={{ margin: '6px 0 0', color: 'var(--text-muted)' }}>Full extracted source · PDF pages {fullBookReader.book.startPage}–{fullBookReader.book.endPage}</p></div><button type="button" className="v-pill-btn" aria-label="Close reader" onClick={() => setFullBookReader(null)} style={{ width: 44, height: 44, padding: 0, borderRadius: '50%' }}><X size={18} /></button></div>
           {fullBookReader.missingPages.length > 0 && <p role="status" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)' }}>Some source pages are not extracted yet: {fullBookReader.missingPages.join(', ')}. Re-run extraction to complete the book.</p>}

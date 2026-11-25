@@ -77,7 +77,7 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
           <div
             style={{
               width: 76, height: 76, borderRadius: '50%', overflow: 'hidden', padding: 4,
-              background: 'rgba(255,255,255,0.08)',
+              background: 'var(--surface-elevated)',
               border: '1.5px solid var(--surface-border-bright)',
               boxShadow: '0 0 32px var(--accent-glow)',
             }}
@@ -129,8 +129,8 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
             role="alert"
             style={{
               width: '100%', padding: '10px 14px', borderRadius: 12, marginBottom: 18,
-              background: 'rgba(255,255,255,0.07)',
-              border: '1px solid rgba(255,255,255,0.22)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--surface-border-bright)',
               color: 'var(--text-primary)', fontSize: 12.5,
               display: 'flex', alignItems: 'center', gap: 8,
             }}
@@ -186,7 +186,7 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
                 <span
                   style={{
                     width: 15, height: 15, borderRadius: '50%',
-                    border: '2px solid rgba(0,0,0,0.3)', borderTopColor: '#000',
+                    border: '2px solid color-mix(in srgb, var(--ink) 35%, transparent)', borderTopColor: 'var(--ink)',
                     display: 'inline-block', animation: 'spin 0.7s linear infinite',
                     flexShrink: 0,
                   }}

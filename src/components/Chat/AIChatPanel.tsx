@@ -814,7 +814,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
         const newSec: Section = {
           id: `sec-${crypto.randomUUID().slice(0, 8)}`,
           name: params.name || 'New Category',
-          color: params.color || '#ffffff',
+          color: params.color || 'var(--accent)',
           icon: params.icon || '🎨',
           order: sections.length,
           dailyTargetMinutes: params.dailyTargetMinutes || null,
@@ -1980,14 +1980,14 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                           <button
                             type="button"
                             onClick={() => handleSaveRename(conv.id)}
-                            style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', padding: 2 }}
+                            style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 2 }}
                           >
                             <Check size={12} />
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditingConvId(null)}
-                            style={{ background: 'none', border: 'none', color: '#71717a', cursor: 'pointer', padding: 2 }}
+                            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
                           >
                             <X size={12} />
                           </button>
@@ -1998,7 +1998,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             {conv.title}
                           </span>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, opacity: isActive ? 1 : 0.6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, opacity: isActive ? 1 : 0.75 }}>
                             <button
                               type="button"
                               onClick={e => {
@@ -2007,7 +2007,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                                 setEditingTitle(conv.title);
                               }}
                               title="Rename chat"
-                              style={{ background: 'none', border: 'none', color: '#d4d4d8', cursor: 'pointer', padding: 2 }}
+                              style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2 }}
                             >
                               <Edit2 size={11} />
                             </button>
@@ -2019,7 +2019,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                                 setConfirmDeleteConvId(conv.id);
                               }}
                               title="Delete chat"
-                              style={{ background: 'none', border: 'none', color: '#a1a1aa', cursor: 'pointer', padding: 2 }}
+                              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
                             >
                               <Trash2 size={11} />
                             </button>
@@ -2037,12 +2037,12 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
               <div
                 style={{
                   padding: '12px',
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  borderTop: '1px solid rgba(255, 255, 255, 0.2)',
+                  background: 'var(--surface-elevated)',
+                  borderTop: '1px solid var(--surface-border-bright)',
                   fontSize: 11,
                 }}
               >
-                <div style={{ color: '#ffffff', fontWeight: 600, marginBottom: 8 }}>
+                <div style={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: 8 }}>
                   Delete this conversation permanently?
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
@@ -2052,10 +2052,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     style={{
                       flex: 1,
                       padding: '4px',
-                      background: '#ffffff',
+                      background: 'var(--accent)',
                       border: 'none',
                       borderRadius: 6,
-                      color: '#000000',
+                      color: 'var(--ink)',
                       fontSize: 11,
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -2069,10 +2069,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     style={{
                       flex: 1,
                       padding: '4px',
-                      background: 'rgba(255, 255, 255, 0.1)',
-                      border: 'none',
+                      background: 'var(--surface)',
+                      border: '1px solid var(--surface-border)',
                       borderRadius: 6,
-                      color: '#fff',
+                      color: 'var(--text-primary)',
                       fontSize: 11,
                       cursor: 'pointer',
                     }}
@@ -2219,7 +2219,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#ffffff' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>
                   <Sliders size={13} />
                   <span>Neural Voice Assistant Settings</span>
                 </div>
@@ -2351,11 +2351,11 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                           }
                         }}
                         style={{
-                          background: 'rgba(255, 255, 255, 0.1)',
-                          border: '1px solid rgba(255, 255, 255, 0.3)',
+                          background: 'var(--accent-glow)',
+                          border: '1px solid var(--surface-border-bright)',
                           borderRadius: 6,
                           padding: '3px 8px',
-                          color: '#ffffff',
+                          color: 'var(--text-primary)',
                           fontSize: 10.5,
                           fontWeight: 500,
                           cursor: 'pointer',
@@ -2380,8 +2380,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                       value={voiceSpeed}
                       onChange={e => saveVoiceSettings(selectedVoiceProvider, selectedVoiceId, Number(e.target.value) || 1.0)}
                       style={{
-                        background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                        border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.18)'),
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--surface-border)',
                         color: 'var(--text-primary)',
                         borderRadius: 6,
                         padding: '4px 6px',
@@ -2397,7 +2397,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-secondary)' }} title="Typed chat never speaks automatically to conserve ElevenLabs quota. Use the Listen button or Live Voice Call to speak.">
-                    <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: '#ffffff' }} />
+                    <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)' }} />
                     <span>Typed chat: Silent (Quota protected)</span>
                   </div>
                 </div>
@@ -2420,11 +2420,11 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                         }
                       }}
                       style={{
-                        background: 'rgba(255, 255, 255, 0.15)',
-                        border: '1px solid rgba(255, 255, 255, 0.3)',
+                        background: 'var(--accent-glow)',
+                        border: '1px solid var(--surface-border-bright)',
                         borderRadius: 6,
                         padding: '4px 8px',
-                        color: '#ffffff',
+                        color: 'var(--text-primary)',
                         fontSize: 11,
                         cursor: 'pointer',
                         display: 'flex',
@@ -2443,11 +2443,11 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     aria-label="Test audio playback"
                     disabled={speechLoadingId === 'sams-ai-voice-test' || isTestingVoice}
                     style={{
-                      background: isTestingVoice ? 'rgba(255, 255, 255, 0.2)' : '#ffffff',
-                      border: 'none',
+                      background: isTestingVoice ? 'var(--surface-elevated)' : 'var(--accent)',
+                      border: isTestingVoice ? '1px solid var(--surface-border)' : 'none',
                       borderRadius: 6,
                       padding: '4px 10px',
-                      color: isTestingVoice ? '#ffffff' : '#000000',
+                      color: isTestingVoice ? 'var(--text-muted)' : 'var(--ink)',
                       fontSize: 11,
                       fontWeight: 600,
                       cursor: isTestingVoice ? 'default' : 'pointer',
@@ -2480,8 +2480,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     style={{
                       padding: '8px 10px',
                       borderRadius: 8,
-                      background: isConfigured ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid ' + (isConfigured ? 'rgba(255, 255, 255, 0.3)' : 'rgba(255, 255, 255, 0.15)'),
+                      background: isConfigured ? 'var(--accent-glow)' : 'var(--surface-elevated)',
+                      border: '1px solid ' + (isConfigured ? 'var(--surface-border-bright)' : 'var(--surface-border)'),
                       fontSize: 11,
                       display: 'flex',
                       flexDirection: 'column',
@@ -2489,7 +2489,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <strong style={{ color: isConfigured ? '#ffffff' : '#d4d4d8' }}>
+                      <strong style={{ color: isConfigured ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                         {isConfigured ? `✓ ${currentProv?.name || 'Provider'} Active` : `⚠️ ${currentProv?.name || 'Provider'} Not Configured`}
                       </strong>
                       <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
@@ -2500,19 +2500,19 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                       {currentProv?.freeTierNote}
                     </span>
                     {currentProv?.setupDocs && !isConfigured && (
-                      <span style={{ color: '#d4d4d8', fontSize: 10.5, marginTop: 2 }}>
+                      <span style={{ color: 'var(--text-secondary)', fontSize: 10.5, marginTop: 2 }}>
                         {currentProv.setupDocs}
                       </span>
                     )}
 
                     {/* ElevenLabs Key Rotation Pool Telemetry */}
                     {currentProv?.id === 'elevenlabs' && currentProv?.keyPool && (
-                      <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                      <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--surface-border)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                           <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 10.5 }}>
                             Key Rotation Pool ({currentProv.keyPool.activeKeys}/{currentProv.keyPool.totalKeys} Active)
                           </span>
-                          <span style={{ fontSize: 10, color: currentProv.keyPool.exhaustedKeys > 0 ? '#a1a1aa' : '#ffffff' }}>
+                          <span style={{ fontSize: 10, color: currentProv.keyPool.exhaustedKeys > 0 ? 'var(--text-muted)' : 'var(--accent)' }}>
                             {currentProv.keyPool.exhaustedKeys > 0
                               ? `${currentProv.keyPool.exhaustedKeys} in cooldown`
                               : 'All keys available'}
@@ -2523,10 +2523,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             {currentProv.keyPool.keys.map((k: any) => {
                               const isKeyActive = k.status === 'active';
                               const statusColor = isKeyActive
-                                ? '#ffffff'
+                                ? 'var(--text-primary)'
                                 : k.status === 'rate_limited'
-                                ? '#d4d4d8'
-                                : '#a1a1aa';
+                                ? 'var(--text-secondary)'
+                                : 'var(--text-muted)';
                               return (
                                 <div
                                   key={k.index}
@@ -2534,7 +2534,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'space-between',
-                                    background: 'rgba(0, 0, 0, 0.15)',
+                                    background: 'var(--surface)',
+                                    border: '1px solid var(--surface-border)',
                                     padding: '2px 6px',
                                     borderRadius: 4,
                                     fontSize: 10,
@@ -2597,17 +2598,11 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                   width: 64,
                   height: 64,
                   borderRadius: '50%',
-                  background:
-                    callStatus === 'speaking'
-                      ? 'radial-gradient(circle, #ffffff 0%, #71717a 70%, #27272a 100%)'
-                      : isCallMuted
-                      ? 'radial-gradient(circle, #71717a 0%, #27272a 100%)'
-                      : callStatus === 'thinking'
-                      ? 'radial-gradient(circle, #d4d4d8 0%, #71717a 70%, #27272a 100%)'
-                      : 'radial-gradient(circle, #e4e4e7 0%, #71717a 60%, #18181b 100%)',
+                  background: isCallMuted ? 'var(--surface-elevated)' : 'var(--accent)',
+                  border: '2px solid var(--surface-border-bright)',
                   boxShadow: isCallMuted
-                    ? '0 0 10px rgba(255, 255, 255, 0.1)'
-                    : '0 0 30px rgba(255, 255, 255, 0.4)',
+                    ? 'none'
+                    : '0 0 24px var(--accent-glow)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -2615,12 +2610,12 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                   transition: 'all 0.3s ease',
                 }}
               >
-                <Radio style={{ width: 28, height: 28, color: '#ffffff' }} />
+                <Radio style={{ width: 28, height: 28, color: isCallMuted ? 'var(--text-muted)' : 'var(--ink)' }} />
               </div>
 
               <div style={{ textAlign: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: isDark ? '#ffffff' : '#000000' }}>
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: isCallMuted ? '#71717a' : '#ffffff', display: 'inline-block' }} />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: isCallMuted ? 'var(--text-muted)' : 'var(--accent)', display: 'inline-block' }} />
                   <span>
                     {isCallMuted
                       ? 'Microphone Muted'
@@ -2631,7 +2626,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                       : 'Listening... (Speak naturally, silence auto-submits)'}
                   </span>
                 </div>
-                <div style={{ fontSize: 11.5, color: isDark ? '#d4d4d8' : '#52525b', marginTop: 4, maxWidth: 420, fontStyle: 'italic', wordBreak: 'break-word' }}>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4, maxWidth: 420, fontStyle: 'italic', wordBreak: 'break-word' }}>
                   {callSubtitle || 'Listening...'}
                 </div>
               </div>
@@ -2652,11 +2647,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                       startCallRecognition();
                     }
                   }}
-                  className="v-pill-btn"
+                  className={`v-pill-btn${isCallMuted ? ' v-pill-btn-primary' : ''}`}
                   style={{
-                    background: isCallMuted ? 'rgba(255, 255, 255, 0.15)' : 'var(--v-glass-bg-subtle)',
-                    borderColor: isCallMuted ? '#ffffff' : 'var(--v-glass-border-subtle)',
-                    color: isCallMuted ? '#ffffff' : 'var(--text-primary)',
                     fontSize: 11.5,
                     padding: '5px 12px',
                     gap: 5,
@@ -2672,9 +2664,6 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                   onClick={interruptCall}
                   className="v-pill-btn"
                   style={{
-                    background: 'var(--v-glass-bg-subtle)',
-                    borderColor: 'var(--v-glass-border-subtle)',
-                    color: 'var(--text-primary)',
                     fontSize: 11.5,
                     padding: '5px 12px',
                     gap: 5,
@@ -2691,9 +2680,6 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                   onClick={stopLiveVoiceCall}
                   className="v-pill-btn"
                   style={{
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    borderColor: 'rgba(255, 255, 255, 0.3)',
-                    color: '#ffffff',
                     fontSize: 11.5,
                     padding: '5px 12px',
                     gap: 5,
@@ -2768,7 +2754,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                 }}
               >
                 {/* Header Badge */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: msg.role === 'user' ? '#d4d4d8' : '#ffffff', padding: '0 4px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: msg.role === 'user' ? 'var(--text-secondary)' : 'var(--text-primary)', padding: '0 4px' }}>
                   {msg.role === 'user' ? (
                     <span>You</span>
                   ) : (
@@ -2779,14 +2765,14 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                           height: 14,
                           borderRadius: '50%',
                           overflow: 'hidden',
-                          border: '1px solid #ffffff',
+                          border: '1px solid var(--surface-border-bright)',
                         }}
                       >
                         <img src={profileAvatar} alt="Sam's AI" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       </div>
                       <span style={{ fontWeight: 600 }}>Sam’s AI</span>
                       {msg.provider && (
-                        <span style={{ fontSize: 9.5, color: '#a1a1aa' }}>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
                           · {msg.provider}
                         </span>
                       )}
@@ -2857,14 +2843,14 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                               style={{
                                 padding: '10px 14px',
                                 borderRadius: 10,
-                                background: 'rgba(255, 255, 255, 0.08)',
-                                border: '1.5px solid rgba(255, 255, 255, 0.3)',
+                                background: 'var(--accent-glow)',
+                                border: '1.5px solid var(--surface-border-bright)',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: 8,
                               }}
                             >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#ffffff' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
                                 <AlertTriangle size={14} />
                                 Confirm Action Required
                               </div>
@@ -2875,14 +2861,12 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                                 <button
                                   type="button"
                                   onClick={() => handleConfirmDelete(receipt)}
-                                  className="v-pill-btn"
+                                  className="v-pill-btn v-pill-btn-primary"
                                   style={{
                                     padding: '5px 14px',
                                     fontSize: 11.5,
                                     fontWeight: 600,
-                                    background: '#ffffff',
-                                    borderColor: '#ffffff',
-                                    color: '#000000',
+                                    minHeight: 30,
                                   }}
                                 >
                                   Confirm & Execute
@@ -2894,7 +2878,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                                   style={{
                                     padding: '5px 12px',
                                     fontSize: 11.5,
-                                    background: 'var(--v-glass-bg-subtle)',
+                                    minHeight: 30,
                                   }}
                                 >
                                   Cancel
@@ -2906,16 +2890,16 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                               style={{
                                 padding: '8px 12px',
                                 borderRadius: 8,
-                                background: 'rgba(255, 255, 255, 0.1)',
-                                border: '1px solid rgba(255, 255, 255, 0.3)',
+                                background: 'var(--accent-glow)',
+                                border: '1px solid var(--surface-border-bright)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 8,
                                 fontSize: 12,
-                                color: '#ffffff',
+                                color: 'var(--text-primary)',
                               }}
                             >
-                              <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                              <CheckCircle2 size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} />
                               <span style={{ fontWeight: 600 }}>{receipt.message}</span>
                             </div>
                           ) : receipt.status === 'cancelled' ? (
@@ -2940,13 +2924,13 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                               style={{
                                 padding: '8px 12px',
                                 borderRadius: 8,
-                                background: 'rgba(255, 255, 255, 0.08)',
-                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                background: 'var(--surface-elevated)',
+                                border: '1px solid var(--surface-border-bright)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 8,
                                 fontSize: 12,
-                                color: '#ffffff',
+                                color: 'var(--text-primary)',
                               }}
                             >
                               <AlertTriangle size={14} style={{ flexShrink: 0 }} />
@@ -2967,7 +2951,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                       {speechLoadingId === msg.id ? (
                         <span
                           style={{
-                            color: '#ffffff',
+                            color: 'var(--text-primary)',
                             fontSize: 11,
                             display: 'flex',
                             alignItems: 'center',
@@ -2986,10 +2970,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             aria-label="Retry neural voice playback"
                             title="Stop voice playback"
                             style={{
-                              background: 'rgba(255, 255, 255, 0.1)',
-                              border: '1px solid rgba(255, 255, 255, 0.2)',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--surface-border)',
                               borderRadius: 4,
-                              color: '#ffffff',
+                              color: 'var(--text-primary)',
                               fontSize: 11,
                               cursor: 'pointer',
                               display: 'flex',
@@ -3011,10 +2995,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             }}
                             title="Pause voice playback"
                             style={{
-                              background: 'rgba(255, 255, 255, 0.1)',
-                              border: '1px solid rgba(255, 255, 255, 0.2)',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--surface-border)',
                               borderRadius: 4,
-                              color: '#ffffff',
+                              color: 'var(--text-primary)',
                               fontSize: 11,
                               cursor: 'pointer',
                               display: 'flex',
@@ -3039,10 +3023,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             }}
                             title="Resume voice playback"
                             style={{
-                              background: 'rgba(255, 255, 255, 0.1)',
-                              border: '1px solid rgba(255, 255, 255, 0.2)',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--surface-border)',
                               borderRadius: 4,
-                              color: '#ffffff',
+                              color: 'var(--text-primary)',
                               fontSize: 11,
                               cursor: 'pointer',
                               display: 'flex',
@@ -3059,10 +3043,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             onClick={() => handleSpeakMessage(msg)}
                             title="Stop voice playback"
                             style={{
-                              background: 'rgba(255, 255, 255, 0.1)',
-                              border: '1px solid rgba(255, 255, 255, 0.2)',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--surface-border)',
                               borderRadius: 4,
-                              color: '#ffffff',
+                              color: 'var(--text-primary)',
                               fontSize: 11,
                               cursor: 'pointer',
                               display: 'flex',
@@ -3083,7 +3067,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: '#a1a1aa',
+                            color: 'var(--text-muted)',
                             fontSize: 11,
                             cursor: 'pointer',
                             display: 'flex',
@@ -3109,7 +3093,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                         style={{
                           background: 'none',
                           border: 'none',
-                          color: '#a1a1aa',
+                          color: 'var(--text-muted)',
                           fontSize: 11,
                           cursor: 'pointer',
                           display: 'flex',
@@ -3135,9 +3119,9 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             }}
                             title="Retry this request"
                             style={{
-                              background: 'rgba(255, 255, 255, 0.1)',
-                              border: '1px solid rgba(255, 255, 255, 0.2)',
-                              color: '#ffffff',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--surface-border)',
+                              color: 'var(--text-primary)',
                               fontSize: 11,
                               cursor: 'pointer',
                               display: 'flex',
@@ -3185,9 +3169,9 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                       <div
                         style={{
                           fontSize: 11,
-                          color: '#ffffff',
-                          background: 'rgba(255, 255, 255, 0.08)',
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
+                          color: 'var(--text-primary)',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--surface-border)',
                           borderRadius: 6,
                           padding: '4px 8px',
                           display: 'flex',
@@ -3205,9 +3189,9 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                       <div
                         style={{
                           fontSize: 11,
-                          color: '#ffffff',
-                          background: 'rgba(255, 255, 255, 0.08)',
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
+                          color: 'var(--text-primary)',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--surface-border-bright)',
                           borderRadius: 6,
                           padding: '6px 8px',
                           display: 'flex',
@@ -3224,12 +3208,13 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                             type="button"
                             onClick={() => handleSpeakMessage(msg)}
                             style={{
-                              background: 'rgba(255, 255, 255, 0.15)',
-                              border: '1px solid rgba(255, 255, 255, 0.3)',
+                              background: 'var(--accent)',
+                              border: 'none',
                               borderRadius: 4,
-                              color: '#ffffff',
+                              color: 'var(--ink)',
                               padding: '2px 6px',
                               fontSize: 10.5,
+                              fontWeight: 600,
                               cursor: 'pointer',
                             }}
                           >
@@ -3241,8 +3226,8 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                               onClick={() => handleSpeakMessage(msg, true)}
                               aria-label="Use browser voice playback"
                               style={{
-                                background: 'rgba(255, 255, 255, 0.1)',
-                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                background: 'var(--surface)',
+                                border: '1px solid var(--surface-border)',
                                 borderRadius: 4,
                                 color: 'var(--text-secondary)',
                                 padding: '2px 6px',
@@ -3284,9 +3269,9 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span className="typing-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: '#ffffff' }} />
-                  <span className="typing-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: '#d4d4d8', animationDelay: '0.2s' }} />
-                  <span className="typing-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: '#a1a1aa', animationDelay: '0.4s' }} />
+                  <span className="typing-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text-primary)' }} />
+                  <span className="typing-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text-secondary)', animationDelay: '0.2s' }} />
+                  <span className="typing-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text-muted)', animationDelay: '0.4s' }} />
                 </div>
                 <span style={{ fontStyle: 'normal', color: 'var(--text-secondary)', fontWeight: 500 }}>
                   {activityLabel || 'Thinking...'}
@@ -3299,7 +3284,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
 
           {/* ── 4. Attached Files Chips Preview ── */}
           {attachedFiles.length > 0 && (
-            <div style={{ padding: '6px 18px', background: 'rgba(0, 0, 0, 0.25)', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ padding: '6px 18px', background: 'var(--surface-elevated)', borderTop: '1px solid var(--surface-border)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {attachedFiles.map((file, idx) => (
                 <div
                   key={idx}
@@ -3309,10 +3294,10 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                     gap: 6,
                     padding: '4px 8px',
                     borderRadius: 6,
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--surface-border)',
                     fontSize: 11,
-                    color: '#ffffff',
+                    color: 'var(--text-primary)',
                   }}
                 >
                   {file.dataUrl ? (
@@ -3326,7 +3311,7 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
                   <button
                     type="button"
                     onClick={() => removeAttachment(idx)}
-                    style={{ background: 'none', border: 'none', color: '#a1a1aa', cursor: 'pointer', padding: 1 }}
+                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 1 }}
                   >
                     <X size={12} />
                   </button>
@@ -3376,14 +3361,11 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
             <button
               type="button"
               onClick={handleToggleDictation}
-              className="v-circle-btn"
+              className={`v-circle-btn${isDictating ? ' active' : ''}`}
               style={{
                 width: 36,
                 height: 36,
                 flexShrink: 0,
-                background: isDictating ? 'rgba(255, 255, 255, 0.2)' : 'transparent',
-                borderColor: isDictating ? '#ffffff' : 'var(--v-glass-border)',
-                color: isDictating ? '#ffffff' : 'var(--text-muted)',
               }}
               title={isDictating ? "Stop voice dictation" : "Speak message with voice"}
               aria-label="Voice dictation"
@@ -3422,13 +3404,11 @@ export function AIChatPanel({ isOpen, onClose, currentDate, isPhone, theme }: AI
               <button
                 type="button"
                 onClick={handleStopGeneration}
-                className="v-pill-btn"
+                className="v-pill-btn v-pill-btn-primary"
                 style={{
                   height: 38,
                   padding: '0 12px',
-                  background: 'rgba(255, 255, 255, 0.15)',
-                  borderColor: '#ffffff',
-                  color: '#ffffff',
+                  minHeight: 38,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,

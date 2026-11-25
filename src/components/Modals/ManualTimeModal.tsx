@@ -85,10 +85,10 @@ export function ManualTimeModal({ taskId, taskTitle, isOpen, onClose }: ManualTi
             <Clock size={16} style={{ color: 'rgba(139,92,246,0.9)' }} />
           </div>
           <div>
-            <h2 id="manual-time-title" className="font-bloody" style={{ fontSize: 18, margin: 0, color: 'rgba(255,255,255,0.9)' }}>
+            <h2 id="manual-time-title" className="font-bloody" style={{ fontSize: 18, margin: 0, color: 'var(--text-primary)' }}>
               Log Time Manually
             </h2>
-            <p style={{ margin: '2px 0 0', fontSize: 11, color: 'rgba(255,255,255,0.4)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--text-muted)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {taskTitle}
             </p>
           </div>
@@ -109,7 +109,7 @@ export function ManualTimeModal({ taskId, taskTitle, isOpen, onClose }: ManualTi
         </div>
 
         {/* Custom Input */}
-        <div style={{ paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+        <div style={{ paddingTop: 14, borderTop: '1px solid var(--surface-border)' }}>
           <label htmlFor="custom-minutes" className="g-label">
             Or exact minutes:
           </label>

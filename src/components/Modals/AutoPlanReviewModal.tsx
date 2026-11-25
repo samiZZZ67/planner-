@@ -104,25 +104,25 @@ export function AutoPlanReviewModal({
             <Sparkles size={18} style={{ color: 'rgba(234,179,8,0.9)' }} />
           </div>
           <div>
-            <h2 id="autoplan-title" className="font-bloody" style={{ fontSize: 20, margin: 0, color: 'rgba(255,255,255,0.9)' }}>
+            <h2 id="autoplan-title" className="font-bloody" style={{ fontSize: 20, margin: 0, color: 'var(--text-primary)' }}>
               Auto-Plan from Yesterday
             </h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
               <span>{previousDate}</span>
-              <ArrowRight size={11} style={{ color: 'rgba(139,92,246,0.8)' }} />
-              <span style={{ color: 'rgba(139,92,246,0.9)', fontWeight: 600 }}>{targetDate}</span>
+              <ArrowRight size={11} style={{ color: 'var(--accent)' }} />
+              <span style={{ color: 'var(--accent)', fontWeight: 600 }}>{targetDate}</span>
             </div>
           </div>
         </div>
 
-        <p style={{ margin: '0 0 14px', fontSize: 12, color: 'rgba(255,255,255,0.5)', lineHeight: 1.5 }}>
+        <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           Select tasks from yesterday to roll over into your plan for <b>{targetDate}</b>. You can adjust times, edit strategies, and refine each task.
         </p>
 
         {/* Task List */}
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, margin: '8px 0', paddingRight: 4 }}>
           {candidateTasks.length === 0 ? (
-            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: '24px 0' }}>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', padding: '24px 0' }}>
               No tasks found from yesterday ({previousDate}).
             </p>
           ) : (
@@ -140,30 +140,30 @@ export function AutoPlanReviewModal({
                     alignItems: 'flex-start',
                     gap: 10,
                     cursor: 'pointer',
-                    background: isChecked ? 'rgba(139,92,246,0.08)' : 'var(--glass-bg)',
-                    borderColor: isChecked ? 'rgba(139,92,246,0.35)' : 'rgba(255,255,255,0.06)',
+                    background: isChecked ? 'var(--accent-glow)' : 'var(--glass-bg)',
+                    borderColor: isChecked ? 'var(--accent)' : 'var(--surface-border)',
                   }}
                 >
                   <input
                     type="checkbox"
                     checked={isChecked}
                     onChange={() => {}}
-                    style={{ marginTop: 2, cursor: 'pointer' }}
+                    style={{ marginTop: 2, cursor: 'pointer', accentColor: 'var(--accent)' }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.88)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>
                       <span>{task.icon || sec?.icon || '📌'}</span>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{task.title}</span>
-                      {task.mustDo && <Star size={11} style={{ fill: '#ffffff', color: '#ffffff', flexShrink: 0 }} />}
+                      {task.mustDo && <Star size={11} style={{ fill: 'var(--accent)', color: 'var(--accent)', flexShrink: 0 }} />}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>
-                      <span style={{ color: sec?.color || '#ffffff' }}>{sec?.name || 'Section'}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, fontSize: 11, color: 'var(--text-muted)' }}>
+                      <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{sec?.name || 'Section'}</span>
                       <span>{task.estimatedMinutes}m est</span>
                       <span>{task.priority} Priority</span>
                       {task.isCompleted ? (
-                        <span style={{ color: 'rgba(255,255,255,0.9)' }}>(Completed)</span>
+                        <span style={{ color: 'var(--text-primary)' }}>(Completed)</span>
                       ) : (
-                        <span style={{ color: 'rgba(255,255,255,0.5)' }}>(Unfinished)</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>(Unfinished)</span>
                       )}
                     </div>
                   </div>
@@ -174,7 +174,7 @@ export function AutoPlanReviewModal({
         </div>
 
         {/* Footer actions */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)', marginTop: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, borderTop: '1px solid var(--surface-border)', marginTop: 8 }}>
           <button
             type="button"
             onClick={() => {
@@ -184,7 +184,7 @@ export function AutoPlanReviewModal({
                 setSelectedTaskIds(new Set(candidateTasks.map(t => t.id)));
               }
             }}
-            style={{ background: 'none', border: 'none', fontSize: 12, color: 'rgba(255,255,255,0.4)', cursor: 'pointer', padding: 0 }}
+            style={{ background: 'none', border: 'none', fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer', padding: 0 }}
           >
             {selectedTaskIds.size === candidateTasks.length ? 'Deselect All' : 'Select All'}
           </button>

@@ -315,9 +315,9 @@ export function BriefSchedulingModal({
               style={{
                 padding: '10px 14px',
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                color: '#ffffff',
+                background: 'var(--accent-glow)',
+                border: '1px solid var(--surface-border-bright)',
+                color: 'var(--text-primary)',
                 fontSize: 12,
                 display: 'flex',
                 alignItems: 'center',
@@ -334,9 +334,9 @@ export function BriefSchedulingModal({
               style={{
                 padding: '10px 14px',
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                color: 'var(--text-secondary)',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--surface-border-bright)',
+                color: 'var(--text-primary)',
                 fontSize: 12,
                 display: 'flex',
                 alignItems: 'center',
@@ -391,7 +391,7 @@ export function BriefSchedulingModal({
               justifyContent: 'space-between',
               padding: '10px 16px',
               borderRadius: 14,
-              background: 'rgba(255,255,255,0.03)',
+              background: 'var(--surface-elevated)',
               border: '1px solid var(--v-glass-border)',
             }}
           >
@@ -401,7 +401,7 @@ export function BriefSchedulingModal({
                   width: 10,
                   height: 10,
                   borderRadius: '50%',
-                  background: channelInfo?.canPost ? '#ffffff' : '#71717a',
+                  background: channelInfo?.canPost ? 'var(--accent)' : 'var(--text-dim)',
                 }}
               />
               <span style={{ fontSize: 12 }}>
@@ -449,10 +449,11 @@ export function BriefSchedulingModal({
                   fontSize: 11,
                   fontWeight: 600,
                   background: statusInfo?.morning.isDeliveredToday
-                    ? 'rgba(255, 255, 255, 0.15)'
-                    : 'rgba(255, 255, 255, 0.06)',
+                    ? 'var(--accent-glow)'
+                    : 'var(--surface-elevated)',
+                  border: '1px solid var(--surface-border)',
                   color: statusInfo?.morning.isDeliveredToday
-                    ? '#ffffff'
+                    ? 'var(--text-primary)'
                     : 'var(--text-muted)',
                 }}
               >
@@ -480,7 +481,7 @@ export function BriefSchedulingModal({
             </div>
 
             {/* Morning Actions */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--surface-border)' }}>
               <button
                 type="button"
                 disabled={sendingType === 'morning'}
@@ -606,10 +607,11 @@ export function BriefSchedulingModal({
                   fontSize: 11,
                   fontWeight: 600,
                   background: statusInfo?.evening.isDeliveredToday
-                    ? 'rgba(255, 255, 255, 0.15)'
-                    : 'rgba(255, 255, 255, 0.06)',
+                    ? 'var(--accent-glow)'
+                    : 'var(--surface-elevated)',
+                  border: '1px solid var(--surface-border)',
                   color: statusInfo?.evening.isDeliveredToday
-                    ? '#ffffff'
+                    ? 'var(--text-primary)'
                     : 'var(--text-muted)',
                 }}
               >
@@ -637,7 +639,7 @@ export function BriefSchedulingModal({
             </div>
 
             {/* Evening Actions */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--surface-border)' }}>
               <button
                 type="button"
                 disabled={sendingType === 'evening'}
@@ -868,12 +870,12 @@ export function BriefSchedulingModal({
                     Section {activeQuizSession.currentSectionIndex + 1}/{activeQuizSession.totalSections} · Score: {activeQuizSession.score}
                   </div>
                 </div>
-                <span style={{ color: '#ffffff', fontWeight: 600 }}>In Progress</span>
+                <span style={{ color: 'var(--accent)', fontWeight: 600 }}>In Progress</span>
               </div>
             )}
 
             {/* Quiz Actions */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--surface-border)' }}>
               <button
                 type="button"
                 disabled={savingQuiz}
@@ -920,7 +922,7 @@ export function BriefSchedulingModal({
                       style={{
                         padding: '8px 12px',
                         borderRadius: 10,
-                        background: 'rgba(255,255,255,0.02)',
+                        background: 'var(--surface-elevated)',
                         border: '1px solid var(--v-glass-border)',
                         display: 'flex',
                         alignItems: 'center',
@@ -946,8 +948,9 @@ export function BriefSchedulingModal({
                           borderRadius: 6,
                           fontSize: 10,
                           fontWeight: 600,
-                          background: d.status === 'completed' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.06)',
-                          color: d.status === 'completed' ? '#ffffff' : 'var(--text-secondary)',
+                          background: d.status === 'completed' ? 'var(--accent-glow)' : 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
+                          color: d.status === 'completed' ? 'var(--text-primary)' : 'var(--text-secondary)',
                         }}
                       >
                         {d.status}
@@ -976,7 +979,7 @@ export function BriefSchedulingModal({
           }}
         >
           <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Shield size={12} color="#ffffff" />
+            <Shield size={12} color="var(--accent)" />
             <span>Persistent Node-Cron Scheduler Active (Runs even with browser closed)</span>
           </div>
           <button

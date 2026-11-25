@@ -42,9 +42,9 @@ function calcScheduledMinutes(start: string, end: string): number {
 }
 
 const PRIORITY_COLORS: Record<PriorityLevel, string> = {
-  Low: '#71717a',
-  Medium: '#a1a1aa',
-  High: '#ffffff',
+  Low: 'var(--text-muted)',
+  Medium: 'var(--text-secondary)',
+  High: 'var(--text-primary)',
 };
 
 const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -254,7 +254,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
     onTaskAdded?.();
   };
 
-  const budgetBarColor = budgetUsedPct >= 100 ? '#71717a' : budgetUsedPct >= 80 ? '#a1a1aa' : '#ffffff';
+  const budgetBarColor = budgetUsedPct >= 100 ? 'var(--text-muted)' : budgetUsedPct >= 80 ? 'var(--text-secondary)' : 'var(--accent)';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -386,7 +386,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
             Used: <strong style={{ color: budgetBarColor }}>{Math.round(budget.allocatedMinutes / 60 * 10) / 10}h</strong>
           </span>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Free: <strong style={{ color: remainingMinutes <= 0 ? '#a1a1aa' : '#ffffff' }}>
+            Free: <strong style={{ color: remainingMinutes <= 0 ? 'var(--text-muted)' : 'var(--text-primary)' }}>
               {Math.max(0, Math.round(remainingMinutes / 60 * 10) / 10)}h
             </strong>
           </span>
@@ -652,8 +652,8 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
                     width: 20,
                     height: 20,
                     borderRadius: 6,
-                    border: `2px solid ${mustDo ? '#ffffff' : 'var(--v-glass-border)'}`,
-                    background: mustDo ? 'rgba(255,255,255,0.2)' : 'transparent',
+                    border: `2px solid ${mustDo ? 'var(--accent)' : 'var(--surface-border-bright)'}`,
+                    background: mustDo ? 'var(--accent-glow)' : 'transparent',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -676,8 +676,8 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
               margin: '0 20px 16px',
               padding: '10px 14px',
               borderRadius: 10,
-              background: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.2)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--surface-border-bright)',
               display: 'flex',
               alignItems: 'center',
               gap: 8,
