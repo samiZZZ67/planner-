@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { SmoothScrollProvider } from '@/components/Layout/SmoothScrollProvider';
+import { ScrollRevealController } from '@/components/Layout/ScrollRevealController';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -46,6 +47,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full font-body antialiased">
         <SmoothScrollProvider />
+        <ScrollRevealController />
         {children}
       </body>
     </html>

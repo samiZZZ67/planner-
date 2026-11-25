@@ -724,8 +724,8 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   }
 
   return (
-    <section style={{ display: 'grid', gap: 18 }}>
-      <header style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+    <section data-reveal-container="true" style={{ display: 'grid', gap: 18 }}>
+      <header data-scroll-reveal="true" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <BookOpen size={24} color="var(--accent-color)" />
         <div>
           <h2 style={{ margin: 0 }}>Book Reading Planner</h2>
@@ -843,10 +843,10 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         </form>
       </section>
 
-      <div className="v-card" style={{ padding: 18, display: 'grid', gap: 14 }}>
-        <h3 style={{ margin: 0 }}>Saved books</h3>
+      <div className="v-card" data-reveal-container="true" style={{ padding: 18, display: 'grid', gap: 14 }}>
+        <h3 data-scroll-reveal="true" style={{ margin: 0 }}>Saved books</h3>
         {loading ? <p style={{ color: 'var(--text-muted)' }}>Loading…</p> : books.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>No books saved yet.</p> : books.map(book => (
-          <article key={book.id} style={{ padding: 16, borderRadius: 16, border: '1px solid var(--v-glass-border)', display: 'grid', gap: 14, marginBottom: 8 }}>
+          <article key={book.id} data-scroll-reveal="true" style={{ padding: 16, borderRadius: 16, border: '1px solid var(--v-glass-border)', display: 'grid', gap: 14, marginBottom: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
               <div className={styles.savedBookTitle}>
                 <span className={styles.savedBookIcon} aria-hidden="true"><BookOpen size={19} /></span>
@@ -1133,7 +1133,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
               </div>
             )}
             {assignmentsByBook[book.id]?.map(assignment => (
-              <section key={assignment.id} style={{ border: '1px solid var(--v-glass-border)', borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
+              <section key={assignment.id} data-scroll-reveal="true" style={{ border: '1px solid var(--v-glass-border)', borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
                 <strong>Day {assignment.dayNumber}{assignment.sectionNumber ? ` · Part ${assignment.sectionNumber}` : ''} · {assignment.scheduledDate} · PDF pages {assignment.startPdfPage}–{assignment.endPdfPage}</strong>
                 <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>{assignment.status} · estimated {assignment.estimatedMinutes} minutes · original text remains in extracted pages</span>
                 <div style={{ display: 'grid', gap: 5 }}>{assignment.concepts.map((concept, index) => <div key={`${assignment.id}-${index}`} style={{ fontSize: 13 }}><strong>{concept.title}</strong><div style={{ color: 'var(--text-secondary)' }}>{concept.concept}</div></div>)}</div>
@@ -1169,21 +1169,21 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                       <button type="button" className="v-pill-btn" disabled={fullBookReaderLoadingId === book.id} onClick={() => void openFullBookReader(book)} style={{ padding: '8px 12px' }}>{fullBookReaderLoadingId === book.id ? 'Loading full book...' : 'Read full book'}</button>
                       <button type="button" className="v-pill-btn" onClick={() => void openOriginalPdf(book, assignment.startPdfPage)} style={{ padding: '8px 12px' }}>Open original PDF at page {assignment.startPdfPage}</button>
                     </div>
-                    {detail.originalPages.map(page => <section key={page.pdfPage} style={{ border: '1px solid var(--v-glass-border)', borderRadius: 10, padding: 10 }}>
+                    {detail.originalPages.map(page => <section key={page.pdfPage} data-scroll-reveal="true" style={{ border: '1px solid var(--v-glass-border)', borderRadius: 10, padding: 10 }}>
                       <strong style={{ fontSize: 12 }}>Original PDF page {page.pdfPage}{page.method === 'ocr' ? (page.requiresReview && !page.reviewedByUser ? ' (OCR, review required)' : page.reviewedByUser ? ' (OCR, reviewed)' : ' (OCR)') : ''}</strong>
-                      {previewUrls[`${book.id}:${page.pdfPage}`] && <img src={previewUrls[`${book.id}:${page.pdfPage}`]} alt={`Visual preview of original PDF page ${page.pdfPage}`} style={{ display: 'block', width: '100%', maxHeight: 600, objectFit: 'contain', marginTop: 8, borderRadius: 8, background: '#fff' }} />}
+                      {previewUrls[`${book.id}:${page.pdfPage}`] && <img data-scroll-reveal="true" src={previewUrls[`${book.id}:${page.pdfPage}`]} alt={`Visual preview of original PDF page ${page.pdfPage}`} style={{ display: 'block', width: '100%', maxHeight: 600, objectFit: 'contain', marginTop: 8, borderRadius: 8, background: '#fff' }} />}
                       <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '8px 0 0', font: '13px/1.6 ui-monospace,Consolas,monospace' }}>{page.text}</pre>
                     </section>)}
                     {!!detail.missingPages?.length && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)', color: 'var(--text-secondary)' }}>Extraction is incomplete for PDF pages {detail.missingPages.join(', ')}. The displayed source is partial; re-run extraction before studying or publishing this unit.</p>}
                     {!!unreviewedOcrPages.length && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)', color: 'var(--text-secondary)' }}>Review OCR source pages {unreviewedOcrPages.join(', ')} before preparing study materials.</p>}
-                    {sourceComplete && !pkg ? <button type="button" className="v-pill-btn" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '9px 15px' }}>{learningPackageLoadingId === assignment.id ? 'Preparing study unit...' : 'Prepare concept study unit'}</button> : sourceComplete && pkg ? <div style={{ display: 'grid', gap: 12, padding: 16, border: '1px solid var(--v-glass-border)', borderRadius: 18, background: 'var(--v-glass-bg-subtle)' }}>
+                    {sourceComplete && !pkg ? <button type="button" className="v-pill-btn" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '9px 15px' }}>{learningPackageLoadingId === assignment.id ? 'Preparing study unit...' : 'Prepare concept study unit'}</button> : sourceComplete && pkg ? <div data-reveal-container="true" style={{ display: 'grid', gap: 12, padding: 16, border: '1px solid var(--v-glass-border)', borderRadius: 18, background: 'var(--v-glass-bg-subtle)' }}>
                       <button type="button" className="v-pill-btn" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '8px 12px' }}>{learningPackageLoadingId === assignment.id ? 'Refreshing...' : 'Refresh study material'}</button>
-                      <h4 style={{ margin: 0 }}>2. Study summary</h4><p style={{ margin: 0, lineHeight: 1.65 }}>{pkg.summary}</p>
-                      <h4 style={{ margin: '6px 0 0' }}>3. Definitions</h4>{pkg.definitions?.length ? pkg.definitions.map((item, index) => <p key={`${item.term}-${index}`} style={{ margin: 0 }}><strong>{item.term}</strong>: {item.explanation} <span style={{ color: 'var(--text-muted)' }}>(PDF p. {item.pdfPage})</span></p>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No source-grounded definitions were identified for this section.</p>}
-                      <h4 style={{ margin: '6px 0 0' }}>4. Connection to Yesterday&apos;s Post</h4><p style={{ margin: 0, lineHeight: 1.6 }}>{pkg.previousUnitConnection?.explanation || 'No previous study unit from this book is available yet.'}</p>
-                      <h4 style={{ margin: '6px 0 0' }}>5. &#x1F3DB;&#xFE0F; Real-Life Examples</h4>{(pkg.realLifeExamples || []).length ? (pkg.realLifeExamples || []).map((example, index) => <div key={`${example.title}-${index}`} style={{ display: 'grid', gap: 4 }}><strong>{example.title}</strong><p style={{ margin: 0 }}>{example.situation}</p><span style={{ color: 'var(--text-secondary)' }}>Connection: {example.connection}</span>{example.lesson && <span>Lesson: {example.lesson}</span>}<small style={{ color: 'var(--text-muted)' }}>{example.sourceDisclosure || example.attribution}{example.sourcePdfPages?.length ? ` - PDF p. ${example.sourcePdfPages.join(', ')}` : ''}</small></div>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No examples are available for this unit.</p>}
-                      <h4 style={{ margin: '6px 0 0' }}>6. &#x1F4AC; Quotes</h4>{pkg.quotes?.length ? pkg.quotes.map((quote, index) => <blockquote key={`${quote.pdfPage}-${index}`} style={{ margin: 0, paddingLeft: 12, borderLeft: '2px solid var(--v-glass-border)' }}>&ldquo;{quote.text}&rdquo; <small style={{ color: 'var(--text-muted)' }}>(PDF p. {quote.pdfPage})</small></blockquote>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No verified quotation is available in this unit&apos;s extracted source.</p>}
-                      <h4 style={{ margin: '6px 0 0' }}>7. Quiz</h4><a className="v-pill-btn" href={`/quiz?assignmentId=${encodeURIComponent(assignment.id)}&returnTo=${encodeURIComponent(returnTo)}`} style={{ justifySelf: 'start', padding: '9px 15px', textDecoration: 'none' }}>Start this unit&apos;s quiz</a>
+                      <h4 data-scroll-reveal="true" style={{ margin: 0 }}>2. Study summary</h4><p style={{ margin: 0, lineHeight: 1.65 }}>{pkg.summary}</p>
+                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>3. Definitions</h4>{pkg.definitions?.length ? pkg.definitions.map((item, index) => <p key={`${item.term}-${index}`} style={{ margin: 0 }}><strong>{item.term}</strong>: {item.explanation} <span style={{ color: 'var(--text-muted)' }}>(PDF p. {item.pdfPage})</span></p>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No source-grounded definitions were identified for this section.</p>}
+                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>4. Connection to Yesterday&apos;s Post</h4><p style={{ margin: 0, lineHeight: 1.6 }}>{pkg.previousUnitConnection?.explanation || 'No previous study unit from this book is available yet.'}</p>
+                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>5. &#x1F3DB;&#xFE0F; Real-Life Examples</h4>{(pkg.realLifeExamples || []).length ? (pkg.realLifeExamples || []).map((example, index) => <div key={`${example.title}-${index}`} data-scroll-reveal="true" style={{ display: 'grid', gap: 4 }}><strong>{example.title}</strong><p style={{ margin: 0 }}>{example.situation}</p><span style={{ color: 'var(--text-secondary)' }}>Connection: {example.connection}</span>{example.lesson && <span>Lesson: {example.lesson}</span>}<small style={{ color: 'var(--text-muted)' }}>{example.sourceDisclosure || example.attribution}{example.sourcePdfPages?.length ? ` - PDF p. ${example.sourcePdfPages.join(', ')}` : ''}</small></div>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No examples are available for this unit.</p>}
+                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>6. &#x1F4AC; Quotes</h4>{pkg.quotes?.length ? pkg.quotes.map((quote, index) => <blockquote key={`${quote.pdfPage}-${index}`} data-scroll-reveal="true" style={{ margin: 0, paddingLeft: 12, borderLeft: '2px solid var(--v-glass-border)' }}>&ldquo;{quote.text}&rdquo; <small style={{ color: 'var(--text-muted)' }}>(PDF p. {quote.pdfPage})</small></blockquote>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No verified quotation is available in this unit&apos;s extracted source.</p>}
+                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>7. Quiz</h4><a className="v-pill-btn" href={`/quiz?assignmentId=${encodeURIComponent(assignment.id)}&returnTo=${encodeURIComponent(returnTo)}`} style={{ justifySelf: 'start', padding: '9px 15px', textDecoration: 'none' }}>Start this unit&apos;s quiz</a>
                     </div> : null}
                   </div>;
                 })()}
@@ -1195,10 +1195,10 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
       </div>
 
       {fullBookReader && <div role="dialog" aria-modal="true" aria-label={`Full book reader: ${fullBookReader.book.title}`} className="v-modal-backdrop" style={{ zIndex: 1000, display: 'block', padding: 20, overflow: 'auto' }}>
-        <div style={{ maxWidth: 900, margin: '0 auto', display: 'grid', gap: 12, padding: 24, borderRadius: 24, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg)', color: 'var(--text-primary)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}><div><h2 style={{ margin: 0 }}>{fullBookReader.book.title}</h2><p style={{ margin: '6px 0 0', color: 'var(--text-muted)' }}>Full extracted source · PDF pages {fullBookReader.book.startPage}–{fullBookReader.book.endPage}</p></div><button type="button" className="v-pill-btn" aria-label="Close reader" onClick={() => setFullBookReader(null)} style={{ width: 44, height: 44, padding: 0, borderRadius: '50%' }}><X size={18} /></button></div>
+        <div data-reveal-container="true" style={{ maxWidth: 900, margin: '0 auto', display: 'grid', gap: 12, padding: 24, borderRadius: 24, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg)', color: 'var(--text-primary)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}><div data-scroll-reveal="true"><h2 style={{ margin: 0 }}>{fullBookReader.book.title}</h2><p style={{ margin: '6px 0 0', color: 'var(--text-muted)' }}>Full extracted source · PDF pages {fullBookReader.book.startPage}–{fullBookReader.book.endPage}</p></div><button type="button" className="v-pill-btn" aria-label="Close reader" onClick={() => setFullBookReader(null)} style={{ width: 44, height: 44, padding: 0, borderRadius: '50%' }}><X size={18} /></button></div>
           {fullBookReader.missingPages.length > 0 && <p role="status" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)' }}>Some source pages are not extracted yet: {fullBookReader.missingPages.join(', ')}. Re-run extraction to complete the book.</p>}
-          {fullBookReader.pages.map(page => <article key={page.pdfPage} style={{ padding: 16, borderRadius: 16, border: '1px solid var(--v-glass-border)' }}><strong>PDF page {page.pdfPage}</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: '14px/1.75 inherit', margin: '10px 0 0' }}>{page.text?.trim() || '(No extractable text on this page.)'}</pre></article>)}
+          {fullBookReader.pages.map(page => <article key={page.pdfPage} data-scroll-reveal="true" style={{ padding: 16, borderRadius: 16, border: '1px solid var(--v-glass-border)' }}><strong>PDF page {page.pdfPage}</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: '14px/1.75 inherit', margin: '10px 0 0' }}>{page.text?.trim() || '(No extractable text on this page.)'}</pre></article>)}
         </div>
       </div>}
 
