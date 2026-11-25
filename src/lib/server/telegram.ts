@@ -827,26 +827,33 @@ export function splitTelegramText(text: string, max = 3500): string[] {
 
 const MAX_MARKDOWN_DOCUMENT_BYTES = 40 * 1024 * 1024;
 
-/** Build one complete dayN.md from verbatim source pages and separately generated study sections. */
+/** Build one complete dayN.md with verbatim source content first, followed by Post-Reading Analysis. */
 export function createLearningDocumentMarkdownFile(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
-  studySections: string,
+  postReadingAnalysis: string,
 ): TelegramMarkdownFile {
   const orderedPages = orderCompleteAssignmentPages(assignment, pages);
-  const originalPages = orderedPages.map(page => `### [PDF Page ${page.pdfPage}]\n\n${sanitizeUtf8(page.text || '')}`).join('\n\n---\n\n');
+  const originalPages = orderedPages.map(page => {
+    const pageText = sanitizeUtf8(page.text || '').trim();
+    const body = pageText || '*(No extractable text was found on this page; it may be blank or visual-only.)*';
+    return `### [PDF Page ${page.pdfPage}]\n\n${body}`;
+  }).join('\n\n---\n\n');
   const content = [
-    '# 1. Reading Information',
-    `- **Book:** ${sanitizeUtf8(book.title)}`,
-    `- **Author:** ${sanitizeUtf8(book.author || 'Not listed in the book record')}`,
-    `- **Reading day:** Day ${assignment.dayNumber}`,
-    `- **PDF pages:** ${assignment.startPdfPage}–${assignment.endPdfPage}`,
+    '# Reading Information',
+    [
+      `- **Book:** ${sanitizeUtf8(book.title)}`,
+      `- **Author:** ${sanitizeUtf8(book.author || 'Not listed in the book record')}`,
+      `- **Reading Day:** Day ${assignment.dayNumber}`,
+      `- **PDF Pages:** ${assignment.startPdfPage}–${assignment.endPdfPage}`,
+    ].join('\n'),
     '---',
-    '# 2. Original Content',
+    '# Original Content',
     originalPages,
     '---',
-    sanitizeUtf8(studySections).trim(),
+    '# Post-Reading Analysis',
+    sanitizeUtf8(postReadingAnalysis).trim(),
   ].join('\n\n').trim() + '\n';
   if (/\/quiz\?assignmentId=/i.test(content)) {
     throw new Error('The learning document contains a quiz URL. Keep the quiz link in its separate Telegram message.');
@@ -865,20 +872,38 @@ function formatTelegramQuizLink(assignment: BookAssignmentRecord): string {
 
 function isCompleteLearningDocument(file: TelegramMarkdownFile, dayNumber: number): boolean {
   return file.filename === `day${dayNumber}.md`
-    && /^# 1\. Reading Information\s/m.test(file.content)
-    && /^# 2\. Original Content\s/m.test(file.content)
-    && /^## 3\. Core Concepts\s/m.test(file.content)
-    && /^## 11\. Review & Continuity\s/m.test(file.content);
+    && /^# Reading Information\s/m.test(file.content)
+    && /^# Original Content\s/m.test(file.content)
+    && /^# Post-Reading Analysis\s/m.test(file.content)
+    && /^## 1\. Main Idea \(Summary\)\s/m.test(file.content)
+    && /^## 7\. Reflection Questions\s/m.test(file.content);
 }
 
 async function createAssignmentLearningDocument(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
+  previousAssignment?: BookAssignmentRecord,
 ): Promise<TelegramMarkdownFile> {
-  const { buildLearningDocumentFallback } = await import('./books/learningContent');
-  const sections = buildLearningDocumentFallback(book, assignment);
-  return createLearningDocumentMarkdownFile(book, assignment, pages, sections);
+  const { generatePostReadingAnalysis } = await import('./books/learningContent');
+  const analysis = await generatePostReadingAnalysis({
+    userId: book.userId,
+    book,
+    assignment,
+    pages,
+    previousAssignment,
+  });
+  const file = createLearningDocumentMarkdownFile(book, assignment, pages, analysis);
+  if (!process.env.VITEST) {
+    try {
+      const exportDir = path.join(DATA_ROOT, 'books', book.id);
+      fs.mkdirSync(exportDir, { recursive: true });
+      fs.writeFileSync(path.join(exportDir, file.filename), file.content, 'utf8');
+    } catch (saveErr) {
+      console.warn('[Telegram] Could not save dayN.md export to disk:', saveErr);
+    }
+  }
+  return file;
 }
 
 function buildAssignmentTelegramContent(
@@ -1095,7 +1120,7 @@ export async function publishApprovedAssignment(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
-  _previousAssignment?: BookAssignmentRecord,
+  previousAssignment?: BookAssignmentRecord,
   _enrichment?: EnrichedReadingContent
 ) {
   if (assignment.status !== 'approved' || !assignment.studyNotes) {
@@ -1110,7 +1135,7 @@ export async function publishApprovedAssignment(
 
   let markdownFiles = delivery?.markdownFiles || [];
   if (!markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber))) {
-    const learningDocument = await createAssignmentLearningDocument(book, assignment, pages);
+    const learningDocument = await createAssignmentLearningDocument(book, assignment, pages, previousAssignment);
     markdownFiles = delivery && (delivery.nextMarkdownFile || 0) > 0
       ? [...markdownFiles, learningDocument]
       : [learningDocument];
@@ -1186,7 +1211,7 @@ export async function publishLoadPlanPagesToTelegram(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   pages: BookPageRecord[],
-  _previousAssignment?: BookAssignmentRecord,
+  previousAssignment?: BookAssignmentRecord,
   _enrichment?: EnrichedReadingContent,
   options: { forceRetryBlockedDelivery?: boolean } = {}
 ) {
@@ -1205,7 +1230,7 @@ export async function publishLoadPlanPagesToTelegram(
 
   let markdownFiles = delivery?.markdownFiles || [];
   if (!markdownFiles.some(file => isCompleteLearningDocument(file, assignment.dayNumber))) {
-    const learningDocument = await createAssignmentLearningDocument(book, assignment, pages);
+    const learningDocument = await createAssignmentLearningDocument(book, assignment, pages, previousAssignment);
     markdownFiles = delivery && (delivery.nextMarkdownFile || 0) > 0
       ? [...markdownFiles, learningDocument]
       : [learningDocument];

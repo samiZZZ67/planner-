@@ -6,6 +6,9 @@ import {
   buildAndSaveLearningPackage,
   getOrGenerateLearningPackage,
   chunkAssignmentSource,
+  generatePostReadingAnalysis,
+  buildPostReadingAnalysisFallback,
+  POST_READING_ANALYSIS_HEADINGS,
 } from './learningContent';
 import type { BookRecord, BookAssignmentRecord, BookPageRecord } from '../../books/types';
 
@@ -408,6 +411,133 @@ describe('Book Learning Content Generation & Adaptive Quiz Suite', () => {
     it('keeps extracted pages scoped to the assignment book', async () => {
       const otherBookPage = { ...smallPages[1], bookId: 'another-book' };
       await expect(buildAndSaveLearningPackage({ userId: testUserId, book: smallBook, assignment: smallAssignment, pages: [smallPages[0], otherBookPage] })).rejects.toThrow(/another book/i);
+    });
+  });
+
+  describe('6. Post-Reading Analysis Markdown Output (dayN.md)', () => {
+    it('builds all 7 structured sections with --- separators, 2-3 concepts, open-ended questions, and zero invented prior links on Day 1', async () => {
+      const analysis = await generatePostReadingAnalysis({
+        userId: testUserId,
+        book: smallBook,
+        assignment: smallAssignment,
+        pages: smallPages,
+      });
+
+      const offsets = POST_READING_ANALYSIS_HEADINGS.map(h => analysis.indexOf(h));
+      expect(offsets.every(offset => offset >= 0)).toBe(true);
+      expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
+      expect(analysis).toContain('\n---\n');
+      expect(analysis).toContain('Day 1');
+      expect(analysis).toContain('no prior-day connection is drawn');
+      expect(analysis).toContain("Author's");
+      expect(analysis).toContain('Interpretation');
+      expect(analysis).toContain('**Next Action Before Next Reading:**');
+      expect(analysis).not.toMatch(/<[a-z]+>/i);
+      expect(analysis).not.toContain('## 11. Review & Continuity');
+
+      // Key Concepts must stay concise (2-3 items)
+      const conceptsBlock = analysis.slice(offsets[1], offsets[2]);
+      const conceptBullets = conceptsBlock.split('\n').filter(line => line.trim().startsWith('- '));
+      expect(conceptBullets.length).toBeGreaterThanOrEqual(2);
+      expect(conceptBullets.length).toBeLessThanOrEqual(3);
+
+      // Reflection Questions must be open-ended (no multiple choice)
+      const reflectionBlock = analysis.slice(offsets[6]);
+      expect(reflectionBlock).not.toMatch(/^\s*(?:[-*]\s*)?[A-D]\)/m);
+    });
+
+    it('connects today with yesterday and personal habits when both contexts are supplied', () => {
+      const day2Assignment: BookAssignmentRecord = {
+        ...smallAssignment,
+        id: `asg_${smallBook.id}_2`,
+        dayNumber: 2,
+        scheduledDate: '2026-10-17',
+      };
+      const analysis = buildPostReadingAnalysisFallback({
+        book: smallBook,
+        assignment: day2Assignment,
+        pages: smallPages,
+        previousReading: {
+          dayNumber: 1,
+          title: 'Identity-Based Habits',
+          pdfPages: [1, 2],
+          summary: 'True behavior change comes from shifting your identity rather than focusing solely on outcomes.',
+          keyConcepts: ['Identity-Based Habits'],
+          excerpt: '[PDF p. 1] True behavior change is identity change.',
+        },
+        personalContext: {
+          activeCategories: ['Deep Work', 'Reading'],
+          recentTasks: [{ title: 'Morning deep work block', date: '2026-10-16', completed: true, category: 'Deep Work' }],
+          recentReflections: [{ date: '2026-10-16', summary: 'Worked: Started early | Blocked: Phone notifications' }],
+        },
+      });
+
+      expect(analysis).toContain('Yesterday (Day 1');
+      expect(analysis).toContain('Identity-Based Habits');
+      expect(analysis).toContain('Deep Work');
+      expect(analysis).toContain('Morning deep work block');
+      expect(analysis).toContain('**Next Action Before Next Reading:**');
+    });
+
+    it('sanitizes AI markdown output, strips code fences and HTML, and falls back gracefully if AI output rejects or fails', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+        choices: [{
+          message: {
+            content: [
+              '```markdown',
+              '# Reading Information',
+              '- **Book:** Atomic Habits',
+              '# Post-Reading Analysis',
+              '## 1. Main Idea(summary)',
+              '- **Author\'s idea:** Habits compound like interest *(PDF p. 1)*.',
+              '- **Interpretation:** Consistency beats occasional intensity.',
+              '## 2. Key Concepts',
+              '- **1% Gains** — Small improvements compound over a year *(PDF p. 1)*.',
+              '- **Trajectory vs. Outcomes** — Your daily path matters more than current snapshots *(PDF p. 2)*.',
+              '## 3. Root Cause',
+              '- <b>Author\'s point:</b> People dismiss tiny daily choices because results seem invisible early on.<br>- <i>Interpretation:</i> Delayed feedback hides slow drift.',
+              '## 4. Practical Action',
+              '- Choose one daily habit and reduce it to a 2-minute starting cue today.',
+              '## 5. Personal Connection',
+              '- Links to your daily planning blocks where consistency matters more than marathon sessions.',
+              '## 6. Previous-Day Connection',
+              '- Day 1 reading: no previous reading was supplied, so no prior connection is invented.',
+              '## 7. Reflection Questions',
+              '- Which tiny negative habit in your routine is quietly compounding right now?',
+              '- Where are you expecting immediate results from a habit that needs time to compound?',
+              '```',
+            ].join('\n'),
+          },
+        }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+      const aiMarkdown = await generatePostReadingAnalysis({
+        userId: testUserId,
+        book: smallBook,
+        assignment: smallAssignment,
+        pages: smallPages,
+        allowAiInTest: true,
+      });
+
+      expect(aiMarkdown).not.toContain('```');
+      expect(aiMarkdown).not.toContain('# Reading Information');
+      expect(aiMarkdown).not.toMatch(/<\/?(?:b|i|br)>/i);
+      expect(aiMarkdown).toContain('## 1. Main Idea (Summary)');
+      expect(aiMarkdown).toContain('## 7. Reflection Questions');
+      expect(aiMarkdown).toContain('**Next Action Before Next Reading:**');
+
+      // Now simulate AI failure -> must fall back cleanly without throwing
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('Server Error', { status: 500 })));
+      const fallbackMarkdown = await generatePostReadingAnalysis({
+        userId: testUserId,
+        book: smallBook,
+        assignment: smallAssignment,
+        pages: smallPages,
+        allowAiInTest: true,
+      });
+      expect(fallbackMarkdown).toContain('## 1. Main Idea (Summary)');
+      expect(fallbackMarkdown).toContain('## 7. Reflection Questions');
+      expect(fallbackMarkdown).toContain('**Next Action Before Next Reading:**');
     });
   });
 });
