@@ -139,8 +139,8 @@ export function PCSidebar({
               onOpenAIChat?.();
               collapseAfterAction();
             }}
-            aria-label="Open Sam's AI assistant"
-            title="Open Sam's AI assistant"
+            aria-label="Open Sam's AI assistant, shortcut A"
+            title="Toggle Sam's AI assistant · A"
           >
             <img src="/icons/icon-192.png" alt="" aria-hidden="true" />
             <span className="workspace-sidebar__assistant-copy">

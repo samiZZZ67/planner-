@@ -174,14 +174,6 @@ export function createKeydownHandler(
 
     // ── Ctrl shortcuts (only Chrome-safe combos) ─────────────────────────────
     if (isCtrl && !e.altKey) {
-      // Ctrl+I — Open AI chat (unused by Chrome; DevTools is Ctrl+Shift+I)
-      if (letter === 'i' && !e.shiftKey) {
-        if (inEditable || e.repeat) return;
-        e.preventDefault();
-        o.setIsAIChatOpen(true);
-        return;
-      }
-
       // Ctrl+Z — Undo last navigation (safe outside editable inputs)
       if (letter === 'z' && !e.shiftKey) {
         if (inEditable || e.repeat) return;
@@ -250,7 +242,24 @@ export function createKeydownHandler(
     if (inEditable) return;
     if (e.altKey || isCtrl) return;
 
-    const legacyTab = LEGACY_TAB_MAP[(e.key ?? '').toLowerCase()];
+    const legacyKey = (e.key ?? '').toLowerCase();
+
+    // A — Toggle AI Chat (open ↔ close) outside editable inputs on PC
+    if (legacyKey === 'a') {
+      if (e.repeat) return;
+      e.preventDefault();
+      if (o.isAIChatOpen) {
+        o.setIsAIChatOpen(false);
+        if (o.isChatMaximized) {
+          o.setIsChatMaximized(false);
+        }
+      } else {
+        o.setIsAIChatOpen(true);
+      }
+      return;
+    }
+
+    const legacyTab = LEGACY_TAB_MAP[legacyKey];
     if (legacyTab) {
       if (e.repeat) return;
       e.preventDefault();
@@ -284,7 +293,7 @@ export function createKeydownHandler(
  * ┌──────────────────┬──────────────────────────────────────────────────────┐
  * │ Shortcut         │ Action                                               │
  * ├──────────────────┼──────────────────────────────────────────────────────┤
- * │ Ctrl+I           │ Open AI Chat                                         │
+ * │ A                │ Toggle AI Chat (open ↔ close)                        │
  * │ Alt+M            │ Toggle AI Chat expansion (open → maximise → restore) │
  * │ Alt+T            │ Open To-Do list          (replaces Chrome Ctrl+T)    │
  * │ Alt+B            │ Open Book planner        (replaces Ctrl+B)           │

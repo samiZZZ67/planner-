@@ -127,7 +127,7 @@ describe('createKeydownHandler — global guards', () => {
       const opts = makeOpts({ isAuthenticated: auth });
       const handler = createKeydownHandler(() => opts, makeStacks());
       handler(makeEvent('t', { altKey: true }));
-      handler(makeEvent('i', { ctrlKey: true }));
+      handler(makeEvent('a'));
       expect(opts.setCurrentTab).not.toHaveBeenCalled();
       expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
     }
@@ -137,7 +137,9 @@ describe('createKeydownHandler — global guards', () => {
     const opts = makeOpts({ isLoginOpen: true });
     const handler = createKeydownHandler(() => opts, makeStacks());
     handler(makeEvent('t', { altKey: true }));
+    handler(makeEvent('a'));
     expect(opts.setCurrentTab).not.toHaveBeenCalled();
+    expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
   });
 
   it('ignores AltGr combinations so international typing is unaffected', () => {
@@ -151,7 +153,7 @@ describe('createKeydownHandler — global guards', () => {
     const opts = makeOpts();
     const handler = createKeydownHandler(() => opts, makeStacks());
     handler(makeEvent('t', { ctrlKey: true, altKey: true }));
-    handler(makeEvent('i', { ctrlKey: true, altKey: true }));
+    handler(makeEvent('a', { ctrlKey: true, altKey: true }));
     expect(opts.setCurrentTab).not.toHaveBeenCalled();
     expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
   });
@@ -162,7 +164,7 @@ describe('createKeydownHandler — global guards', () => {
 // ---------------------------------------------------------------------------
 
 describe('Chrome shortcut isolation', () => {
-  it.each(['e', 't', 'b', 'd', 's', 'c'])(
+  it.each(['a', 'e', 'i', 't', 'b', 'd', 's', 'c'])(
     'Ctrl+%s is left untouched for Chrome/OS native behavior',
     (key) => {
       const opts = makeOpts();
@@ -176,8 +178,8 @@ describe('Chrome shortcut isolation', () => {
     },
   );
 
-  it.each(['e', 'd'])(
-    'Alt+%s and Ctrl+Shift+%s are NOT bound (reserved by Chrome address bar/menu/bookmarks)',
+  it.each(['a', 'e', 'd'])(
+    'Alt+%s and Ctrl+Shift+%s are NOT bound (avoid reserved/unbound combos)',
     (key) => {
       const opts = makeOpts();
       const handler = createKeydownHandler(() => opts, makeStacks());
@@ -186,6 +188,7 @@ describe('Chrome shortcut isolation', () => {
       handler(altEv);
       handler(ctrlShiftEv);
       expect(opts.setCurrentTab).not.toHaveBeenCalled();
+      expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
       expect(opts.setIsChatMaximized).not.toHaveBeenCalled();
       expect(altEv.preventDefault).not.toHaveBeenCalled();
       expect(ctrlShiftEv.preventDefault).not.toHaveBeenCalled();
@@ -194,33 +197,49 @@ describe('Chrome shortcut isolation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Ctrl+I — Open AI Chat
+// A — Toggle AI Chat (open ↔ close)
 // ---------------------------------------------------------------------------
 
-describe('Ctrl+I — Open AI Chat', () => {
-  it('opens the AI chat', () => {
-    const opts = makeOpts();
+describe('A — Toggle AI Chat (open ↔ close)', () => {
+  it('opens the AI chat when closed', () => {
+    const opts = makeOpts({ isAIChatOpen: false });
     const handler = createKeydownHandler(() => opts, makeStacks());
-    const e = makeEvent('i', { ctrlKey: true });
+    const e = makeEvent('a');
     handler(e);
     expect(opts.setIsAIChatOpen).toHaveBeenCalledWith(true);
     expect(e.preventDefault).toHaveBeenCalled();
   });
 
-  it('does NOT trigger on Ctrl+Shift+I (Chrome DevTools)', () => {
-    const opts = makeOpts();
+  it('closes/collapses the AI chat when already open', () => {
+    const opts = makeOpts({ isAIChatOpen: true, isChatMaximized: false });
     const handler = createKeydownHandler(() => opts, makeStacks());
-    const e = makeEvent('i', { ctrlKey: true, shiftKey: true });
+    const e = makeEvent('a');
     handler(e);
-    expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
-    expect(e.preventDefault).not.toHaveBeenCalled();
+    expect(opts.setIsAIChatOpen).toHaveBeenCalledWith(false);
+    expect(e.preventDefault).toHaveBeenCalled();
   });
 
-  it('is blocked inside INPUT and when event.repeat is true', () => {
+  it('also clears maximized state when closing a maximized AI chat', () => {
+    const opts = makeOpts({ isAIChatOpen: true, isChatMaximized: true });
+    const handler = createKeydownHandler(() => opts, makeStacks());
+    const e = makeEvent('A', { shiftKey: true });
+    handler(e);
+    expect(opts.setIsAIChatOpen).toHaveBeenCalledWith(false);
+    expect(opts.setIsChatMaximized).toHaveBeenCalledWith(false);
+    expect(e.preventDefault).toHaveBeenCalled();
+  });
+
+  it('is blocked inside INPUT, TEXTAREA, contenteditable, on repeat, and on non-PC', () => {
+    const nonPc = makeOpts({ isPC: false });
+    createKeydownHandler(() => nonPc, makeStacks())(makeEvent('a'));
+    expect(nonPc.setIsAIChatOpen).not.toHaveBeenCalled();
+
     const opts = makeOpts();
     const handler = createKeydownHandler(() => opts, makeStacks());
-    handler(makeEvent('i', { ctrlKey: true, target: fakeEl('INPUT') }));
-    handler(makeEvent('i', { ctrlKey: true, repeat: true }));
+    handler(makeEvent('a', { target: fakeEl('INPUT') }));
+    handler(makeEvent('a', { target: fakeEl('TEXTAREA') }));
+    handler(makeEvent('a', { target: fakeEl('DIV', 'true') }));
+    handler(makeEvent('a', { repeat: true }));
     expect(opts.setIsAIChatOpen).not.toHaveBeenCalled();
   });
 });
