@@ -243,23 +243,48 @@ export async function mergeDayUpdate(
           }
         : undefined;
 
-    if (mergedSheetData && patch.sheetData && 'notes' in patch.sheetData && patch.sheetData.notes !== baseline.sheetData?.notes) {
-      mergedSheetData.notesUpdatedAt = patch.sheetData.notesUpdatedAt ?? now;
-      mergedSheetData.notesBaseUpdatedAt =
-        baseline.synced === 0
-          ? (baseline.sheetData?.notesBaseUpdatedAt ?? baseline.sheetData?.notesUpdatedAt)
-          : baseline.sheetData?.notesUpdatedAt;
+    if (mergedSheetData && patch.sheetData && 'notes' in patch.sheetData) {
+      const notesChanged = patch.sheetData.notes !== baseline.sheetData?.notes;
+      if (notesChanged) {
+        mergedSheetData.notesUpdatedAt = patch.sheetData.notesUpdatedAt ?? now;
+        mergedSheetData.notesBaseUpdatedAt =
+          baseline.synced === 0
+            ? (baseline.sheetData?.notesBaseUpdatedAt ?? baseline.sheetData?.notesUpdatedAt)
+            : baseline.sheetData?.notesUpdatedAt;
+      } else {
+        mergedSheetData.notesUpdatedAt =
+          baseline.sheetData?.notesUpdatedAt ?? patch.sheetData.notesUpdatedAt;
+        if (baseline.synced === 0 || baseline.sheetData?.notesBaseUpdatedAt !== undefined) {
+          mergedSheetData.notesBaseUpdatedAt =
+            baseline.sheetData?.notesBaseUpdatedAt ?? patch.sheetData.notesBaseUpdatedAt;
+        }
+      }
     }
 
-    if (mergedSheetData?.diary && patch.sheetData?.diary && patch.sheetData.diary.text !== baseline.sheetData?.diary?.text) {
-      mergedSheetData.diary = {
-        ...mergedSheetData.diary,
-        textUpdatedAt: patch.sheetData.diary.textUpdatedAt ?? now,
-        textBaseUpdatedAt:
-          baseline.synced === 0
-            ? (baseline.sheetData?.diary?.textBaseUpdatedAt ?? baseline.sheetData?.diary?.textUpdatedAt)
-            : baseline.sheetData?.diary?.textUpdatedAt,
-      };
+    if (mergedSheetData?.diary && patch.sheetData?.diary) {
+      const diaryChanged = patch.sheetData.diary.text !== baseline.sheetData?.diary?.text;
+      if (diaryChanged) {
+        mergedSheetData.diary = {
+          ...mergedSheetData.diary,
+          textUpdatedAt: patch.sheetData.diary.textUpdatedAt ?? now,
+          textBaseUpdatedAt:
+            baseline.synced === 0
+              ? (baseline.sheetData?.diary?.textBaseUpdatedAt ?? baseline.sheetData?.diary?.textUpdatedAt)
+              : baseline.sheetData?.diary?.textUpdatedAt,
+        };
+      } else {
+        mergedSheetData.diary = {
+          ...mergedSheetData.diary,
+          textUpdatedAt:
+            baseline.sheetData?.diary?.textUpdatedAt ?? patch.sheetData.diary.textUpdatedAt,
+          ...(baseline.synced === 0 || baseline.sheetData?.diary?.textBaseUpdatedAt !== undefined
+            ? {
+                textBaseUpdatedAt:
+                  baseline.sheetData?.diary?.textBaseUpdatedAt ?? patch.sheetData.diary.textBaseUpdatedAt,
+              }
+            : {}),
+        };
+      }
     }
 
     const next: Day = {

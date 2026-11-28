@@ -5,17 +5,164 @@ export interface SyncableRecord {
   updatedAt: number;
   deleted: boolean;
   synced?: number;
-  [key: string]: any;
 }
 
 const CONFLICT_DIVIDER = '\n\n--- [Other device edit] ---\n';
+const CONFLICT_DIVIDER_PATTERN =
+  '(?:<(?:div|p|span|b|strong)[^>]*>|<br\\s*\\/?>|\\s)*---\\s*\\[Other device edit\\]\\s*---(?:<\\/(?:div|p|span|b|strong)>|<br\\s*\\/?>|\\s)*';
 
-function isDayRecord(record: any): record is Day {
-  return Boolean(
-    record &&
-      typeof record.date === 'string' &&
-      ('sheetData' in record || 'review' in record)
+function decodeBasicEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
+function normalizeForConflictCompare(raw: string): string {
+  const withoutDividers = raw.replace(new RegExp(CONFLICT_DIVIDER_PATTERN, 'gi'), ' ');
+  const plain = decodeBasicEntities(
+    withoutDividers
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/(?:div|p|li)>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
   );
+  return plain.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function stripOuterEmptyMarkup(segment: string): string {
+  return segment
+    .replace(/^(?:\s|<br\s*\/?>|<div>(?:<br\s*\/?>|\s)*<\/div>|<p>(?:<br\s*\/?>|\s)*<\/p>)+/gi, '')
+    .replace(/(?:\s|<br\s*\/?>|<div>(?:<br\s*\/?>|\s)*<\/div>|<p>(?:<br\s*\/?>|\s)*<\/p>)+$/gi, '')
+    .trim();
+}
+
+function splitConflictSegments(raw: string): string[] {
+  if (!raw) return [];
+  const hasMarker = /\[Other device edit\]/i.test(raw);
+  const regex = new RegExp(CONFLICT_DIVIDER_PATTERN, 'gi');
+  return raw
+    .split(regex)
+    .map(seg => {
+      let cleaned = stripOuterEmptyMarkup(seg);
+      if (hasMarker) {
+        cleaned = stripOuterEmptyMarkup(
+          cleaned.replace(/(?:<(?:div|p)[^>]*>|<br\s*\/?>|\s)*---+\s*\[?(?:<\/(?:div|p)>|<br\s*\/?>|\s)*$/i, '')
+        );
+      }
+      return cleaned;
+    })
+    .filter(seg => normalizeForConflictCompare(seg).length > 0);
+}
+
+function isTrivialDividerRemnant(seg: string, mainPlain: string): boolean {
+  const plain = normalizeForConflictCompare(seg);
+  const alnum = plain.replace(/[^a-z0-9]/gi, '');
+  if (!alnum) return true;
+  // Fragmented leftover when user manually tried to delete divider markers (e.g., "--- [", "-- 19")
+  if (/^[-–—[\]\s0-9]{1,12}$/.test(plain)) {
+    const digitsOrWords = plain.match(/[a-z0-9]+/g) || [];
+    if (digitsOrWords.length === 0 || digitsOrWords.every(w => mainPlain.includes(w))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function areSegmentsRelatedDuplicate(segA: string, segB: string): boolean {
+  const plainA = normalizeForConflictCompare(segA);
+  const plainB = normalizeForConflictCompare(segB);
+  if (!plainA || !plainB) return true;
+  if (plainA === plainB) return true;
+  if (plainA.includes(plainB) || plainB.includes(plainA)) return true;
+
+  const wordsA = plainA.split(' ').filter(Boolean);
+  const wordsB = plainB.split(' ').filter(Boolean);
+  const minLen = Math.min(wordsA.length, wordsB.length);
+  const maxLen = Math.max(wordsA.length, wordsB.length);
+  if (minLen < 2) return false;
+
+  const setB = new Set(wordsB);
+  let shared = 0;
+  for (const w of wordsA) {
+    if (setB.has(w)) shared += 1;
+  }
+
+  if (minLen < 4) {
+    return shared >= minLen - 1 && shared / maxLen >= 0.5;
+  }
+
+  return shared / minLen >= 0.72 && shared / maxLen >= 0.55;
+}
+
+/**
+ * Removes repeated or near-identical `[Other device edit]` blocks caused by
+ * historical sync loops while preserving genuinely distinct offline device edits.
+ */
+export function deduplicateConflictMarkers(raw: string | undefined): string {
+  if (!raw) return raw ?? '';
+  if (!/\[Other device edit\]/i.test(raw)) {
+    return raw;
+  }
+
+  const segments = splitConflictSegments(raw);
+  if (segments.length <= 1) {
+    return segments[0] ?? '';
+  }
+
+  const kept: string[] = [];
+  for (const seg of segments) {
+    const primaryPlain = normalizeForConflictCompare(kept[0] || '');
+    if (kept.length > 0 && isTrivialDividerRemnant(seg, primaryPlain)) {
+      continue;
+    }
+
+    const dupIdx = kept.findIndex(existing => areSegmentsRelatedDuplicate(existing, seg));
+    if (dupIdx >= 0) {
+      const existingPlain = normalizeForConflictCompare(kept[dupIdx]);
+      const segPlain = normalizeForConflictCompare(seg);
+      // If both refer to the same entry, keep whichever copy isn't missing trailing words (unless kept already contains seg)
+      if (segPlain.includes(existingPlain) && segPlain.length > existingPlain.length) {
+        kept[dupIdx] = seg;
+      }
+      continue;
+    }
+
+    kept.push(seg);
+  }
+
+  return kept.join(CONFLICT_DIVIDER);
+}
+
+function isDayRecord(record: unknown): record is Day {
+  if (!record || typeof record !== 'object') return false;
+  const obj = record as Record<string, unknown>;
+  return typeof obj.date === 'string' && ('sheetData' in obj || 'review' in obj);
+}
+
+function cleanDaySheetConflictMarkers(day: Day): Day {
+  if (!day.sheetData) return day;
+  const origNotes = day.sheetData.notes;
+  const cleanedNotes = origNotes !== undefined ? deduplicateConflictMarkers(origNotes) : undefined;
+  const origDiary = day.sheetData.diary;
+  const cleanedDiary = origDiary
+    ? { ...origDiary, text: deduplicateConflictMarkers(origDiary.text) }
+    : undefined;
+
+  if (cleanedNotes === origNotes && (!origDiary || cleanedDiary?.text === origDiary.text)) {
+    return day;
+  }
+
+  return {
+    ...day,
+    sheetData: {
+      ...day.sheetData,
+      ...(cleanedNotes !== undefined ? { notes: cleanedNotes } : {}),
+      ...(cleanedDiary ? { diary: cleanedDiary } : {}),
+    },
+  };
 }
 
 function mergeDistinctText(
@@ -26,25 +173,33 @@ function mergeDistinctText(
   const a = (primaryText || '').trim();
   const b = (secondaryText || '').trim();
   if (!a && !b) return primaryText ?? secondaryText;
-  if (!a) return secondaryText;
-  if (!b) return primaryText;
-  if (a === b) return primaryText;
+  if (!a) return deduplicateConflictMarkers(secondaryText);
+  if (!b) return deduplicateConflictMarkers(primaryText);
+  if (a === b) return deduplicateConflictMarkers(primaryText);
 
-  const first = primaryNewer ? primaryText! : secondaryText!;
-  const second = primaryNewer ? secondaryText! : primaryText!;
+  const first = deduplicateConflictMarkers(primaryNewer ? primaryText! : secondaryText!);
+  const second = deduplicateConflictMarkers(primaryNewer ? secondaryText! : primaryText!);
 
-  // If the newer text already subsumes or was built directly on top of the older edit (without divider loss), keep newer cleanly.
-  const secondNormalized = second.split(CONFLICT_DIVIDER)[0].trim();
-  if (!secondNormalized || first.includes(secondNormalized)) {
+  const firstSegs = splitConflictSegments(first);
+  const secondSegs = splitConflictSegments(second);
+  if (secondSegs.length === 0) return first;
+  if (firstSegs.length === 0) return second;
+
+  const extraDistinctSegments: string[] = [];
+  for (const cand of secondSegs) {
+    const alreadyRepresented =
+      firstSegs.some(existing => areSegmentsRelatedDuplicate(existing, cand)) ||
+      extraDistinctSegments.some(existing => areSegmentsRelatedDuplicate(existing, cand));
+    if (!alreadyRepresented) {
+      extraDistinctSegments.push(cand);
+    }
+  }
+
+  if (extraDistinctSegments.length === 0) {
     return first;
   }
 
-  const firstNormalized = first.split(CONFLICT_DIVIDER)[0].trim();
-  if (second.includes(firstNormalized)) {
-    return second;
-  }
-
-  return `${first}${CONFLICT_DIVIDER}${secondNormalized}`;
+  return `${first}${CONFLICT_DIVIDER}${extraDistinctSegments.join(CONFLICT_DIVIDER)}`;
 }
 
 function dedupePhotos(photos: DayDiaryPhoto[], deletedIds: Set<string>): DayDiaryPhoto[] {
@@ -96,9 +251,9 @@ function mergeDiaryEntries(
 
   let mergedText: string;
   if (isSequentialLineage) {
-    mergedText = localTextNewer ? localDiary.text : remoteDiary.text;
+    mergedText = deduplicateConflictMarkers(localTextNewer ? localDiary.text : remoteDiary.text);
   } else if (localDiary.textUpdatedAt && remoteDiary.textUpdatedAt && localDiary.textUpdatedAt === remoteDiary.textUpdatedAt) {
-    mergedText = localTextNewer ? localDiary.text : remoteDiary.text;
+    mergedText = deduplicateConflictMarkers(localTextNewer ? localDiary.text : remoteDiary.text);
   } else {
     mergedText = mergeDistinctText(localDiary.text, remoteDiary.text, localTextNewer) || '';
   }
@@ -152,11 +307,12 @@ export function mergeDaySheetData(
       remoteSheet.notesBaseUpdatedAt !== undefined &&
       remoteSheet.notesBaseUpdatedAt === localNotesAt);
 
-  const mergedNotes = !localHasPendingEdits || notesSequentialLineage
+  const rawMergedNotes = !localHasPendingEdits || notesSequentialLineage
     ? localNotesNewer
       ? (localSheet.notes ?? remoteSheet.notes)
       : (remoteSheet.notes ?? localSheet.notes)
     : mergeDistinctText(localSheet.notes, remoteSheet.notes, localNotesNewer);
+  const mergedNotes = rawMergedNotes !== undefined ? deduplicateConflictMarkers(rawMergedNotes) : undefined;
 
   // Diary field
   const mergedDiary = localHasPendingEdits
@@ -164,12 +320,17 @@ export function mergeDaySheetData(
     : remoteSheet.diary && localSheet.diary
     ? {
         ...remoteSheet.diary,
+        text: deduplicateConflictMarkers(remoteSheet.diary.text),
         photos: dedupePhotos(
           [...(remoteSheet.diary.photos || [])],
           new Set(remoteSheet.diary.deletedPhotoIds || [])
         ),
       }
-    : remoteSheet.diary ?? localSheet.diary;
+    : remoteSheet.diary
+    ? { ...remoteSheet.diary, text: deduplicateConflictMarkers(remoteSheet.diary.text) }
+    : localSheet.diary
+    ? { ...localSheet.diary, text: deduplicateConflictMarkers(localSheet.diary.text) }
+    : undefined;
 
   // Schedule slots: merge keys cleanly with newer overall timestamp winning colliding slots
   const mergedSchedule =
@@ -198,7 +359,7 @@ export function mergeDayRecordsConflictSafe(local: Day | undefined, remote: Day)
 } {
   if (!local) {
     return {
-      recordToSave: { ...remote, synced: 1 },
+      recordToSave: { ...cleanDaySheetConflictMarkers(remote), synced: 1 },
       source: 'remote',
     };
   }
@@ -282,7 +443,7 @@ export function mergeDayRecordsConflictSafe(local: Day | undefined, remote: Day)
  */
 export function mergeServerDayRecord(existing: Day | undefined, incoming: Day): Day {
   if (!existing) {
-    return incoming;
+    return cleanDaySheetConflictMarkers(incoming);
   }
 
   const mergedSheet = mergeDaySheetData(
@@ -324,8 +485,9 @@ export function resolveRecordConflict<T extends SyncableRecord>(
   remote: T
 ): { recordToSave: T; source: 'local' | 'remote' } {
   if (!local) {
+    const cleanRemote = isDayRecord(remote) ? (cleanDaySheetConflictMarkers(remote) as unknown as T) : remote;
     return {
-      recordToSave: { ...remote, synced: 1 },
+      recordToSave: { ...cleanRemote, synced: 1 },
       source: 'remote',
     };
   }

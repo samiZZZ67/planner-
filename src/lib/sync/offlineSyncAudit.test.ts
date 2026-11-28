@@ -245,6 +245,8 @@ vi.mock('@/lib/server/cloudinary', () => ({
 vi.mock('./socketClient', () => ({
   getSocket: () => null,
   notifySyncUpdate: vi.fn(),
+  refreshSocketAuthorization: vi.fn(),
+  disconnectSocket: vi.fn(),
 }));
 
 describe('Offline-First Synchronization, Storage & Cross-Device Consistency Audit', () => {
@@ -330,6 +332,14 @@ describe('Offline-First Synchronization, Storage & Cross-Device Consistency Audi
       },
     });
     Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => (k === 'np_session_token' ? 'test-token' : null),
+        setItem: () => {},
+        removeItem: () => {},
+      },
+    });
+    Object.defineProperty(globalThis, 'sessionStorage', {
       configurable: true,
       value: {
         getItem: (k: string) => (k === 'np_session_token' ? 'test-token' : null),

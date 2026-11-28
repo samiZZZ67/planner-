@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { db, mergeDayUpdate } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
+import { deduplicateConflictMarkers } from '@/lib/sync/syncLogic';
 import {
   StickyNote, Sparkles, Clock, Save, Check
 } from 'lucide-react';
@@ -45,7 +46,7 @@ export function NoteScreen({ currentDate, onChangeDate, isPhone }: NoteScreenPro
   const loadData = useCallback(async () => {
     const day = await db.days.get(currentDate);
     if (day) {
-      setQuickNote(day.sheetData?.notes || '');
+      setQuickNote(day.sheetData?.notes ? deduplicateConflictMarkers(day.sheetData.notes) : '');
       setReview({
         worked: day.review?.worked || '',
         blocked: day.review?.blocked || '',
@@ -85,10 +86,13 @@ export function NoteScreen({ currentDate, onChangeDate, isPhone }: NoteScreenPro
     lastLocalEditAtRef.current = Date.now();
     try {
       const now = Date.now();
-      await mergeDayUpdate(currentDate, () => ({
+      const cleanedNotes = deduplicateConflictMarkers(newNotes);
+      await mergeDayUpdate(currentDate, existing => ({
         sheetData: {
-          notes: newNotes,
-          notesUpdatedAt: now,
+          notes: cleanedNotes,
+          notesUpdatedAt: cleanedNotes !== (existing.sheetData?.notes || '')
+            ? now
+            : (existing.sheetData?.notesUpdatedAt ?? now),
         },
         review: newReview,
         updatedAt: now,

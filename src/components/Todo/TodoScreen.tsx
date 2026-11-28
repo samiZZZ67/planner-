@@ -5,7 +5,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { db } from '@/lib/db';
+import { db, mergeDayUpdate } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import { useTimer } from '@/lib/timer/useTimer';
@@ -448,18 +448,13 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
     setNoteCountdown(null);
 
     const now = Date.now();
-    const existing = await db.days.get(currentDate);
-    const dayData: Day = {
-      id: currentDate,
-      date: currentDate,
+    await mergeDayUpdate(currentDate, existing => ({
       freeHours: existing?.freeHours ?? 8,
       review: updatedReview,
       updatedAt: now,
       deleted: false,
       isSample: false,
-      synced: 0,
-    };
-    await db.days.put(dayData);
+    }));
     setNoteSaved(true);
     syncEngine.notifyLocalMutation();
   };

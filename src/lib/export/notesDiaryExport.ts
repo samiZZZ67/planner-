@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { formatEthiopianDate } from '@/lib/date/ethiopianCalendar';
+import { deduplicateConflictMarkers } from '@/lib/sync/syncLogic';
 import type { Day, DayDiaryPhoto, OfflineMediaItem } from '@/types';
 import { buildPdfFromJpegPages, dataUrlToUint8Array, type PdfJpegPage } from './pdfBuilder';
 import {
@@ -99,7 +100,7 @@ export function extractChronologicalNotesDays(days: Day[]): NotesExportDay[] {
   const results: NotesExportDay[] = [];
 
   for (const day of sorted) {
-    const quickNoteHtml = day.sheetData?.notes || '';
+    const quickNoteHtml = deduplicateConflictMarkers(day.sheetData?.notes || '');
     const hasQuickNote = stripRichTextToPlain(quickNoteHtml).length > 0;
 
     const reflections: NotesReflectionSection[] = [];
@@ -158,7 +159,7 @@ export function extractChronologicalDiaryDays(
     const diary = day.sheetData?.diary;
     if (!diary) continue;
 
-    const entryHtml = diary.text || '';
+    const entryHtml = deduplicateConflictMarkers(diary.text || '');
     const hasText = stripRichTextToPlain(entryHtml).length > 0;
 
     const deletedIds = new Set(diary.deletedPhotoIds || []);

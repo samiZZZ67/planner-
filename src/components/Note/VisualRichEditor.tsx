@@ -86,11 +86,10 @@ export function VisualRichEditor({
   const notifyChange = () => {
     if (!editorRef.current) return;
     const html = editorRef.current.innerHTML;
-    // Clean up empty tags
-    if (html === '<br>' || html === '<p><br></p>' || html === '<div><br></div>') {
-      onChange('');
-    } else {
-      onChange(html);
+    const cleaned =
+      html === '<br>' || html === '<p><br></p>' || html === '<div><br></div>' ? '' : html;
+    if (cleaned !== (value || '')) {
+      onChange(cleaned);
     }
   };
 

@@ -1,10 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { resolveRecordConflict, mergeServerChanges, calculateBackoffDelay, type SyncableRecord } from './syncLogic';
+import {
+  resolveRecordConflict,
+  mergeServerChanges,
+  mergeServerDayRecord,
+  deduplicateConflictMarkers,
+  calculateBackoffDelay,
+  type SyncableRecord,
+} from './syncLogic';
+import type { Day } from '@/types';
+
+type TestRecord = SyncableRecord & { title: string };
 
 describe('Sync Logic Tests', () => {
   describe('Conflict Resolution (Newest updatedAt wins)', () => {
     it('should let incoming remote record win when remote is newer than local', () => {
-      const localTask: SyncableRecord = {
+      const localTask: TestRecord = {
         id: 'task-1',
         title: 'Draft Task Title',
         updatedAt: 1000,
@@ -12,7 +22,7 @@ describe('Sync Logic Tests', () => {
         synced: 1,
       };
 
-      const remoteTask: SyncableRecord = {
+      const remoteTask: TestRecord = {
         id: 'task-1',
         title: 'Updated Task Title on PC',
         updatedAt: 2000,
@@ -26,7 +36,7 @@ describe('Sync Logic Tests', () => {
     });
 
     it('should keep local unsynced record when local is strictly newer than remote', () => {
-      const localTask: SyncableRecord = {
+      const localTask: TestRecord = {
         id: 'task-2',
         title: 'Edited on Phone Offline',
         updatedAt: 5000,
@@ -34,7 +44,7 @@ describe('Sync Logic Tests', () => {
         synced: 0, // Unsynced local edit
       };
 
-      const remoteTask: SyncableRecord = {
+      const remoteTask: TestRecord = {
         id: 'task-2',
         title: 'Older Server Version',
         updatedAt: 4000,
@@ -48,7 +58,7 @@ describe('Sync Logic Tests', () => {
     });
 
     it('should insert brand new remote record if local does not have it yet', () => {
-      const remoteTask: SyncableRecord = {
+      const remoteTask: TestRecord = {
         id: 'task-3',
         title: 'Brand New Task from PC',
         updatedAt: 3000,
@@ -64,7 +74,7 @@ describe('Sync Logic Tests', () => {
 
   describe('Soft Delete Propagation', () => {
     it('should apply soft delete when remote record is deleted and newer', () => {
-      const localTask: SyncableRecord = {
+      const localTask: TestRecord = {
         id: 'task-4',
         title: 'Active Task',
         updatedAt: 1000,
@@ -72,7 +82,7 @@ describe('Sync Logic Tests', () => {
         synced: 1,
       };
 
-      const remoteDeletedTask: SyncableRecord = {
+      const remoteDeletedTask: TestRecord = {
         id: 'task-4',
         title: 'Active Task',
         updatedAt: 2500,
@@ -86,7 +96,7 @@ describe('Sync Logic Tests', () => {
     });
 
     it('should keep local resurrected/updated task if local updatedAt is newer than remote delete', () => {
-      const localTask: SyncableRecord = {
+      const localTask: TestRecord = {
         id: 'task-5',
         title: 'Re-activated Task',
         updatedAt: 4000,
@@ -94,7 +104,7 @@ describe('Sync Logic Tests', () => {
         synced: 0,
       };
 
-      const remoteDeletedTask: SyncableRecord = {
+      const remoteDeletedTask: TestRecord = {
         id: 'task-5',
         title: 'Task deleted earlier',
         updatedAt: 3000,
@@ -109,11 +119,11 @@ describe('Sync Logic Tests', () => {
 
   describe('Batch Merging & Idempotence', () => {
     it('merging the same remote records multiple times produces identical state without duplicates', () => {
-      const localRecords: SyncableRecord[] = [
+      const localRecords: TestRecord[] = [
         { id: '1', title: 'Task 1', updatedAt: 1000, deleted: false, synced: 1 },
       ];
 
-      const remoteChanges: SyncableRecord[] = [
+      const remoteChanges: TestRecord[] = [
         { id: '1', title: 'Task 1 Updated', updatedAt: 2000, deleted: false },
         { id: '2', title: 'Task 2 New', updatedAt: 2000, deleted: false },
       ];
@@ -141,6 +151,80 @@ describe('Sync Logic Tests', () => {
       expect(delay1).toBe(6000);
       expect(delay2).toBe(12000);
       expect(delay10).toBe(60000); // capped at max
+    });
+  });
+
+  describe('Diary & Note Sync Conflict Regression (No Repeated Self-Duplicates)', () => {
+    it('never appends [Other device edit] when editing or fixing typos in existing diary text or adding photos', () => {
+      const serverExisting: Day = {
+        id: '2026-11-28',
+        date: '2026-11-28',
+        freeHours: 8,
+        review: { worked: '', blocked: '', change: '' },
+        sheetData: {
+          notes: 'My separate day notes',
+          notesUpdatedAt: 1000,
+          diary: {
+            date: '2026-11-28',
+            text: 'Today was a devastating date at the start but took a great lesson at the end i successfully finished my projects. today is hdar 19',
+            textUpdatedAt: 1000,
+            photos: [],
+            createdAt: 1000,
+            updatedAt: 1000,
+          },
+        },
+        updatedAt: 1000,
+        deleted: false,
+        isSample: false,
+      };
+
+      // Even if textBaseUpdatedAt is absent or contentEditable wrapped HTML tags and user fixed a word in the middle:
+      const localEdited: Day = {
+        ...serverExisting,
+        sheetData: {
+          diary: {
+            date: '2026-11-28',
+            text: '<div>Today was a devastating day at the start but took a great lesson at the end i successfully finished my projects. today is hdar 19</div>',
+            textUpdatedAt: 2000,
+            photos: [
+              { id: 'p1', url: 'https://res.cloudinary.com/demo/photo.jpg', filename: 'photo.jpg', uploadedAt: 2000 },
+            ],
+            createdAt: 1000,
+            updatedAt: 2000,
+          },
+        },
+        updatedAt: 2000,
+        synced: 0,
+      };
+
+      const merged = mergeServerDayRecord(serverExisting, localEdited);
+      expect(merged.sheetData?.diary?.text).toBe(localEdited.sheetData!.diary!.text);
+      expect(merged.sheetData?.diary?.text).not.toContain('[Other device edit]');
+      // Notes stay completely separate and preserved without mixing into diary
+      expect(merged.sheetData?.notes).toBe('My separate day notes');
+      expect(merged.sheetData?.diary?.photos).toHaveLength(1);
+    });
+
+    it('cleans up historical repeated [Other device edit] blocks while preserving genuinely distinct edits', () => {
+      const corruptedDiary =
+        'Today was  a devastating date at the start but took a great lesson at the end i successfully finished my projects. today is hdar 19\n\n\n\n' +
+        '--- [\n\n\n--- [Other device edit] ---\n' +
+        'Today was  a devastating date at the start but took a great lesson at the end i successfully finished my projects. today is hdar 19\n\n\n' +
+        '--- [Other device edit] ---\n' +
+        'Today was  a devastating date at the start but took a great lesson at the end i successfully finished my projects. today is hdar 19\n\n-- 19\n\n' +
+        '--- [Other device edit] ---\n' +
+        'Today was  a devastating date at the start but took a great lesson at the end i successfully finished my projects. today is hdar 19';
+
+      const cleaned = deduplicateConflictMarkers(corruptedDiary);
+      expect(cleaned).not.toContain('[Other device edit]');
+      expect(cleaned).not.toContain('--- [');
+      expect(cleaned.match(/devastating date/g)?.length).toBe(1);
+
+      const distinct = deduplicateConflictMarkers(
+        'PC concurrent edit\n\n--- [Other device edit] ---\nMobile offline entry'
+      );
+      expect(distinct).toContain('PC concurrent edit');
+      expect(distinct).toContain('Mobile offline entry');
     });
   });
 });

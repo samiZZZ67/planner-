@@ -199,11 +199,13 @@ describe('Security Hardening & Misleading-Error Regression Suite', () => {
     vi.stubEnv('NEXT_PUBLIC_API_URL', '"https://planner-backend.onrender.com/"');
     const storage = new Map<string, string>();
     vi.stubGlobal('window', { location: { origin: 'https://planner-frontend.vercel.app', href: 'https://planner-frontend.vercel.app/' } });
-    vi.stubGlobal('localStorage', {
+    const storageMock = {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, val: string) => storage.set(key, val),
       removeItem: (key: string) => storage.delete(key),
-    });
+    };
+    vi.stubGlobal('localStorage', storageMock);
+    vi.stubGlobal('sessionStorage', storageMock);
 
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);

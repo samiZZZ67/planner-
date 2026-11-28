@@ -17,6 +17,7 @@ import {
 import { db, mergeDayUpdate, enqueueSyncOperation } from '@/lib/db';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { syncEngine } from '@/lib/sync/syncEngine';
+import { deduplicateConflictMarkers } from '@/lib/sync/syncLogic';
 import { compressImage } from '@/lib/utils/image';
 import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
 import { VisualRichEditor } from '@/components/Note/VisualRichEditor';
@@ -66,12 +67,13 @@ function formatDiaryDate(date: string, options: Intl.DateTimeFormatOptions = {
 
 function getDiaryFromDay(day: Day): DayDiaryEntry | null {
   const diary = day.sheetData?.diary;
-  const plainText = stripHtmlTags(diary?.text || '');
+  const cleanedText = diary?.text ? deduplicateConflictMarkers(diary.text) : '';
+  const plainText = stripHtmlTags(cleanedText);
   if (!diary || (!plainText && !diary.photos?.length)) return null;
   return {
     ...diary,
     date: diary.date || day.date,
-    text: diary.text || '',
+    text: cleanedText,
     photos: Array.isArray(diary.photos) ? diary.photos : [],
     createdAt: diary.createdAt || day.updatedAt,
     updatedAt: diary.updatedAt || day.updatedAt,
@@ -138,6 +140,22 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
         const savedEntry = day ? getDiaryFromDay(day) : null;
         setEntry(savedEntry || emptyEntry(currentDate));
         setLastSavedAt(savedEntry?.updatedAt || null);
+        // Self-heal historical duplicate `[Other device edit]` markers stored in DB
+        if (savedEntry && day?.sheetData?.diary?.text && savedEntry.text !== day.sheetData.diary.text) {
+          const healAt = Date.now();
+          void mergeDayUpdate(currentDate, () => ({
+            sheetData: {
+              diary: {
+                ...savedEntry,
+                textUpdatedAt: healAt,
+                updatedAt: healAt,
+              },
+            },
+            updatedAt: healAt,
+          })).then(() => {
+            syncEngine.notifyLocalMutation();
+          });
+        }
         const map: Record<string, string> = {};
         for (const item of media) {
           map[item.id] = item.uploadedUrl && item.status === 'uploaded' ? item.uploadedUrl : item.dataUrl;
@@ -195,12 +213,19 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
         const now = Date.now();
         const existing = await db.days.get(date);
         const existingDiary = existing?.sheetData?.diary;
-        const textChanged = (existingDiary?.text || '') !== (draft.text || '');
+        const cleanedText = deduplicateConflictMarkers(draft.text || '');
+        const textChanged = (existingDiary?.text || '') !== cleanedText;
+        const resolvedBaseAt = textChanged
+          ? existing?.synced === 0
+            ? existingDiary?.textBaseUpdatedAt ?? existingDiary?.textUpdatedAt
+            : existingDiary?.textUpdatedAt
+          : existingDiary?.textBaseUpdatedAt ?? draft.textBaseUpdatedAt;
         const savedDiary: DayDiaryEntry = {
           ...draft,
           date,
-          text: draft.text || '',
-          textUpdatedAt: textChanged ? now : (draft.textUpdatedAt || existingDiary?.textUpdatedAt || draft.updatedAt || now),
+          text: cleanedText,
+          textUpdatedAt: textChanged ? now : (existingDiary?.textUpdatedAt || draft.textUpdatedAt || draft.updatedAt || now),
+          ...(resolvedBaseAt !== undefined ? { textBaseUpdatedAt: resolvedBaseAt } : {}),
           photos: draft.photos || [],
           deletedPhotoIds: Array.from(
             new Set([...(existingDiary?.deletedPhotoIds || []), ...(draft.deletedPhotoIds || [])])
@@ -208,7 +233,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           createdAt: draft.createdAt || existingDiary?.createdAt || now,
           updatedAt: now,
         };
-        await mergeDayUpdate(date, () => ({
+        const mergedDay = await mergeDayUpdate(date, () => ({
           sheetData: { diary: savedDiary },
           updatedAt: now,
         }));
@@ -217,7 +242,9 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           setEntry(previous => ({
             ...previous,
             date,
-            textUpdatedAt: savedDiary.textUpdatedAt,
+            text: mergedDay.sheetData?.diary?.text ?? savedDiary.text,
+            textUpdatedAt: mergedDay.sheetData?.diary?.textUpdatedAt ?? savedDiary.textUpdatedAt,
+            textBaseUpdatedAt: mergedDay.sheetData?.diary?.textBaseUpdatedAt,
             createdAt: savedDiary.createdAt,
             updatedAt: now,
           }));
