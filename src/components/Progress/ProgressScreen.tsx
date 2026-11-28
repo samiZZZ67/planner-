@@ -204,7 +204,7 @@ export function ProgressScreen({ sections, isPhone }: ProgressScreenProps) {
             <XAxis dataKey="date" tick={axisStyle} axisLine={{ stroke: gridColor }} tickLine={false} />
             <YAxis tick={axisStyle} axisLine={false} tickLine={false} />
             <Tooltip content={<GlassTooltip />} />
-            <Area type="monotone" dataKey={mainKey} name={mainLabel} stroke="#3E593B" strokeWidth={2} fill="url(#grad1)" dot={false} activeDot={{ r: 4, fill: '#CC3820' }} />
+            <Area type="monotone" dataKey={mainKey} name={mainLabel} stroke="#3E593B" strokeWidth={2} fill="url(#grad1)" dot={false} activeDot={{ r: 4, fill: '#2F472D' }} />
           </AreaChart>
         </ResponsiveContainer>
       </div>

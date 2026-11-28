@@ -131,7 +131,7 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
   const [newSectionColor, setNewSectionColor] = useState('#3E593B');
 
   const ICON_OPTIONS = ['📁', '⚡', '📚', '🏃', '🌙', '🎮', '💡', '🔬', '🎨', '🏋️', '💰', '🔧'];
-  const COLOR_OPTIONS = ['#3E593B', '#4F6B4B', '#64815F', '#2F472D', '#CC3820', '#A82815', '#525E53', '#3A463B', '#182019', '#7D9779'];
+  const COLOR_OPTIONS = ['#3E593B', '#4F6B4B', '#64815F', '#2F472D', '#466642', '#263B24', '#525E53', '#3A463B', '#182019', '#7D9779'];
 
   const load = async () => {
     const secs = await db.sections.filter(s => !s.deleted).toArray();

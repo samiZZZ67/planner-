@@ -29,7 +29,7 @@ interface TodoScreenProps {
 const COLOR_OPTIONS = [
   { label: 'Forest', value: '#2F472D', ring: 'rgba(62, 89, 59, 0.35)' },
   { label: 'Sage', value: '#3E593B', ring: 'rgba(62, 89, 59, 0.28)' },
-  { label: 'Tomato', value: '#CC3820', ring: 'rgba(204, 56, 32, 0.35)' },
+  { label: 'Moss', value: '#4F6B4B', ring: 'rgba(79, 107, 75, 0.35)' },
   { label: 'Slate', value: '#525E53', ring: 'rgba(82, 94, 83, 0.35)' },
   { label: 'Default', value: '', ring: 'rgba(62, 89, 59, 0.25)' },
 ];
@@ -374,8 +374,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
         task.textColor === '#2F472D'
           ? '#3E593B'
           : task.textColor === '#3E593B'
-          ? '#CC3820'
-          : task.textColor === '#CC3820'
+          ? '#4F6B4B'
+          : task.textColor === '#4F6B4B'
           ? ''
           : '#2F472D';
       updates.textColor = nextColor || undefined;

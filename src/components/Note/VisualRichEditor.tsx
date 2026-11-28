@@ -23,7 +23,7 @@ const TEXT_COLORS = [
   { label: 'Forest Charcoal', value: '#182019' },
   { label: 'Sage Deep', value: '#2F472D' },
   { label: 'Sage Slate', value: '#3A463B' },
-  { label: 'Tomato Red', value: '#A82815' },
+  { label: 'Moss Accent', value: '#466642' },
   { label: 'Off-White', value: '#FDFBF7' },
 ];
 
@@ -32,7 +32,7 @@ const HIGHLIGHT_COLORS = [
   { label: 'Sage Highlight', value: 'rgba(197, 213, 193, 0.6)' },
   { label: 'Soft Sage', value: 'rgba(213, 224, 210, 0.7)' },
   { label: 'Off-White Warm', value: 'rgba(243, 240, 232, 0.9)' },
-  { label: 'Soft Tomato', value: 'rgba(253, 226, 220, 0.8)' },
+  { label: 'Mint Sage', value: 'rgba(228, 236, 226, 0.85)' },
 ];
 
 export function VisualRichEditor({

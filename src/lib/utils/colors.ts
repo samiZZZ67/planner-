@@ -59,14 +59,14 @@ export const STRATEGY_COLORS: StrategyColor[] = [
   { id: 'ink', label: 'Forest Ink', darkHex: '#182019', lightHex: '#182019' },
   { id: 'sage-deep', label: 'Deep Sage', darkHex: '#2F472D', lightHex: '#2F472D' },
   { id: 'sage', label: 'Sage Accent', darkHex: '#3E593B', lightHex: '#3E593B' },
-  { id: 'tomato', label: 'Tomato Red', darkHex: '#A82815', lightHex: '#A82815' },
+  { id: 'sage-moss', label: 'Moss Green', darkHex: '#4F6B4B', lightHex: '#4F6B4B' },
   { id: 'slate', label: 'Botanical Slate', darkHex: '#3A463B', lightHex: '#3A463B' },
   { id: 'olive', label: 'Muted Sage', darkHex: '#525E53', lightHex: '#525E53' },
-  { id: 'terracotta', label: 'Warm Clay', darkHex: '#9E2614', lightHex: '#9E2614' },
+  { id: 'sage-forest', label: 'Forest Moss', darkHex: '#263B24', lightHex: '#263B24' },
   { id: 'moss', label: 'Moss Stone', darkHex: '#4B5B4A', lightHex: '#4B5B4A' },
 ];
 
-// Presets for section colors (Sage Green, Forest, and Tomato Red palette)
+// Presets for section colors (Sage Green & Forest palette)
 export const PRESET_SECTION_COLORS = [
   { name: 'Sage Accent', dark: '#3E593B', light: '#3E593B' },
   { name: 'Deep Sage', dark: '#2F472D', light: '#2F472D' },
@@ -74,8 +74,8 @@ export const PRESET_SECTION_COLORS = [
   { name: 'Botanical Slate', dark: '#3A463B', light: '#3A463B' },
   { name: 'Forest Ink', dark: '#182019', light: '#182019' },
   { name: 'Muted Olive', dark: '#525E53', light: '#525E53' },
-  { name: 'Tomato Red', dark: '#CC3820', light: '#CC3820' },
-  { name: 'Deep Tomato', dark: '#A82815', light: '#A82815' },
+  { name: 'Moss Sage', dark: '#64815F', light: '#64815F' },
+  { name: 'Forest Moss', dark: '#263B24', light: '#263B24' },
 ];
 
 export const SECTION_COLORS = PRESET_SECTION_COLORS.map(c => c.dark);

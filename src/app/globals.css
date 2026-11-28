@@ -2,9 +2,8 @@
 
 /* ================================================================
    SAM'SPACE — GLOBAL VISUAL SYSTEM
-   Sage Green (long tabs, reading, images, content sections)
+   Sage Green (long tabs, reading, images, content sections & actions)
    Off-White (main background, layouts, general UI surfaces)
-   Tomato Red (all buttons & primary interactive actions)
    ================================================================ */
 
 @font-face {
@@ -51,16 +50,16 @@
   --sage-glow:           rgba(62, 89, 59, 0.14);
   --sage-ink:            #FFFFFF;
 
-  /* Tomato Red: All Buttons & Primary Interactive Actions */
-  --action-primary:               #CC3820;
-  --action-primary-hover:         #B82D18;
-  --action-primary-active:        #9E2614;
-  --action-primary-soft:          #FFF2EF;
-  --action-primary-soft-hover:    #FDE2DC;
-  --action-primary-text:          #A82815;
-  --action-primary-border:        rgba(204, 56, 32, 0.36);
-  --action-primary-border-strong: #CC3820;
-  --action-primary-glow:          rgba(204, 56, 32, 0.18);
+  /* Sage Interactive Controls: All Buttons & Primary Interactive Actions */
+  --action-primary:               #3E593B;
+  --action-primary-hover:         #2F472D;
+  --action-primary-active:        #233721;
+  --action-primary-soft:          #D5E0D2;
+  --action-primary-soft-hover:    #C5D5C1;
+  --action-primary-text:          #2F472D;
+  --action-primary-border:        rgba(62, 89, 59, 0.36);
+  --action-primary-border-strong: #3E593B;
+  --action-primary-glow:          rgba(62, 89, 59, 0.18);
   --action-ink:                   #FFFFFF;
 
   /* Semantic Accents */
@@ -68,12 +67,12 @@
   --accent-color:  var(--sage-accent);
   --accent-glow:   var(--sage-glow);
   --ink:           #FFFFFF;
-  --danger-color:  var(--action-primary-text);
+  --danger-color:  var(--sage-text);
 
   /* Crisp Mineral Shadows */
   --shadow-spatial: 0 14px 34px rgba(24, 32, 25, 0.08);
   --shadow-card:    0 2px 10px rgba(24, 32, 25, 0.045);
-  --shadow-btn:     0 2px 6px rgba(158, 38, 20, 0.16);
+  --shadow-btn:     0 2px 6px rgba(47, 71, 45, 0.16);
 
   /* Chart & Structural Tokens */
   --divider:     #DCD6C8;
@@ -236,7 +235,7 @@ table {
   box-shadow: var(--shadow-spatial);
 }
 
-/* ── All Buttons & Interactive Actions (Tomato Red) ── */
+/* ── All Buttons & Interactive Actions (Sage Green) ── */
 .v-pill-btn,
 .g-btn {
   color: var(--action-primary-text);
@@ -280,7 +279,7 @@ table {
   background: var(--action-primary-soft-hover);
 }
 
-/* Primary Tomato Red CTA */
+/* Primary Sage Green CTA */
 .v-pill-btn-primary,
 .g-btn-primary {
   background: var(--action-primary);
@@ -304,7 +303,7 @@ table {
   color: var(--action-ink);
 }
 
-/* Accent / Secondary Emphasized Action (Tomato Red Outlined) */
+/* Accent / Secondary Emphasized Action (Sage Green Outlined) */
 .v-pill-btn-accent {
   background: var(--action-primary-soft);
   border-color: var(--action-primary);
@@ -332,7 +331,7 @@ table {
   border-color: var(--action-primary);
 }
 
-/* Circle & Square Icon Action Buttons (Tomato Red) */
+/* Circle & Square Icon Action Buttons (Sage Green) */
 .v-circle-btn,
 .g-icon-btn {
   width: 44px;
@@ -616,7 +615,7 @@ select:focus {
   background: var(--sage-accent);
 }
 
-/* ── Focus Visible (Tomato Red accessibility ring) ── */
+/* ── Focus Visible (Sage Green accessibility ring) ── */
 button:focus-visible,
 [role="button"]:focus-visible,
 a:focus-visible,
@@ -717,7 +716,7 @@ video[controls] { display: none !important; }
 .app-header__controls > .v-circle-btn { width: 40px !important; height: 40px !important; min-height: 40px !important; }
 .app-header__controls > .v-pill-btn { min-height: 40px !important; padding: 7px 12px !important; }
 
-/* Timer pill: Sage content badge with Tomato Red controls */
+/* Timer pill: Sage content badge with Sage controls */
 .app-header__timer {
   min-height: 38px;
   gap: 9px;
@@ -1203,7 +1202,7 @@ video[controls] { display: none !important; }
 }
 .skip-link:focus { transform: translateY(0); }
 
-/* ── Dedicated Reading Quiz Page (Off-White + Sage Green + Tomato Red) ── */
+/* ── Dedicated Reading Quiz Page (Off-White + Sage Green) ── */
 .quiz-page {
   min-height: 100dvh;
   color: var(--text-primary);

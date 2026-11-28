@@ -149,10 +149,10 @@ export function SettingsScreen({
         </div>
 
         <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>
-          Sage Green, Off-White &amp; Tomato Red
+          Sage Green &amp; Off-White
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-          Off-white canvas and surfaces, calm sage green reading sections and long navigation tabs, and tomato red action buttons across desktop and mobile.
+          Off-white canvas and surfaces paired with calm sage green reading sections, long navigation tabs, and interactive action buttons across desktop and mobile.
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 11px', borderRadius: 9, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -165,7 +165,7 @@ export function SettingsScreen({
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 11px', borderRadius: 9, background: 'var(--action-primary-soft)', border: '1px solid var(--action-primary-border)', fontSize: 12, fontWeight: 600, color: 'var(--action-primary-text)' }}>
             <span style={{ width: 12, height: 12, borderRadius: 4, background: 'var(--action-primary)' }} aria-hidden="true" />
-            Tomato Red Actions
+            Deep Sage Actions
           </span>
         </div>
       </div>

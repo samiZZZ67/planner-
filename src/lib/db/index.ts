@@ -68,7 +68,7 @@ export const DEFAULT_SECTIONS: Omit<Section, 'id' | 'updatedAt' | 'synced' | 'de
   { name: 'Learning', color: '#4F6B4B', icon: '📚', order: 2, dailyTargetMinutes: 60, targetType: 'at least' },
   { name: 'Health', color: '#64815F', icon: '🏃', order: 3, dailyTargetMinutes: 45, targetType: 'at least' },
   { name: 'Rest', color: '#525E53', icon: '🌙', order: 4, dailyTargetMinutes: 60, targetType: 'at least' },
-  { name: 'Other', color: '#A82815', icon: '📌', order: 5, dailyTargetMinutes: null, targetType: 'at least' },
+  { name: 'Other', color: '#2F472D', icon: '📌', order: 5, dailyTargetMinutes: null, targetType: 'at least' },
 ];
 
 /**
