@@ -20,22 +20,37 @@ interface SavedGatewayOverride {
 }
 
 export const DEFAULT_FREELLM_BASE_URL = 'https://free-llm-api-7fue.onrender.com/v1';
-export const DEFAULT_FREELLM_API_KEY = 'freellmapi-088b87239315cf2c06640ca2cfe75678e861e14c4189263f';
 
 let runtimeOverride: SavedGatewayOverride | null = null;
-const CONFIG_FILE_PATH = path.join(process.cwd(), '.data', 'freellm_config.json');
+
+function getConfigFilePath(): string {
+  const dataDir = process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
+  return path.join(dataDir, 'freellm_config.json');
+}
+
+function getEnvConfiguredApiKey(): string | undefined {
+  return (
+    process.env.FREELLM_API_KEY?.trim() ||
+    process.env.FREE_LLM_API_KEY?.trim() ||
+    process.env.FREE_LLM_GATEWAY_KEY?.trim() ||
+    process.env.UNIFIED_API_KEY?.trim() ||
+    process.env.FREEAPI_UNIFIED_KEY?.trim() ||
+    undefined
+  );
+}
 
 function loadRuntimeOverride(): SavedGatewayOverride {
   if (process.env.VITEST) return runtimeOverride || {};
-  if (runtimeOverride && runtimeOverride.apiKey) return runtimeOverride;
+  if (runtimeOverride && (runtimeOverride.baseUrl || runtimeOverride.apiKey)) return runtimeOverride;
   try {
-    if (fs.existsSync(CONFIG_FILE_PATH)) {
-      const raw = fs.readFileSync(CONFIG_FILE_PATH, 'utf8');
+    const configPath = getConfigFilePath();
+    if (fs.existsSync(configPath)) {
+      const raw = fs.readFileSync(configPath, 'utf8');
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         runtimeOverride = {
           baseUrl: typeof parsed.baseUrl === 'string' && parsed.baseUrl.trim() ? parsed.baseUrl.trim() : DEFAULT_FREELLM_BASE_URL,
-          apiKey: typeof parsed.apiKey === 'string' && parsed.apiKey.trim() ? parsed.apiKey.trim() : DEFAULT_FREELLM_API_KEY,
+          apiKey: typeof parsed.apiKey === 'string' && parsed.apiKey.trim() ? parsed.apiKey.trim() : getEnvConfiguredApiKey(),
         };
         return runtimeOverride;
       }
@@ -45,7 +60,7 @@ function loadRuntimeOverride(): SavedGatewayOverride {
   }
   runtimeOverride = {
     baseUrl: process.env.FREELLM_API_BASE_URL?.trim() || process.env.FREE_LLM_API_URL?.trim() || DEFAULT_FREELLM_BASE_URL,
-    apiKey: process.env.FREELLM_API_KEY?.trim() || process.env.FREE_LLM_API_KEY?.trim() || DEFAULT_FREELLM_API_KEY,
+    apiKey: getEnvConfiguredApiKey(),
   };
   return runtimeOverride;
 }
@@ -84,30 +99,10 @@ export async function loadGatewayConfigFromDb(): Promise<void> {
       }
 
       const diskConfig = loadRuntimeOverride();
-      if (dbUrl || dbKey) {
-        runtimeOverride = {
-          baseUrl: dbUrl || diskConfig.baseUrl || DEFAULT_FREELLM_BASE_URL,
-          apiKey: dbKey || diskConfig.apiKey || DEFAULT_FREELLM_API_KEY,
-        };
-      } else {
-        const urlToSeed = diskConfig.baseUrl || process.env.FREELLM_API_BASE_URL || DEFAULT_FREELLM_BASE_URL;
-        const keyToSeed = diskConfig.apiKey || process.env.FREELLM_API_KEY || process.env.FREE_LLM_API_KEY || DEFAULT_FREELLM_API_KEY;
-        const now = Date.now();
-        await sql`
-          INSERT INTO gateway_settings (key, value, updated_at)
-          VALUES ('gateway_base_url', ${urlToSeed}, ${now})
-          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
-        `;
-        await sql`
-          INSERT INTO gateway_settings (key, value, updated_at)
-          VALUES ('gateway_api_key', ${keyToSeed}, ${now})
-          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
-        `;
-        runtimeOverride = {
-          baseUrl: urlToSeed,
-          apiKey: keyToSeed,
-        };
-      }
+      runtimeOverride = {
+        baseUrl: dbUrl || diskConfig.baseUrl || DEFAULT_FREELLM_BASE_URL,
+        apiKey: dbKey || diskConfig.apiKey || getEnvConfiguredApiKey(),
+      };
       dbLoaded = true;
     } catch (err) {
       console.error('[Gateway] Failed to load settings from DB:', err);
@@ -120,10 +115,11 @@ export async function loadGatewayConfigFromDb(): Promise<void> {
 }
 
 export function setGatewayRuntimeConfig(update: { baseUrl?: string; apiKey?: string; clear?: boolean }): void {
+  const configPath = getConfigFilePath();
   if (update.clear) {
     runtimeOverride = {};
     try {
-      if (fs.existsSync(CONFIG_FILE_PATH)) fs.unlinkSync(CONFIG_FILE_PATH);
+      if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
     } catch {}
     return;
   }
@@ -134,11 +130,11 @@ export function setGatewayRuntimeConfig(update: { baseUrl?: string; apiKey?: str
   };
   if (process.env.VITEST) return;
   try {
-    const dir = path.dirname(CONFIG_FILE_PATH);
+    const dir = path.dirname(configPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(CONFIG_FILE_PATH, JSON.stringify(runtimeOverride, null, 2), 'utf8');
+    fs.writeFileSync(configPath, JSON.stringify(runtimeOverride, null, 2), 'utf8');
   } catch {
     // Ignore write errors in read-only environments
   }
@@ -257,12 +253,8 @@ export function getGatewayConfig(): FreeLLMGatewayConfig {
 
   const apiKey =
     override.apiKey ||
-    process.env.FREELLM_API_KEY ||
-    process.env.FREE_LLM_API_KEY ||
-    process.env.FREE_LLM_GATEWAY_KEY ||
-    process.env.UNIFIED_API_KEY ||
-    process.env.FREEAPI_UNIFIED_KEY ||
-    (process.env.VITEST ? '' : DEFAULT_FREELLM_API_KEY);
+    getEnvConfiguredApiKey() ||
+    '';
 
   const defaultModel = process.env.FREE_LLM_MODEL || process.env.FREELLM_MODEL || 'auto';
 
@@ -273,7 +265,7 @@ export function getGatewayConfig(): FreeLLMGatewayConfig {
  * Normalizes URL to target the OpenAI-compatible chat completions endpoint
  */
 export function resolveChatCompletionsUrl(baseUrl: string): string {
-  let clean = baseUrl.trim().replace(/\/+$/, '');
+  const clean = baseUrl.trim().replace(/\/+$/, '');
   if (clean.endsWith('/chat/completions')) {
     return clean;
   }
@@ -287,7 +279,7 @@ export function resolveChatCompletionsUrl(baseUrl: string): string {
  * Normalizes URL to target the OpenAI-compatible models list endpoint
  */
 export function resolveModelsUrl(baseUrl: string): string {
-  let clean = baseUrl.trim().replace(/\/+$/, '');
+  const clean = baseUrl.trim().replace(/\/+$/, '');
   if (clean.endsWith('/models')) {
     return clean;
   }

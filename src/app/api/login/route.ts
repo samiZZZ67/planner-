@@ -1,6 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { checkRateLimit, recordFailedAttempt, clearRateLimit, createSessionToken, SESSION_COOKIE_NAME } from '@/lib/server/auth';
+import { createSessionToken, getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/server/auth';
+import {
+  checkPersistentRateLimit,
+  clearPersistentRateLimit,
+  extractLoginClientIp,
+  recordPersistentFailedAttempt,
+} from '@/lib/server/loginRateLimit';
 import { isBlockedMobileUserAgent } from '@/lib/server/clientGuard';
 
 function safePasswordEquals(input: string, expected: string): boolean {
@@ -18,13 +24,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
-               req.headers.get('x-real-ip') ||
-               '127.0.0.1';
-
-    const rateCheck = checkRateLimit(ip);
+    const ip = extractLoginClientIp(req);
+    const rateCheck = await checkPersistentRateLimit(ip);
     if (!rateCheck.allowed) {
-      const waitMinutes = Math.ceil(rateCheck.retryAfterMs / (60 * 1000));
+      const waitMinutes = Math.max(1, Math.ceil(rateCheck.retryAfterMs / (60 * 1000)));
       return NextResponse.json(
         { error: `Too many wrong attempts. Please wait ${waitMinutes} minutes before trying again.` },
         { status: 429 }
@@ -33,12 +36,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { password } = body || {};
-    const configuredPassword = process.env.APP_PASSWORD?.trim();
-    const expectedPassword = configuredPassword || (
-      process.env.NODE_ENV === 'production' && !process.env.VITEST
-        ? ''
-        : 'sami@0334'
-    );
+    const expectedPassword = process.env.APP_PASSWORD?.trim() || '';
 
     if (!expectedPassword) {
       return NextResponse.json(
@@ -48,7 +46,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (typeof password !== 'string' || !password || !safePasswordEquals(password, expectedPassword)) {
-      const failInfo = recordFailedAttempt(ip);
+      const failInfo = await recordPersistentFailedAttempt(ip);
       const remainingMsg = failInfo.remainingAttempts > 0
         ? `${failInfo.remainingAttempts} attempts remaining.`
         : 'Account locked for 15 minutes.';
@@ -58,7 +56,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    clearRateLimit(ip);
+    await clearPersistentRateLimit(ip);
     const token = await createSessionToken();
 
     const response = NextResponse.json({
@@ -67,21 +65,22 @@ export async function POST(req: NextRequest) {
       message: 'Logged in successfully.',
     });
 
-    const isCrossDomain = Boolean(process.env.CLIENT_URL);
+    const { secure, sameSite } = getSessionCookieOptions(req);
     response.cookies.set({
       name: SESSION_COOKIE_NAME,
       value: token,
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production' || isCrossDomain,
-      sameSite: isCrossDomain ? 'none' : 'lax',
+      secure,
+      sameSite,
       path: '/',
       maxAge: 10 * 365 * 24 * 60 * 60, // 10 years (lifetime web cookie)
     });
 
     return response;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Internal server error';
     return NextResponse.json(
-      { error: err.message || 'Internal server error' },
+      { error: message },
       { status: 500 }
     );
   }

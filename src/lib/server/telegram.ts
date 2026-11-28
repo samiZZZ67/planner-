@@ -190,12 +190,13 @@ async function saveSendReceipt(receipt: TelegramSendReceipt) {
   }
 }
 
-export const DEFAULT_TELEGRAM_BOT_TOKEN = '8316651482:AAGtILkTPiozkOmokFAJ-yUNUWFXI45C7kc';
-export const DEFAULT_TELEGRAM_CHAT_ID = '@SamSpac';
-
 interface TelegramRuntimeConfig {
   botToken?: string;
   chatId?: string;
+}
+
+function getMissingTelegramConfigError(): Error {
+  return new Error('Telegram is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID on the backend service.');
 }
 
 let runtimeTelegramConfig: TelegramRuntimeConfig = {
@@ -264,30 +265,13 @@ export async function loadTelegramConfigFromDb(): Promise<void> {
 
       const envToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
       const envChatId = process.env.TELEGRAM_CHAT_ID?.trim();
-      if (envToken || envChatId || dbToken || dbChatId) {
-        runtimeTelegramConfig = {
-          botToken: envToken || dbToken || runtimeTelegramConfig.botToken || DEFAULT_TELEGRAM_BOT_TOKEN,
-          chatId: envChatId || dbChatId || runtimeTelegramConfig.chatId || DEFAULT_TELEGRAM_CHAT_ID,
-        };
-      } else {
-        const tokenToSeed = runtimeTelegramConfig.botToken || process.env.TELEGRAM_BOT_TOKEN?.trim() || DEFAULT_TELEGRAM_BOT_TOKEN;
-        const chatIdToSeed = runtimeTelegramConfig.chatId || process.env.TELEGRAM_CHAT_ID?.trim() || DEFAULT_TELEGRAM_CHAT_ID;
-        const now = Date.now();
-        await sql`
-          INSERT INTO telegram_settings (key, value, updated_at)
-          VALUES ('telegram_bot_token', ${tokenToSeed}, ${now})
-          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
-        `;
-        await sql`
-          INSERT INTO telegram_settings (key, value, updated_at)
-          VALUES ('telegram_chat_id', ${chatIdToSeed}, ${now})
-          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
-        `;
-        runtimeTelegramConfig = {
-          botToken: tokenToSeed,
-          chatId: chatIdToSeed,
-        };
-      }
+      const resolvedToken = envToken || dbToken || runtimeTelegramConfig.botToken;
+      const resolvedChatId = envChatId || dbChatId || runtimeTelegramConfig.chatId;
+
+      runtimeTelegramConfig = {
+        botToken: resolvedToken,
+        chatId: resolvedChatId,
+      };
       telegramDbLoaded = true;
     } catch (err) {
       console.error('[Telegram] Failed to load settings from DB:', err);
@@ -353,21 +337,23 @@ export function envConfig() {
 
   const token =
     process.env.TELEGRAM_BOT_TOKEN?.trim() ||
-    runtimeTelegramConfig.botToken ||
-    DEFAULT_TELEGRAM_BOT_TOKEN;
+    runtimeTelegramConfig.botToken;
   const chatId =
     process.env.TELEGRAM_CHAT_ID?.trim() ||
-    runtimeTelegramConfig.chatId ||
-    DEFAULT_TELEGRAM_CHAT_ID;
+    runtimeTelegramConfig.chatId;
   if (!token || !chatId) {
-    throw new Error('Telegram is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID on the backend service.');
+    throw getMissingTelegramConfigError();
   }
   return { token, chatId };
 }
 
 export async function getTelegramBotToken(): Promise<string> {
   await loadTelegramConfigFromDb();
-  return process.env.TELEGRAM_BOT_TOKEN?.trim() || runtimeTelegramConfig.botToken || DEFAULT_TELEGRAM_BOT_TOKEN;
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim() || runtimeTelegramConfig.botToken;
+  if (!token) {
+    throw getMissingTelegramConfigError();
+  }
+  return token;
 }
 
 async function telegramCall<T>(method: string, payload?: unknown): Promise<T> {

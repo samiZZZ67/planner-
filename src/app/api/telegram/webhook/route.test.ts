@@ -56,7 +56,7 @@ describe('Telegram webhook direct chat integration', () => {
     expect(await response.json()).toMatchObject({ handled: 'command_start' });
     expect(mocks.sendKeyboard).toHaveBeenCalledWith(
       '111',
-      expect.stringContaining('Chat with Moon here'),
+      expect.stringContaining('Chat with Sam’s AI here'),
       expect.arrayContaining([expect.arrayContaining([expect.objectContaining({ callback_data: 'tgai:models:0' })])]),
     );
     expect(mocks.launchMiniApp).toHaveBeenCalledWith(111);

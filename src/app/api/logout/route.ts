@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE_NAME } from '@/lib/server/auth';
+import { getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/server/auth';
 
-export async function POST() {
+export async function POST(req: Request) {
   const response = NextResponse.json({ ok: true, message: 'Logged out successfully.' });
-  const isCrossDomain = Boolean(process.env.CLIENT_URL);
+  const { secure, sameSite } = getSessionCookieOptions(req);
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: '',
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production' || isCrossDomain,
-    sameSite: isCrossDomain ? 'none' : 'lax',
+    secure,
+    sameSite,
     path: '/',
     maxAge: 0,
   });

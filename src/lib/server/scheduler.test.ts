@@ -234,13 +234,15 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       });
 
-      const { saveBook, saveBookPages, getBook } = await import('./books');
+      const { saveBook, saveBookPages, getBook, deleteBook } = await import('./books');
       const { replaceDraftAssignments, listBookAssignments } = await import('./bookAssignments');
       const { listBookPublishJobs } = await import('./bookScheduler');
       const { executeMoonBookIntent } = await import('./moonBookTools');
 
       const testUser = `user_ai_sched_${Date.now()}`;
       const testBookId = `book_ai_${Date.now()}`;
+
+      try {
 
       const bookRecord = {
         id: testBookId,
@@ -342,10 +344,13 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
       // Verify book current page was advanced
       const updatedBook = await getBook(testUser, testBookId);
       expect(updatedBook?.currentPage).toBeGreaterThanOrEqual(3);
+      } finally {
+        await deleteBook(testUser, testBookId).catch(() => false);
+      }
     });
 
     it('7. continues sending next day (Day 2) even if Day 1 delivery fails', async () => {
-      const { saveBook, saveBookPages, getBook } = await import('./books');
+      const { saveBook, saveBookPages, getBook, deleteBook } = await import('./books');
       const { replaceDraftAssignments, listBookAssignments } = await import('./bookAssignments');
       const { upsertBookPublishJob, listBookPublishJobs } = await import('./bookScheduler');
       const telegramModule = await import('./telegram');
@@ -353,6 +358,7 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
       const failUser = `user_fail_test_${Date.now()}`;
       const failBookId = `book_fail_${Date.now()}`;
 
+      try {
       await saveBook(
         {
           id: failBookId,
@@ -494,6 +500,9 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
       // Verify book current page was advanced to page 5
       const finalBook = await getBook(failUser, failBookId);
       expect(finalBook?.currentPage).toBeGreaterThanOrEqual(5);
+      } finally {
+        await deleteBook(failUser, failBookId).catch(() => false);
+      }
     });
   });
 });

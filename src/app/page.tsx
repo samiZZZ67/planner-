@@ -107,9 +107,13 @@ export default function SamsSpaceApp() {
     setIsAuthenticated(false);
     if (!revokeSharedCredentials) return;
 
+    const token = localStorage.getItem(SESSION_TOKEN_KEY);
     localStorage.removeItem(SESSION_TOKEN_KEY);
     localStorage.removeItem(LAST_ACTIVITY_KEY);
-    void apiFetch('/api/logout', { method: 'POST' }).catch(() => undefined);
+    void apiFetch('/api/logout', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }).catch(() => undefined);
   }, []);
 
   const beginAuthSession = useCallback(() => {

@@ -306,11 +306,16 @@ export async function createTaskInDb(input: CreateTaskInput): Promise<TaskOperat
           throw new Error('Database insertion returned 0 rows.');
         }
         console.log(`[Task Service] Inserted task into Neon Postgres: ${newTask.title} (ID: ${newTask.id})`);
-      } catch (sqlErr: any) {
-        console.warn('[Task Service] Neon insert warning, mirrored to localDb:', sqlErr.message);
+      } catch (sqlErr: unknown) {
+        const message = sqlErr instanceof Error ? sqlErr.message : 'Unknown Postgres failure';
+        console.error('[Task Service] Neon insert failure:', message);
+        return {
+          ok: false,
+          error: `Database persistence error: ${message}`,
+        };
       }
     }
-    // Always mirror to local server DB so both stores remain consistent
+    // Mirror to local server DB after authoritative Postgres write (or as primary when DATABASE_URL is unset)
     saveLocalTask(newTask);
     console.log(`[Task Service] Saved task to local server DB: ${newTask.title} (ID: ${newTask.id})`);
 
@@ -370,8 +375,10 @@ export async function updateTaskInDb(
             updated_at = ${updatedTask.updatedAt}
           WHERE id = ${updatedTask.id}
         `;
-      } catch (sqlErr: any) {
-        console.warn('[Task Service] Neon update warning, mirrored to localDb:', sqlErr.message);
+      } catch (sqlErr: unknown) {
+        const message = sqlErr instanceof Error ? sqlErr.message : 'Unknown Postgres failure';
+        console.error('[Task Service] Neon update failure:', message);
+        return { ok: false, error: `Database update error: ${message}` };
       }
     }
     saveLocalTask(updatedTask);
@@ -406,8 +413,10 @@ export async function deleteTaskInDb(
       try {
         await ensureSchema(sql);
         await sql`UPDATE tasks SET deleted = TRUE, updated_at = ${Date.now()} WHERE id = ${target.id}`;
-      } catch (sqlErr: any) {
-        console.warn('[Task Service] Neon delete warning, mirrored to localDb:', sqlErr.message);
+      } catch (sqlErr: unknown) {
+        const message = sqlErr instanceof Error ? sqlErr.message : 'Unknown Postgres failure';
+        console.error('[Task Service] Neon delete failure:', message);
+        return { ok: false, error: `Database delete error: ${message}` };
       }
     }
     deleteLocalTask(target.id);
@@ -436,7 +445,11 @@ export async function deleteAllTasksInDb(
         try {
           await ensureSchema(sql);
           await sql`UPDATE tasks SET deleted = TRUE, updated_at = ${now} WHERE id = ${t.id}`;
-        } catch {}
+        } catch (sqlErr: unknown) {
+          const message = sqlErr instanceof Error ? sqlErr.message : 'Unknown Postgres failure';
+          console.error('[Task Service] Neon bulk delete failure:', message);
+          return { ok: false, deletedCount: 0, error: `Database bulk delete error: ${message}` };
+        }
       }
       deleteLocalTask(t.id);
     }

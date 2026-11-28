@@ -3,10 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   X, Clock, Send, CheckCircle2, AlertTriangle, RefreshCw, Calendar,
-  Bell, ChevronDown, ChevronUp, Edit3, SkipForward, FileText, Check, Shield,
-  HelpCircle, Award, Sparkles, BookOpen
+  Bell, ChevronDown, ChevronUp, Edit3, SkipForward, FileText, Check, Shield
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
+import { SafeRichText } from '@/components/Common/SafeRichText';
 import type { BriefStatusInfo, BriefType } from '@/lib/server/scheduler/briefs';
 
 interface BriefSchedulingModalProps {
@@ -40,89 +40,20 @@ export function BriefSchedulingModal({
   const [showPreview, setShowPreview] = useState<'morning' | 'evening' | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
-  // Quiz Mode states
-  const [quizSettings, setQuizSettings] = useState<{
-    enabled: boolean;
-    questionsPerSection: number;
-    deliveryTiming: 'with_reading' | 'on_demand';
-    revealExplanation: 'after_answer' | 'immediate';
-  }>({
-    enabled: true,
-    questionsPerSection: 2,
-    deliveryTiming: 'with_reading',
-    revealExplanation: 'after_answer',
-  });
-  const [activeQuizSession, setActiveQuizSession] = useState<any>(null);
-  const [syncingQuiz, setSyncingQuiz] = useState(false);
-  const [savingQuiz, setSavingQuiz] = useState(false);
-  const [showQuizSection, setShowQuizSection] = useState(true);
-
   const loadData = async () => {
     try {
       setLoading(true);
       setActionError('');
-      const [briefRes, quizRes] = await Promise.all([
-        apiFetch('/api/telegram/briefs'),
-        apiFetch('/api/telegram/quiz').catch(() => null),
-      ]);
+      const briefRes = await apiFetch('/api/telegram/briefs');
       const data = await briefRes.json();
       if (!briefRes.ok) throw new Error(data.error || 'Failed to load brief schedule status.');
       setStatusInfo(data.status);
       setChannelInfo(data.channel);
       if (data.previews) setPreviews(data.previews);
-
-      if (quizRes && quizRes.ok) {
-        const quizData = await quizRes.json();
-        if (quizData.settings) setQuizSettings(quizData.settings);
-        if (quizData.activeSession) setActiveQuizSession(quizData.activeSession);
-      }
     } catch (err: any) {
       setActionError(err.message || 'Could not fetch brief schedule.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSaveQuizSettings = async () => {
-    setSavingQuiz(true);
-    setActionSuccess('');
-    setActionError('');
-    try {
-      const res = await apiFetch('/api/telegram/quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update_settings', ...quizSettings }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to save quiz settings.');
-      setQuizSettings(data.settings);
-      setActionSuccess('🎯 Interactive Book Quiz settings saved!');
-    } catch (err: any) {
-      setActionError(err.message || 'Could not save quiz settings.');
-    } finally {
-      setSavingQuiz(false);
-    }
-  };
-
-  const handleSyncQuizUpdates = async () => {
-    setSyncingQuiz(true);
-    setActionSuccess('');
-    setActionError('');
-    try {
-      const res = await apiFetch('/api/telegram/quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'process_updates' }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setActionSuccess(`📬 Processed ${data.result?.processedCount || 0} Telegram update(s).`);
-        await loadData();
-      }
-    } catch (err: any) {
-      setActionError('Could not sync Telegram updates.');
-    } finally {
-      setSyncingQuiz(false);
     }
   };
 
@@ -573,7 +504,9 @@ export function BriefSchedulingModal({
             {/* Preview Box for Morning */}
             {showPreview === 'morning' && previews.morning && (
               <div style={{ marginTop: 6, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,0.3)', border: '1px solid var(--v-glass-border)', fontSize: 11, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }}>
-                <div dangerouslySetInnerHTML={{ __html: previews.morning.replace(/<b>/g, '<strong>').replace(/<\/b>/g, '</strong>').replace(/<i>/g, '<em>').replace(/<\/i>/g, '</em>') }} />
+                <div>
+                  <SafeRichText text={previews.morning} />
+                </div>
               </div>
             )}
           </div>
@@ -731,174 +664,11 @@ export function BriefSchedulingModal({
             {/* Preview Box for Evening */}
             {showPreview === 'evening' && previews.evening && (
               <div style={{ marginTop: 6, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,0.3)', border: '1px solid var(--v-glass-border)', fontSize: 11, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }}>
-                <div dangerouslySetInnerHTML={{ __html: previews.evening.replace(/<b>/g, '<strong>').replace(/<\/b>/g, '</strong>').replace(/<i>/g, '<em>').replace(/<\/i>/g, '</em>') }} />
-              </div>
-            )}
-          </div>
-
-          {/* Interactive Telegram Book Quiz Mode Card */}
-          <div
-            style={{
-              padding: 16,
-              borderRadius: 18,
-              background: 'var(--v-glass-bg-subtle)',
-              border: '1.5px solid var(--v-glass-border)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 18 }}>🎯</span>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>Interactive Book Quiz Mode</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    Native Telegram quiz polls, section navigation, learning feedback cards & answer tracking
-                  </div>
+                  <SafeRichText text={previews.evening} />
                 </div>
               </div>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: quizSettings.enabled ? '#ffffff' : 'var(--text-muted)',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={quizSettings.enabled}
-                  onChange={e => setQuizSettings(s => ({ ...s, enabled: e.target.checked }))}
-                  style={{ accentColor: 'var(--accent-color)', width: 16, height: 16 }}
-                />
-                <span>{quizSettings.enabled ? 'Active' : 'Disabled'}</span>
-              </label>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: isPhone ? '1fr' : 'repeat(3, 1fr)', gap: 10, fontSize: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Questions per Section:
-                </label>
-                <select
-                  value={quizSettings.questionsPerSection}
-                  onChange={e => setQuizSettings(s => ({ ...s, questionsPerSection: Number(e.target.value) }))}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    borderRadius: 8,
-                    background: 'var(--v-glass-bg-card)',
-                    border: '1px solid var(--v-glass-border)',
-                    color: 'inherit',
-                    fontSize: 12,
-                  }}
-                >
-                  <option value={1}>1 Question</option>
-                  <option value={2}>2 Questions (Recommended)</option>
-                  <option value={3}>3 Questions</option>
-                  <option value={4}>4 Questions</option>
-                  <option value={5}>5 Questions</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Delivery Timing:
-                </label>
-                <select
-                  value={quizSettings.deliveryTiming}
-                  onChange={e => setQuizSettings(s => ({ ...s, deliveryTiming: e.target.value as any }))}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    borderRadius: 8,
-                    background: 'var(--v-glass-bg-card)',
-                    border: '1px solid var(--v-glass-border)',
-                    color: 'inherit',
-                    fontSize: 12,
-                  }}
-                >
-                  <option value="with_reading">With Reading Excerpt</option>
-                  <option value="on_demand">On-Demand Button</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Reveal Explanation:
-                </label>
-                <select
-                  value={quizSettings.revealExplanation}
-                  onChange={e => setQuizSettings(s => ({ ...s, revealExplanation: e.target.value as any }))}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    borderRadius: 8,
-                    background: 'var(--v-glass-bg-card)',
-                    border: '1px solid var(--v-glass-border)',
-                    color: 'inherit',
-                    fontSize: 12,
-                  }}
-                >
-                  <option value="after_answer">After Answering / Tap</option>
-                  <option value="immediate">Immediately with Card</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Active Quiz Session Indicator */}
-            {activeQuizSession && (
-              <div
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 10,
-                  background: 'rgba(59, 130, 246, 0.1)',
-                  border: '1px solid rgba(59, 130, 246, 0.25)',
-                  fontSize: 11,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div>
-                  <span style={{ fontWeight: 600 }}>Active Session:</span> {activeQuizSession.bookTitle} (Day {activeQuizSession.dayNumber})
-                  <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>
-                    Section {activeQuizSession.currentSectionIndex + 1}/{activeQuizSession.totalSections} · Score: {activeQuizSession.score}
-                  </div>
-                </div>
-                <span style={{ color: 'var(--accent)', fontWeight: 600 }}>In Progress</span>
-              </div>
             )}
-
-            {/* Quiz Actions */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--surface-border)' }}>
-              <button
-                type="button"
-                disabled={savingQuiz}
-                onClick={handleSaveQuizSettings}
-                className="v-pill-btn v-pill-btn-primary"
-                style={{ padding: '6px 14px', fontSize: 11, gap: 5 }}
-              >
-                <Check size={12} />
-                <span>{savingQuiz ? 'Saving…' : 'Save Quiz Settings'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={syncingQuiz}
-                onClick={handleSyncQuizUpdates}
-                className="v-pill-btn"
-                style={{ padding: '6px 12px', fontSize: 11, gap: 5 }}
-                title="Poll Telegram for new poll answers or callback clicks"
-              >
-                <RefreshCw size={12} className={syncingQuiz ? 'spin' : ''} />
-                <span>{syncingQuiz ? 'Syncing…' : 'Sync Telegram Answers'}</span>
-              </button>
-            </div>
           </div>
 
           {/* Delivery History Toggle */}

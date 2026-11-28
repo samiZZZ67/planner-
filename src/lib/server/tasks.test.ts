@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 // Load .env.local if present so tests can test full integration with database
@@ -22,10 +23,37 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-import { createTaskInDb, getTasksFromDb, getSectionsFromDb, updateTaskInDb, deleteTaskInDb } from './tasks';
+import { createTaskInDb, getTasksFromDb, updateTaskInDb, deleteTaskInDb } from './tasks';
 import { extractActionsAndCleanText } from './ai/copilot';
+import { syncBatchLocal } from './localDb';
 
 describe('Authoritative Task Service & Action Execution', () => {
+  let prevBookDataDir: string | undefined;
+  let tempDataDir = '';
+
+  beforeAll(async () => {
+    prevBookDataDir = process.env.BOOK_DATA_DIR;
+    tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planner-tasks-test-'));
+    process.env.BOOK_DATA_DIR = tempDataDir;
+    const now = Date.now();
+    await syncBatchLocal({
+      sections: [
+        { id: 'default-sec-1', name: 'Entertainment', color: '#ffffff', icon: '🎮', order: 0, dailyTargetMinutes: 120, targetType: 'at most', updatedAt: now, deleted: false, isSample: false },
+        { id: 'default-sec-2', name: 'Deep Work', color: '#e4e4e7', icon: '⚡', order: 1, dailyTargetMinutes: 180, targetType: 'at least', updatedAt: now, deleted: false, isSample: false },
+        { id: 'default-sec-3', name: 'Learning', color: '#d4d4d8', icon: '📚', order: 2, dailyTargetMinutes: 60, targetType: 'at least', updatedAt: now, deleted: false, isSample: false },
+      ],
+      tasks: [],
+      timeLogs: [],
+      days: [],
+      lastServerSeq: 0,
+    });
+  });
+
+  afterAll(() => {
+    if (prevBookDataDir === undefined) delete process.env.BOOK_DATA_DIR;
+    else process.env.BOOK_DATA_DIR = prevBookDataDir;
+    if (tempDataDir) fs.rmSync(tempDataDir, { recursive: true, force: true });
+  });
   it('1. should validate required title', async () => {
     const res = await createTaskInDb({
       title: '',

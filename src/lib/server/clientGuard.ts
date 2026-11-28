@@ -7,8 +7,50 @@ const BROWSER_UA_HINT_REGEX = /\b(?:mozilla|chrome|crios|firefox|fxios|safari|ed
 
 const EXEMPT_SERVER_PATHS = ['/health', '/api/health', '/api/telegram/webhook'];
 
+function stripSurroundingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function normalizeOriginEntry(rawOrigin: string): string {
+  const cleaned = stripSurroundingQuotes(rawOrigin).replace(/\/+$/, '');
+  if (!cleaned || cleaned === '*') return cleaned;
+  if (cleaned.includes('*')) {
+    const match = cleaned.match(/^(https?):\/\/([^/]+)/i);
+    return match ? `${match[1].toLowerCase()}://${match[2].toLowerCase()}` : cleaned.toLowerCase();
+  }
+  try {
+    return new URL(cleaned).origin.toLowerCase();
+  } catch {
+    return cleaned.toLowerCase();
+  }
+}
+
+function extractFirstHost(hostHeader: string | null | undefined): string {
+  const raw = String(hostHeader || '').split(',')[0] || '';
+  return stripSurroundingQuotes(raw).toLowerCase();
+}
+
+function wildcardOriginMatches(pattern: string, candidateOrigin: string): boolean {
+  const normalizedPattern = normalizeOriginEntry(pattern);
+  if (normalizedPattern === '*') return true;
+  if (!normalizedPattern.includes('*')) return normalizedPattern === candidateOrigin;
+
+  const escaped = normalizedPattern
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\\\*\\\./g, '(?:[a-z0-9-]+\\.)+')
+    .replace(/\\\*/g, '[a-z0-9-]+');
+  return new RegExp(`^${escaped}$`, 'i').test(candidateOrigin);
+}
+
 export function getExpectedWebClientKey(): string {
-  return (
+  return stripSurroundingQuotes(
     process.env.WEB_CLIENT_KEY?.trim() ||
     process.env.NEXT_PUBLIC_WEB_CLIENT_KEY?.trim() ||
     DEFAULT_WEB_CLIENT_KEY
@@ -18,10 +60,11 @@ export function getExpectedWebClientKey(): string {
 export function getAllowedOrigins(): string[] {
   const raw = process.env.CLIENT_URL || '';
   if (!raw.trim()) return ['*'];
-  return raw
+  const parsed = raw
     .split(',')
-    .map(origin => origin.trim().replace(/\/+$/, ''))
+    .map(normalizeOriginEntry)
     .filter(Boolean);
+  return parsed.length > 0 ? parsed : ['*'];
 }
 
 export function isOriginPermitted(
@@ -30,16 +73,27 @@ export function isOriginPermitted(
 ): boolean {
   const allowed = getAllowedOrigins();
   if (allowed.includes('*') || !origin) return true;
-  const cleanOrigin = origin.trim().replace(/\/+$/, '');
-  if (allowed.includes(cleanOrigin)) return true;
+  const normalizedOrigin = normalizeOriginEntry(origin);
+  if (!normalizedOrigin || normalizedOrigin === 'null') return false;
+  if (allowed.some(pattern => wildcardOriginMatches(pattern, normalizedOrigin))) {
+    return true;
+  }
 
-  const renderUrl = process.env.RENDER_EXTERNAL_URL?.trim().replace(/\/+$/, '');
-  if (renderUrl && cleanOrigin === renderUrl) return true;
+  const ownOriginCandidates = [
+    process.env.RENDER_EXTERNAL_URL,
+    process.env.RENDER_EXTERNAL_HOSTNAME ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}` : '',
+    process.env.APP_URL,
+    process.env.MOON_APP_URL,
+  ]
+    .map(value => (value ? normalizeOriginEntry(value) : ''))
+    .filter(Boolean);
+  if (ownOriginCandidates.includes(normalizedOrigin)) return true;
 
-  if (requestHost) {
+  const primaryHost = extractFirstHost(requestHost);
+  if (primaryHost) {
     try {
-      const originUrl = new URL(cleanOrigin);
-      if (originUrl.host.toLowerCase() === requestHost.trim().toLowerCase()) {
+      const originUrl = new URL(normalizedOrigin);
+      if (originUrl.host.toLowerCase() === primaryHost) {
         return true;
       }
     } catch {
@@ -158,4 +212,36 @@ export function evaluateClientRequest(input: ClientGuardInput): ClientGuardDecis
   }
 
   return { allowed: true };
+}
+
+export function getCorsHeaders(
+  req?: { headers?: { get?: (name: string) => string | null } } | null,
+  methods = 'GET, POST, OPTIONS',
+): Record<string, string> {
+  const rawOrigin = req?.headers?.get?.('origin')?.trim().replace(/\/+$/, '') || '';
+  const host =
+    req?.headers?.get?.('x-forwarded-host')?.trim() ||
+    req?.headers?.get?.('host')?.trim() ||
+    '';
+  const allowed = getAllowedOrigins();
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Methods': methods,
+    'Access-Control-Allow-Headers': `Content-Type, Authorization, x-session-token, ${WEB_CLIENT_HEADER}`,
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+
+  const normalizedOrigin = rawOrigin ? normalizeOriginEntry(rawOrigin) : '';
+  if (normalizedOrigin && normalizedOrigin !== 'null' && isOriginPermitted(normalizedOrigin, host)) {
+    // Echo the verified origin when credentialed/cross-origin browser requests are allowed.
+    headers['Access-Control-Allow-Origin'] = normalizedOrigin;
+    headers['Access-Control-Allow-Credentials'] = 'true';
+    return headers;
+  }
+
+  const concreteFallback = allowed.find(entry => entry !== '*' && !entry.includes('*'));
+  if (concreteFallback) {
+    headers['Access-Control-Allow-Origin'] = concreteFallback;
+  }
+  return headers;
 }

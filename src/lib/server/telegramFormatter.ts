@@ -206,7 +206,7 @@ export function sanitizeTelegramHtml(input: string): string {
   if (!input) return '';
 
   // Completely strip dangerous script and style elements with their inner contents
-  let processed = input
+  const processed = input
     .replace(/<script\b[\s\S]*?<\/script>/gi, '')
     .replace(/<style\b[\s\S]*?<\/style>/gi, '')
     .replace(/<\/?(p|div|section|article)\b[^>]*>/gi, '\n')

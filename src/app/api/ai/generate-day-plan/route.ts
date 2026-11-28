@@ -81,13 +81,14 @@ export async function POST(req: NextRequest) {
         monthlyContextUsed: Boolean(context.monthlyPlan),
         fallbackUsed: aiResponse.fallbackUsed,
       };
-    } catch (err: any) {
-      if (err.message === 'NO_CONFIGURED_KEYS') {
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (errMsg === 'NO_CONFIGURED_KEYS') {
         // Fallback gracefully to algorithmic connected schedule generator
         const fallbackPlan = generateAlgorithmicDayPlan(context);
         result = {
           ok: true,
-          provider: 'Template AI Engine (Add GEMINI_API_KEY_1 or GROQ_API_KEY_1 in .env.local for live LLM)',
+          provider: 'Template AI Engine (No live LLM keys configured)',
           model: 'rule-based-hierarchy-scheduler',
           latencyMs: 15,
           rationale: fallbackPlan.rationale,
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
           proposedTasks: fallbackPlan.proposedTasks,
           weeklyContextUsed: Boolean(context.weeklyPlan),
           monthlyContextUsed: Boolean(context.monthlyPlan),
-          fallbackUsed: false,
+          fallbackUsed: true,
         };
       } else {
         // Provider failure
@@ -105,24 +106,25 @@ export async function POST(req: NextRequest) {
         const fallbackPlan = generateAlgorithmicDayPlan(context);
         result = {
           ok: true,
-          provider: `Fallback Engine (${err.message.slice(0, 100)})`,
+          provider: `Fallback Engine (${errMsg.slice(0, 100)})`,
           model: 'fallback-scheduler',
           latencyMs: 30,
-          rationale: `AI provider encountered an error (${err.message.slice(0, 80)}). Generated emergency fallback schedule based on your weekly goals and budget.`,
+          rationale: `AI provider encountered an error (${errMsg.slice(0, 80)}). Generated emergency fallback schedule based on your weekly goals and budget.`,
           recommendations: fallbackPlan.recommendations,
-          conflicts: [...fallbackPlan.conflicts, `Live provider error: ${err.message.slice(0, 120)}`],
+          conflicts: [...fallbackPlan.conflicts, `Live provider error: ${errMsg.slice(0, 120)}`],
           proposedTasks: fallbackPlan.proposedTasks,
           weeklyContextUsed: Boolean(context.weeklyPlan),
           monthlyContextUsed: Boolean(context.monthlyPlan),
           fallbackUsed: true,
-          error: err.message,
+          error: errMsg,
         };
       }
     }
 
     return NextResponse.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Day Plan API Error:', err);
-    return NextResponse.json({ error: err.message || 'Internal Server Error' }, { status: 500 });
+    const message = err instanceof Error ? err.message : 'Internal Server Error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -30,8 +30,16 @@ export async function GET(request: Request, context: RouteContext<'/api/books/[i
   const download = url.searchParams.get('download') === 'true';
 
   if (rawFrom !== null || rawTo !== null) {
-    const from = Math.max(book.startPage, Number(rawFrom ?? book.startPage));
-    const to = Math.min(book.endPage, Math.max(from, Number(rawTo ?? book.endPage)));
+    const parsedFrom = rawFrom === null ? book.startPage : Number(rawFrom);
+    const parsedTo = rawTo === null ? book.endPage : Number(rawTo);
+    if (
+      (rawFrom !== null && (!Number.isInteger(parsedFrom) || parsedFrom < 1)) ||
+      (rawTo !== null && (!Number.isInteger(parsedTo) || parsedTo < 1))
+    ) {
+      return NextResponse.json({ error: 'Page range query parameters ("from" and "to") must be positive integers.' }, { status: 400 });
+    }
+    const from = Math.max(book.startPage, parsedFrom);
+    const to = Math.min(book.endPage, Math.max(from, parsedTo));
     const range = await getBookMarkdownRange(session.userId, id, from, to);
     if (!range) {
       return NextResponse.json({ error: 'Markdown output has not been generated for this book yet.' }, { status: 404 });

@@ -4,10 +4,22 @@ import { getDb } from './neon';
 import { splitBookMarkdownByPage } from './books/markdownExtractor';
 import type { BookExtractionAsset, BookMarkdownDocument, BookPageRecord, BookRecord } from '../books/types';
 
-const BOOK_DATA_DIR = process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
-const DATA_DIR = path.join(BOOK_DATA_DIR, 'books');
-const INDEX_PATH = path.join(BOOK_DATA_DIR, 'books.json');
-const TOMBSTONES_PATH = path.join(BOOK_DATA_DIR, 'book-tombstones.json');
+function getBookDataDir(): string {
+  return process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
+}
+
+function getBooksStorageDir(): string {
+  return path.join(getBookDataDir(), 'books');
+}
+
+function getBooksIndexPath(): string {
+  return path.join(getBookDataDir(), 'books.json');
+}
+
+function getBooksTombstonesPath(): string {
+  return path.join(getBookDataDir(), 'book-tombstones.json');
+}
+
 let schemaReady: Promise<void> | null = null;
 
 export interface BookTombstone {
@@ -18,7 +30,7 @@ export interface BookTombstone {
 
 function readRecords(): BookRecord[] {
   try {
-    const records = JSON.parse(fs.readFileSync(INDEX_PATH, 'utf8'));
+    const records = JSON.parse(fs.readFileSync(getBooksIndexPath(), 'utf8'));
     return Array.isArray(records) ? records : [];
   } catch {
     return [];
@@ -26,15 +38,16 @@ function readRecords(): BookRecord[] {
 }
 
 function writeRecords(records: BookRecord[]) {
-  fs.mkdirSync(path.dirname(INDEX_PATH), { recursive: true });
-  const temporaryPath = `${INDEX_PATH}.tmp`;
+  const indexPath = getBooksIndexPath();
+  fs.mkdirSync(path.dirname(indexPath), { recursive: true });
+  const temporaryPath = `${indexPath}.tmp`;
   fs.writeFileSync(temporaryPath, JSON.stringify(records, null, 2), 'utf8');
-  fs.renameSync(temporaryPath, INDEX_PATH);
+  fs.renameSync(temporaryPath, indexPath);
 }
 
 function readTombstones(): BookTombstone[] {
   try {
-    const tombstones = JSON.parse(fs.readFileSync(TOMBSTONES_PATH, 'utf8'));
+    const tombstones = JSON.parse(fs.readFileSync(getBooksTombstonesPath(), 'utf8'));
     return Array.isArray(tombstones) ? tombstones : [];
   } catch {
     return [];
@@ -42,10 +55,11 @@ function readTombstones(): BookTombstone[] {
 }
 
 function writeTombstones(tombstones: BookTombstone[]) {
-  fs.mkdirSync(path.dirname(TOMBSTONES_PATH), { recursive: true });
-  const temporaryPath = `${TOMBSTONES_PATH}.tmp`;
+  const tombstonesPath = getBooksTombstonesPath();
+  fs.mkdirSync(path.dirname(tombstonesPath), { recursive: true });
+  const temporaryPath = `${tombstonesPath}.tmp`;
   fs.writeFileSync(temporaryPath, JSON.stringify(tombstones, null, 2), 'utf8');
-  fs.renameSync(temporaryPath, TOMBSTONES_PATH);
+  fs.renameSync(temporaryPath, tombstonesPath);
 }
 
 function addDiskTombstone(entry: BookTombstone) {
@@ -158,7 +172,7 @@ async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
             ON CONFLICT (book_id, pdf_page) DO NOTHING`;
         }
         // Migrate existing PDF files from local disk to permanent Neon DB storage
-        const diskPdfPath = path.join(DATA_DIR, record.storedFilename);
+        const diskPdfPath = path.join(getBooksStorageDir(), record.storedFilename);
         if (fs.existsSync(diskPdfPath)) {
           try {
             const diskBytes = fs.readFileSync(diskPdfPath);
@@ -180,7 +194,7 @@ async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
 }
 
 function getBookPagesPath(bookId: string): string {
-  return path.join(DATA_DIR, bookId, 'pages.json');
+  return path.join(getBooksStorageDir(), bookId, 'pages.json');
 }
 
 function readDiskBookPages(bookId: string): BookPageRecord[] {
@@ -347,8 +361,9 @@ export async function saveBook(record: BookRecord, pdfBytes: Uint8Array) {
   if (await isBookDeleted(record.userId, record.id)) {
     throw new Error('Cannot save book: this book ID has been permanently deleted.');
   }
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const diskPath = path.join(DATA_DIR, record.storedFilename);
+  const storageDir = getBooksStorageDir();
+  fs.mkdirSync(storageDir, { recursive: true });
+  const diskPath = path.join(storageDir, record.storedFilename);
   fs.writeFileSync(diskPath, pdfBytes, { flag: 'wx' });
   try {
     await persistRecord(record);
@@ -598,8 +613,9 @@ export async function updateBookPageText(userId: string, bookId: string, pdfPage
 export async function getBookPdfPath(userId: string, id: string): Promise<string | null> {
   const record = await getBook(userId, id);
   if (!record) return null;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const diskPath = path.join(DATA_DIR, record.storedFilename);
+  const storageDir = getBooksStorageDir();
+  fs.mkdirSync(storageDir, { recursive: true });
+  const diskPath = path.join(storageDir, record.storedFilename);
 
   if (fs.existsSync(diskPath)) {
     try {
@@ -633,13 +649,14 @@ export async function getBookPdfPath(userId: string, id: string): Promise<string
 }
 
 function getBookExtractedDir(bookId: string): string {
-  return path.join(DATA_DIR, bookId, 'extracted');
+  return path.join(getBooksStorageDir(), bookId, 'extracted');
 }
 
 function normalizeBookAssetPath(rawAssetPath: string): string | null {
   const cleaned = rawAssetPath.replace(/\\/g, '/').replace(/^\/+/, '').trim();
   if (!cleaned || cleaned.includes('..')) return null;
   if (!/^images\/[A-Za-z0-9._-]+$/.test(cleaned)) return null;
+  if (!/\.(?:png|jpe?g|webp|gif)$/i.test(cleaned)) return null;
   return cleaned;
 }
 
@@ -648,7 +665,6 @@ function guessAssetMime(assetPath: string): string {
   if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
   if (ext === '.webp') return 'image/webp';
   if (ext === '.gif') return 'image/gif';
-  if (ext === '.svg') return 'image/svg+xml';
   return 'image/png';
 }
 
@@ -679,7 +695,7 @@ export async function saveBookMarkdownExtraction(
   const imagesDir = path.join(extractedDir, 'images');
 
   // Remove any legacy page-previews folder if it existed for this book.
-  fs.rmSync(path.join(DATA_DIR, book.id, 'page-previews'), { recursive: true, force: true });
+  fs.rmSync(path.join(getBooksStorageDir(), book.id, 'page-previews'), { recursive: true, force: true });
 
   fs.mkdirSync(imagesDir, { recursive: true });
   fs.writeFileSync(path.join(extractedDir, 'book.md'), extraction.markdown, 'utf8');
@@ -963,7 +979,8 @@ export async function deleteBook(userId: string, id: string) {
   }
   const records = readRecords().filter(item => !(item.id === id && item.userId === userId));
   writeRecords(records);
-  fs.rmSync(path.join(DATA_DIR, book.storedFilename), { force: true });
-  fs.rmSync(path.join(DATA_DIR, id), { recursive: true, force: true });
+  const storageDir = getBooksStorageDir();
+  fs.rmSync(path.join(storageDir, book.storedFilename), { force: true });
+  fs.rmSync(path.join(storageDir, id), { recursive: true, force: true });
   return true;
 }

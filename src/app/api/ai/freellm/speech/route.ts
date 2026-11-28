@@ -3,7 +3,10 @@ import { getSessionUser } from '@/lib/server/auth';
 import { synthesizeSpeech } from '@/lib/server/voice/synthesizer';
 
 export async function POST(request: NextRequest) {
-  const _session = await getSessionUser(request).catch(() => null);
+  const session = await getSessionUser(request).catch(() => null);
+  if (!session?.authenticated) {
+    return NextResponse.json({ ok: false, error: 'Sign in to use speech synthesis.', code: 'AUTH_REQUIRED' }, { status: 401 });
+  }
 
   const body = await request.json().catch(() => null);
   const text = typeof body?.text === 'string' ? body.text.trim() : '';
@@ -14,7 +17,9 @@ export async function POST(request: NextRequest) {
     typeof body?.voiceId === 'string' && body.voiceId.trim()
       ? body.voiceId.trim()
       : process.env.ELEVENLABS_VOICE_ID?.trim() || undefined;
-  const provider = typeof body?.provider === 'string' ? (body.provider as any) : undefined;
+  const provider = typeof body?.provider === 'string'
+    ? (body.provider as Parameters<typeof synthesizeSpeech>[0]['provider'])
+    : undefined;
   const speed = typeof body?.speed === 'number' ? body.speed : undefined;
 
   try {
@@ -57,17 +62,18 @@ export async function POST(request: NextRequest) {
       status: 200,
       headers,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
-    console.warn('[Speech Route] Neural speech request failed:', error?.message || error);
+    const errObj = error as { message?: string; code?: string } | null;
+    console.warn('[Speech Route] Neural speech request failed:', errObj?.message || error);
     let status = 502;
-    if (error?.code === 'CONFIG_MISSING') status = 503;
-    else if (error?.code === 'UNAUTHORIZED' || error?.code === 'MISSING_PERMISSIONS') status = 401;
-    else if (error?.code === 'QUOTA_EXCEEDED' || error?.code === 'ALL_ELEVENLABS_KEYS_EXHAUSTED') status = 429;
-    else if (error?.code === 'EMPTY_TEXT') status = 400;
-    else if (error?.code === 'PAID_VOICE_REQUIRED') status = 402;
+    if (errObj?.code === 'CONFIG_MISSING') status = 503;
+    else if (errObj?.code === 'UNAUTHORIZED' || errObj?.code === 'MISSING_PERMISSIONS') status = 401;
+    else if (errObj?.code === 'QUOTA_EXCEEDED' || errObj?.code === 'ALL_ELEVENLABS_KEYS_EXHAUSTED') status = 429;
+    else if (errObj?.code === 'EMPTY_TEXT') status = 400;
+    else if (errObj?.code === 'PAID_VOICE_REQUIRED') status = 402;
     return NextResponse.json(
-      { ok: false, error: error?.message || 'Neural speech request failed.', code: error?.code },
+      { ok: false, error: errObj?.message || 'Neural speech request failed.', code: errObj?.code },
       { status }
     );
   }

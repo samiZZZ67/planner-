@@ -58,7 +58,7 @@ import { FormattedMessage } from '@/components/Chat/FormattedMessage';
 
 
 import { TelegramQuickSend } from './TelegramQuickSend';
-import { apiFetch, getApiUrl } from '@/lib/api/apiClient';
+import { apiFetch, getApiUrl, WEB_CLIENT_HEADER, WEB_CLIENT_KEY } from '@/lib/api/apiClient';
 import {
   WakeWordManager,
   type VoiceAssistantLifecycleState,
@@ -193,8 +193,21 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
     }
   }
   try {
+    const headers = new Headers(options.headers || {});
+    if (!headers.has(WEB_CLIENT_HEADER)) {
+      headers.set(WEB_CLIENT_HEADER, WEB_CLIENT_KEY);
+    }
+    if (!headers.has('Authorization') && typeof window !== 'undefined') {
+      try {
+        const token = localStorage.getItem('np_session_token');
+        if (token) headers.set('Authorization', `Bearer ${token}`);
+      } catch {
+        // Ignore blocked WebView storage.
+      }
+    }
     const res = await fetch(requestUrl, {
       ...options,
+      headers,
       credentials: isCrossOrigin ? 'omit' : options.credentials || 'include',
       signal: controller.signal,
     });
@@ -1808,7 +1821,6 @@ export function FreeLLMAssistant({
           method: 'POST',
           signal: requestController.signal,
           headers: chatHeaders,
-          credentials: 'include',
           body: JSON.stringify({
             messages: updated
               .filter(m => m.id !== 'msg-greeting' && !m.id.startsWith('err-'))

@@ -1,32 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSessionUser } from '@/lib/server/auth';
+import { getCorsHeaders } from '@/lib/server/clientGuard';
 import {
   startVideoGeneration,
   getVideoJobStatus,
   cleanMediaPrompt,
 } from '@/lib/server/freellm/multimodal';
 
-function corsHeaders() {
-  return {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-api-key',
-  };
-}
-
-export async function OPTIONS() {
+export async function OPTIONS(req: NextRequest) {
   return new NextResponse(null, {
     status: 204,
-    headers: corsHeaders(),
+    headers: getCorsHeaders(req),
   });
 }
 
 export async function POST(req: NextRequest) {
+  const headers = getCorsHeaders(req);
   try {
+    const session = await getSessionUser(req);
+    if (!session?.authenticated) {
+      return NextResponse.json(
+        { ok: false, error: 'Sign in to generate videos.', code: 'AUTH_REQUIRED' },
+        { status: 401, headers },
+      );
+    }
+
     const body = await req.json().catch(() => null);
     if (!body?.prompt) {
       return NextResponse.json(
         { ok: false, error: 'Prompt is required.' },
-        { status: 400, headers: corsHeaders() }
+        { status: 400, headers }
       );
     }
 
@@ -41,28 +44,38 @@ export async function POST(req: NextRequest) {
         job,
         provider: 'Pollinations AI (CogVideoX Engine)',
       },
-      { headers: corsHeaders() }
+      { headers }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Generate Video Route] Error:', err);
+    const message = err instanceof Error ? err.message : 'Video generation failed.';
     return NextResponse.json(
       {
         ok: false,
-        error: err.message || 'Video generation failed.',
+        error: message,
       },
-      { status: 500, headers: corsHeaders() }
+      { status: 500, headers }
     );
   }
 }
 
 export async function GET(req: NextRequest) {
+  const headers = getCorsHeaders(req);
+  const session = await getSessionUser(req);
+  if (!session?.authenticated) {
+    return NextResponse.json(
+      { ok: false, error: 'Sign in to view video generation jobs.', code: 'AUTH_REQUIRED' },
+      { status: 401, headers },
+    );
+  }
+
   const { searchParams } = new URL(req.url);
   const jobId = searchParams.get('jobId');
 
   if (!jobId) {
     return NextResponse.json(
       { ok: false, error: 'jobId query parameter is required.' },
-      { status: 400, headers: corsHeaders() }
+      { status: 400, headers }
     );
   }
 
@@ -70,7 +83,7 @@ export async function GET(req: NextRequest) {
   if (!job) {
     return NextResponse.json(
       { ok: false, error: 'Video job not found.' },
-      { status: 404, headers: corsHeaders() }
+      { status: 404, headers }
     );
   }
 
@@ -79,6 +92,6 @@ export async function GET(req: NextRequest) {
       ok: true,
       job,
     },
-    { headers: corsHeaders() }
+    { headers }
   );
 }

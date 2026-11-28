@@ -7,15 +7,31 @@ export function getSocket(): Socket | null {
   if (typeof window === 'undefined') return null;
   if (socketInstance) return socketInstance;
 
+  let customApiUrl = '';
+  try {
+    customApiUrl = (localStorage.getItem('np_custom_api_url') || '').trim();
+  } catch {
+    // Ignore storage restrictions.
+  }
+
+  const cleanUrl = (value: string) => value.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '');
   const serverUrl =
-    (process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/+$/, '') ||
+    cleanUrl(process.env.NEXT_PUBLIC_API_URL || '') ||
+    cleanUrl(customApiUrl) ||
     window.location.origin;
+
+  let isCrossOrigin = false;
+  try {
+    isCrossOrigin = new URL(serverUrl, window.location.href).origin !== window.location.origin;
+  } catch {
+    // Keep same-origin default for malformed URLs.
+  }
 
   try {
     socketInstance = io(serverUrl, {
       transports: ['websocket', 'polling'],
       autoConnect: true,
-      withCredentials: true,
+      withCredentials: !isCrossOrigin,
       auth: { client: WEB_CLIENT_KEY },
       reconnectionAttempts: 10,
       reconnectionDelay: 2000,

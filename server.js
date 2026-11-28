@@ -28,27 +28,81 @@ const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 let nextReady = false;
 
+function stripSurroundingQuotes(value) {
+  const trimmed = String(value || '').trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function normalizeOriginEntry(rawOrigin) {
+  const cleaned = stripSurroundingQuotes(rawOrigin).replace(/\/+$/, '');
+  if (!cleaned || cleaned === '*') return cleaned;
+  if (cleaned.includes('*')) {
+    const match = cleaned.match(/^(https?):\/\/([^/]+)/i);
+    return match ? `${match[1].toLowerCase()}://${match[2].toLowerCase()}` : cleaned.toLowerCase();
+  }
+  try {
+    return new URL(cleaned).origin.toLowerCase();
+  } catch {
+    return cleaned.toLowerCase();
+  }
+}
+
+function extractFirstHost(hostHeader) {
+  const raw = String(hostHeader || '').split(',')[0] || '';
+  return stripSurroundingQuotes(raw).toLowerCase();
+}
+
+function wildcardOriginMatches(pattern, candidateOrigin) {
+  const normalizedPattern = normalizeOriginEntry(pattern);
+  if (normalizedPattern === '*') return true;
+  if (!normalizedPattern.includes('*')) return normalizedPattern === candidateOrigin;
+
+  const escaped = normalizedPattern
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\\\*\\\./g, '(?:[a-z0-9-]+\\.)+')
+    .replace(/\\\*/g, '[a-z0-9-]+');
+  return new RegExp(`^${escaped}$`, 'i').test(candidateOrigin);
+}
+
 function parseAllowedOrigins() {
   const clientUrlEnv = process.env.CLIENT_URL || '';
   if (!clientUrlEnv.trim()) return ['*'];
-  return clientUrlEnv
+  const parsed = clientUrlEnv
     .split(',')
-    .map((u) => u.trim().replace(/\/+$/, ''))
+    .map(normalizeOriginEntry)
     .filter(Boolean);
+  return parsed.length > 0 ? parsed : ['*'];
 }
 
 function isOriginAllowed(origin, hostHeader) {
   const allowed = parseAllowedOrigins();
   if (allowed.includes('*') || !origin) return true;
-  const cleanOrigin = origin.trim().replace(/\/+$/, '');
-  if (allowed.includes(cleanOrigin)) return true;
+  const normalizedOrigin = normalizeOriginEntry(origin);
+  if (!normalizedOrigin || normalizedOrigin === 'null') return false;
+  if (allowed.some((pattern) => wildcardOriginMatches(pattern, normalizedOrigin))) {
+    return true;
+  }
 
-  const renderUrl = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
-  if (renderUrl && cleanOrigin === renderUrl) return true;
+  const ownOriginCandidates = [
+    process.env.RENDER_EXTERNAL_URL,
+    process.env.RENDER_EXTERNAL_HOSTNAME ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}` : '',
+    process.env.APP_URL,
+    process.env.MOON_APP_URL,
+  ]
+    .map((value) => (value ? normalizeOriginEntry(value) : ''))
+    .filter(Boolean);
+  if (ownOriginCandidates.includes(normalizedOrigin)) return true;
 
-  if (hostHeader) {
+  const primaryHost = extractFirstHost(hostHeader);
+  if (primaryHost) {
     try {
-      if (new URL(cleanOrigin).host.toLowerCase() === String(hostHeader).trim().toLowerCase()) {
+      if (new URL(normalizedOrigin).host.toLowerCase() === primaryHost) {
         return true;
       }
     } catch {
@@ -58,11 +112,25 @@ function isOriginAllowed(origin, hostHeader) {
   return false;
 }
 
-function getCorsOrigin(origin, hostHeader) {
+function applyHttpCorsHeaders(res, origin, hostHeader) {
   const allowed = parseAllowedOrigins();
-  if (allowed.includes('*')) return origin || '*';
-  if (origin && isOriginAllowed(origin, hostHeader)) return origin;
-  return allowed[0] || '*';
+  const normalizedOrigin = origin ? normalizeOriginEntry(origin) : '';
+
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-session-token, x-samsspace-client');
+  res.setHeader('Access-Control-Max-Age', '86400');
+  res.setHeader('Vary', 'Origin');
+
+  if (normalizedOrigin && normalizedOrigin !== 'null' && isOriginAllowed(normalizedOrigin, hostHeader)) {
+    res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    return;
+  }
+
+  const concreteFallback = allowed.find((entry) => entry !== '*' && !entry.includes('*'));
+  if (concreteFallback) {
+    res.setHeader('Access-Control-Allow-Origin', concreteFallback);
+  }
 }
 
 function isExemptPath(pathname) {
@@ -137,6 +205,12 @@ const server = createServer(async (req, res) => {
     const origin = req.headers.origin;
     const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
 
+    // Attach CORS headers before any guard or preflight response so allowed web origins
+    // always receive readable JSON errors instead of opaque browser CORS failures.
+    if (pathname.startsWith('/api/') || pathname === '/health') {
+      applyHttpCorsHeaders(res, origin, hostHeader);
+    }
+
     const guard = checkEdgeClientGuard(req, pathname);
     if (!guard.allowed) {
       res.writeHead(403, {
@@ -147,19 +221,10 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // Handle CORS for all API routes and health endpoint
-    if (pathname.startsWith('/api/') || pathname === '/health') {
-      const allowOrigin = getCorsOrigin(origin, hostHeader);
-      res.setHeader('Access-Control-Allow-Origin', allowOrigin);
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-session-token, x-samsspace-client');
-      res.setHeader('Access-Control-Allow-Credentials', 'true');
-
-      if (req.method === 'OPTIONS') {
-        res.writeHead(204);
-        res.end();
-        return;
-      }
+    if ((pathname.startsWith('/api/') || pathname === '/health') && req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
     }
 
     // Fast GET /health probe for Render health check, available before Next.js initializes.
@@ -175,7 +240,6 @@ const server = createServer(async (req, res) => {
           service: 'night-planner-backend',
           uptime: process.uptime(),
           timestamp: new Date().toISOString(),
-          port: port,
           scheduler: schedulerState ? {
             running: Boolean(schedulerState.running),
             cronExpression: schedulerState.cronExpression,

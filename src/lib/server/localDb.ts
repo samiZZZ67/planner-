@@ -3,6 +3,20 @@ import path from 'path';
 import type { Section, Task, TimeLog, Day, WeeklyPlan, MonthlyPlan, UploadedFile } from '@/types';
 import { mergeServerDayRecord } from '@/lib/sync/syncLogic';
 
+export interface LocalAIConversationRecord {
+  id: string;
+  userId?: string;
+  updatedAt?: number;
+  [key: string]: unknown;
+}
+
+export interface LocalAIMessageRecord {
+  id: string;
+  conversationId: string;
+  timestamp?: number;
+  [key: string]: unknown;
+}
+
 interface ServerDbData {
   lastServerSeq: number;
   sections: Record<string, Section & { serverSeq: number }>;
@@ -12,22 +26,46 @@ interface ServerDbData {
   weeklyPlans: Record<string, WeeklyPlan & { serverSeq: number }>;
   monthlyPlans: Record<string, MonthlyPlan & { serverSeq: number }>;
   files?: Record<string, UploadedFile & { serverSeq: number }>;
-  aiConversations?: Record<string, any>;
-  aiMessages?: Record<string, any>;
-  freellmConversations?: Record<string, any>;
+  aiConversations?: Record<string, LocalAIConversationRecord>;
+  aiMessages?: Record<string, LocalAIMessageRecord>;
+  freellmConversations?: Record<string, LocalAIConversationRecord>;
   telegramAiChats?: Record<string, { telegramUserId: string }>;
 }
 
-const DATA_DIR = path.join(process.cwd(), '.data');
-const DB_FILE = path.join(DATA_DIR, 'server_db.json');
+function getDataDir(): string {
+  return process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
+}
+
+function getDbFilePath(): string {
+  return path.join(getDataDir(), 'server_db.json');
+}
+
+function emptyServerDb(): ServerDbData {
+  return {
+    lastServerSeq: 0,
+    sections: {},
+    tasks: {},
+    timeLogs: {},
+    days: {},
+    weeklyPlans: {},
+    monthlyPlans: {},
+    files: {},
+    aiConversations: {},
+    aiMessages: {},
+    freellmConversations: {},
+    telegramAiChats: {},
+  };
+}
 
 function ensureDataFile(): ServerDbData {
+  const dataDir = getDataDir();
+  const dbFile = getDbFilePath();
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(/*turbopackIgnore: true*/ dataDir)) {
+      fs.mkdirSync(/*turbopackIgnore: true*/ dataDir, { recursive: true });
     }
-    if (fs.existsSync(DB_FILE)) {
-      const raw = fs.readFileSync(DB_FILE, 'utf-8');
+    if (fs.existsSync(/*turbopackIgnore: true*/ dbFile)) {
+      const raw = fs.readFileSync(/*turbopackIgnore: true*/ dbFile, 'utf-8');
       const parsed = JSON.parse(raw);
       if (!parsed.weeklyPlans) parsed.weeklyPlans = {};
       if (!parsed.monthlyPlans) parsed.monthlyPlans = {};
@@ -42,32 +80,21 @@ function ensureDataFile(): ServerDbData {
     // Fallback to empty memory state
   }
 
-  const initial: ServerDbData = {
-    lastServerSeq: 0,
-    sections: {},
-    tasks: {},
-    timeLogs: {},
-    days: {},
-    weeklyPlans: {},
-    monthlyPlans: {},
-    files: {},
-    aiConversations: {},
-    aiMessages: {},
-    freellmConversations: {},
-    telegramAiChats: {},
-  };
+  const initial = emptyServerDb();
   try {
-    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+    fs.writeFileSync(dbFile, JSON.stringify(initial, null, 2), 'utf-8');
   } catch {}
   return initial;
 }
 
 function saveDb(data: ServerDbData) {
+  const dataDir = getDataDir();
+  const dbFile = getDbFilePath();
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(/*turbopackIgnore: true*/ dataDir)) {
+      fs.mkdirSync(/*turbopackIgnore: true*/ dataDir, { recursive: true });
     }
-    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    fs.writeFileSync(/*turbopackIgnore: true*/ dbFile, JSON.stringify(data, null, 2), 'utf-8');
   } catch (err) {
     console.warn('Failed to persist server_db.json to disk (e.g. read-only serverless environment):', err);
   }
@@ -75,10 +102,13 @@ function saveDb(data: ServerDbData) {
 
 // In-memory cache to ensure speed and handle environments where disk writes might be restricted
 let memoryDb: ServerDbData | null = null;
+let loadedDbPath: string | null = null;
 
 function getDb(): ServerDbData {
-  if (!memoryDb) {
+  const currentPath = getDbFilePath();
+  if (!memoryDb || loadedDbPath !== currentPath) {
     memoryDb = ensureDataFile();
+    loadedDbPath = currentPath;
   }
   return memoryDb;
 }
@@ -370,15 +400,15 @@ export function deleteLocalFile(fileId: string): boolean {
 
 // ── AI Conversation & Message Persistence ──
 
-export function getAIConversationsLocal(userId: string = 'owner') {
+export function getAIConversationsLocal(userId: string = 'owner'): LocalAIConversationRecord[] {
   const db = getDb();
   if (!db.aiConversations) db.aiConversations = {};
   return Object.values(db.aiConversations)
-    .filter((c: any) => !c.userId || c.userId === userId)
-    .sort((a: any, b: any) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    .filter(c => !c.userId || c.userId === userId)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
-export function saveAIConversationLocal(conv: any) {
+export function saveAIConversationLocal(conv: LocalAIConversationRecord): LocalAIConversationRecord {
   const db = getDb();
   if (!db.aiConversations) db.aiConversations = {};
   db.aiConversations[conv.id] = { ...conv, updatedAt: conv.updatedAt || Date.now() };
@@ -402,15 +432,15 @@ export function deleteAIConversationLocal(id: string) {
   return true;
 }
 
-export function getAIMessagesLocal(conversationId: string) {
+export function getAIMessagesLocal(conversationId: string): LocalAIMessageRecord[] {
   const db = getDb();
   if (!db.aiMessages) db.aiMessages = {};
   return Object.values(db.aiMessages)
-    .filter((m: any) => m.conversationId === conversationId)
-    .sort((a: any, b: any) => (a.timestamp || 0) - (b.timestamp || 0));
+    .filter(m => m.conversationId === conversationId)
+    .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
 }
 
-export function saveAIMessageLocal(msg: any) {
+export function saveAIMessageLocal(msg: LocalAIMessageRecord): LocalAIMessageRecord {
   const db = getDb();
   if (!db.aiMessages) db.aiMessages = {};
   db.aiMessages[msg.id] = msg;
@@ -421,14 +451,14 @@ export function saveAIMessageLocal(msg: any) {
   return msg;
 }
 
-export function getFreeLLMConversationsLocal() {
+export function getFreeLLMConversationsLocal(): LocalAIConversationRecord[] {
   const db = getDb();
   if (!db.freellmConversations) db.freellmConversations = {};
   return Object.values(db.freellmConversations)
-    .sort((a: any, b: any) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
-export function saveFreeLLMConversationLocal(conv: any) {
+export function saveFreeLLMConversationLocal(conv: LocalAIConversationRecord): LocalAIConversationRecord {
   const db = getDb();
   if (!db.freellmConversations) db.freellmConversations = {};
   db.freellmConversations[conv.id] = { ...conv, updatedAt: conv.updatedAt || Date.now() };

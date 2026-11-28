@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
-function loadEnv() {
-  const envPath = path.join(rootDir, '.env.local');
-  if (fs.existsSync(envPath)) {
+function loadEnvFiles() {
+  for (const fileName of ['.env', '.env.local']) {
+    const envPath = path.join(rootDir, fileName);
+    if (!fs.existsSync(envPath)) continue;
     const content = fs.readFileSync(envPath, 'utf8');
     for (const line of content.split('\n')) {
       const trimmed = line.trim();
@@ -28,9 +29,13 @@ function loadEnv() {
   }
 }
 
-loadEnv();
+loadEnvFiles();
 
-const secret = process.env.SESSION_SECRET || 'default-night-planner-fallback-secret-key-32chars';
+const secret = process.env.SESSION_SECRET?.trim();
+if (!secret) {
+  console.error('SESSION_SECRET is required to generate a lifetime token. Set it in .env or .env.local.');
+  process.exit(1);
+}
 const sessionEpoch = (process.env.SESSION_EPOCH || 'web-only-v2').trim();
 const userId = process.argv[2] || 'owner';
 
@@ -52,12 +57,12 @@ console.log("SAM'SPACE WEB-ONLY SESSION TOKEN GENERATED");
 console.log('='.repeat(70));
 console.log(`User ID:        ${userId}`);
 console.log(`Session Epoch:  ${sessionEpoch}`);
-console.log(`Secret:         ${secret === 'default-night-planner-fallback-secret-key-32chars' ? '(Fallback secret - set SESSION_SECRET in .env.local)' : 'From SESSION_SECRET'}`);
+console.log('Secret:         From SESSION_SECRET');
 console.log('-'.repeat(70));
 console.log('\nToken:');
 console.log(token);
 console.log('\n' + '-'.repeat(70));
 console.log('Browser Storage:');
 console.log(`   Cookie: np_session=${token}`);
-console.log(`   localStorage np_session_token (with x-samsspace-client web header)`);
+console.log('   localStorage np_session_token (with x-samsspace-client web header)');
 console.log('='.repeat(70));

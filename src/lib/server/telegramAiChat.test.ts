@@ -15,6 +15,10 @@ vi.mock('./localDb', () => ({
     testState.states.set(state.telegramUserId, state);
     return state;
   },
+  getLocalTasks: () => [],
+  getLocalSections: () => [],
+  saveLocalTask: vi.fn(),
+  deleteLocalTask: vi.fn(),
 }));
 vi.mock('./telegram', async importOriginal => {
   const actual = await importOriginal<typeof import('./telegram')>();
@@ -62,7 +66,12 @@ vi.mock('./ai/providers', () => ({
     };
   }),
 }));
-vi.mock('./moonBookTools', () => ({ getMoonApplicationContext: vi.fn(async () => 'Planner context') }));
+vi.mock('./moonBookTools', () => ({
+  getMoonApplicationContext: vi.fn(async () => 'Planner context'),
+  detectGenerateAndSendTelegramIntent: () => ({ isGenerateAndSend: false, promptToGenerate: '' }),
+  detectMoonBookIntent: () => null,
+  executeMoonBookIntent: vi.fn(async () => ({ handled: false, content: '' })),
+}));
 
 import {
   getTelegramAiChatState,
@@ -108,7 +117,7 @@ describe('Telegram direct AI chat', () => {
     await handleTelegramAiText('303', '303', '/history');
 
     expect(testState.sentKeyboards.some(item => item.text.includes('Saved chats'))).toBe(true);
-    const responseParts = testState.sentText.filter(text => text.includes('Moon · auto') || text.startsWith('A'));
+    const responseParts = testState.sentText.filter(text => text.includes("Sam's AI · auto") || text.startsWith('A'));
     expect(responseParts.length).toBeGreaterThan(1);
     expect(responseParts.every(text => text.length <= 4096)).toBe(true);
   });

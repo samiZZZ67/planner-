@@ -479,17 +479,15 @@ export async function handleTelegramAiText(chatId: string | number, telegramUser
     answer = String(result.message?.content || 'Sam’s AI returned an empty response.');
     answerModel = String(result.model || result.provider || getTelegramAiProviderChoiceName(state.selectedModel));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Sam’s AI is temporarily unavailable. Please try again shortly.';
-    const assistantMessage: TelegramAiMessage = {
-      role: 'assistant',
-      content: message,
-      model: state.selectedModel,
-      timestamp: Date.now(),
-    };
-    conversation.messages.push(assistantMessage);
-    conversation.updatedAt = assistantMessage.timestamp;
-    await saveTelegramAiChatState(state);
-    await sendTelegramPlainText(String(chatId), message);
+    const internalMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[Telegram AI] Error generating reply:', internalMessage);
+    const publicError =
+      internalMessage.includes("Sam's AI returned") ||
+      internalMessage.toLowerCase().includes('unavailable') ||
+      internalMessage.toLowerCase().includes('rate')
+        ? internalMessage
+        : 'Sam’s AI is temporarily unavailable. Please try again shortly.';
+    await sendTelegramPlainText(String(chatId), publicError);
     return;
   }
 

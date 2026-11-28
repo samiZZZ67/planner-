@@ -10,6 +10,7 @@ import { db } from '@/lib/db';
 import type { Section, Task } from '@/types';
 import { PlanScreen } from './PlanScreen';
 import { AutoPlanReviewModal } from '@/components/Modals/AutoPlanReviewModal';
+import { TaskFormModal } from '@/components/Modals/TaskFormModal';
 
 interface Props {
   currentDate: string;
@@ -20,6 +21,8 @@ interface Props {
 export function DayPlannerScreen({ currentDate, onChangeDate, isPhone }: Props) {
   const [sections, setSections] = useState<Section[]>([]);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [autoPlanData, setAutoPlanData] = useState<{
     prevDate: string;
     tasks: Task[];
@@ -33,6 +36,16 @@ export function DayPlannerScreen({ currentDate, onChangeDate, isPhone }: Props) 
     setAutoPlanData({ prevDate, tasks });
   }, []);
 
+  const handleOpenTaskModal = useCallback((task?: Task | null) => {
+    setEditingTask(task ?? null);
+    setIsTaskModalOpen(true);
+  }, []);
+
+  const handleCloseTaskModal = useCallback(() => {
+    setIsTaskModalOpen(false);
+    setEditingTask(null);
+  }, []);
+
   const handleAutoPlanClose = useCallback(() => setAutoPlanData(null), []);
 
   return (
@@ -41,11 +54,23 @@ export function DayPlannerScreen({ currentDate, onChangeDate, isPhone }: Props) 
         currentDate={currentDate}
         onChangeDate={onChangeDate}
         sections={sections}
-        onOpenTaskModal={() => { /* tasks managed internally by PlanScreen */ }}
+        onOpenTaskModal={handleOpenTaskModal}
         onPreviewImage={(url) => setPreviewUrl(url)}
         onOpenAutoPlan={handleOpenAutoPlan}
         isPhone={isPhone}
       />
+
+      {isTaskModalOpen && (
+        <TaskFormModal
+          isOpen={isTaskModalOpen}
+          onClose={handleCloseTaskModal}
+          currentDate={currentDate}
+          sections={sections}
+          existingTask={editingTask}
+          onPreviewImage={(url) => setPreviewUrl(url)}
+          isPhone={isPhone}
+        />
+      )}
 
       {/* Image Preview */}
       {previewUrl && (

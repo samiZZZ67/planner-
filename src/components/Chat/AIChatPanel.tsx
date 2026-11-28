@@ -1161,9 +1161,9 @@ export function AIChatPanel({
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream, application/json' },
         body: JSON.stringify({
-          messages: updatedMessages.map(m => ({
+          messages: updatedMessages.map((m, idx) => ({
             role: m.role,
-            content: m.content,
+            content: idx === updatedMessages.length - 1 ? fullPromptText : m.content,
           })),
           context: fullContext,
           stream: true,

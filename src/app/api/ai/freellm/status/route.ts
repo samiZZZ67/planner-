@@ -1,36 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifySession } from '@/lib/server/auth';
+import { getSessionUser, verifySession } from '@/lib/server/auth';
+import { getCorsHeaders } from '@/lib/server/clientGuard';
 import {
   checkGatewayStatus,
   getGatewayConfig,
-  setGatewayRuntimeConfig,
   persistGatewayRuntimeConfig,
   loadGatewayConfigFromDb,
   POPULAR_FREE_MODELS,
 } from '@/lib/server/freellm/gateway';
 import { getActiveGeminiKey, getActiveGroqKey } from '@/lib/server/freellm/multimodal';
 
-function corsHeaders() {
-  return {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-api-key',
-  };
-}
-
-export async function OPTIONS() {
+export async function OPTIONS(req: NextRequest) {
   return new NextResponse(null, {
     status: 204,
-    headers: corsHeaders(),
+    headers: getCorsHeaders(req),
   });
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const headers = getCorsHeaders(req);
   try {
+    const session = await getSessionUser(req);
+    if (!session?.authenticated) {
+      return NextResponse.json(
+        { ok: false, error: 'Sign in to inspect AI gateway status.', code: 'AUTH_REQUIRED' },
+        { status: 401, headers },
+      );
+    }
+
     await loadGatewayConfigFromDb();
     const status = await checkGatewayStatus();
 
-    const hasVision = Boolean(getActiveGeminiKey());
+    const hasVision = Boolean(getActiveGeminiKey() || status.online);
     const hasTranscription = Boolean(getActiveGroqKey());
 
     return NextResponse.json(
@@ -41,52 +42,54 @@ export async function GET() {
         totalModelsAvailable: status.catalog?.length ?? 0,
         defaultGatewayUrl: getGatewayConfig().baseUrl,
         capabilities: {
-          chat: true,
-          vision: hasVision || true,
-          transcription: hasTranscription || true,
-          imageGeneration: true,
-          videoGeneration: true,
+          chat: Boolean(status.online || hasVision || hasTranscription),
+          vision: hasVision,
+          transcription: hasTranscription,
+          imageGeneration: Boolean(status.online),
+          videoGeneration: Boolean(status.online),
           voiceMode: true,
           tts: true,
         },
       },
       {
         status: 200,
-        headers: corsHeaders(),
+        headers,
       }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Status check failed';
     return NextResponse.json(
       {
         ok: false,
         online: false,
-        error: err.message || 'Status check failed',
+        error: message,
         models: [],
         catalog: [],
         popularModels: POPULAR_FREE_MODELS,
         totalModelsAvailable: 0,
         capabilities: {
-          chat: true,
-          vision: true,
-          transcription: true,
-          imageGeneration: true,
-          videoGeneration: true,
-          voiceMode: true,
-          tts: true,
+          chat: false,
+          vision: false,
+          transcription: false,
+          imageGeneration: false,
+          videoGeneration: false,
+          voiceMode: false,
+          tts: false,
         },
       },
       {
-        status: 200,
-        headers: corsHeaders(),
+        status: 500,
+        headers,
       }
     );
   }
 }
 
 export async function POST(req: NextRequest) {
+  const headers = getCorsHeaders(req);
   try {
     if (!(await verifySession(req))) {
-      return NextResponse.json({ ok: false, error: 'Sign in to update AI gateway settings.', code: 'AUTH_REQUIRED' }, { status: 401, headers: corsHeaders() });
+      return NextResponse.json({ ok: false, error: 'Sign in to update AI gateway settings.', code: 'AUTH_REQUIRED' }, { status: 401, headers });
     }
     const body = await req.json().catch(() => ({}));
     if (body.clear) {
@@ -113,19 +116,20 @@ export async function POST(req: NextRequest) {
       },
       {
         status: 200,
-        headers: corsHeaders(),
+        headers,
       }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to update gateway settings';
     return NextResponse.json(
       {
         ok: false,
         online: false,
-        error: err.message || 'Failed to update gateway settings',
+        error: message,
       },
       {
-        status: 200,
-        headers: corsHeaders(),
+        status: 500,
+        headers,
       }
     );
   }

@@ -4,21 +4,28 @@
  * and Bearer authentication so the website can communicate with the app backend.
  */
 
+function cleanBaseUrl(raw: string): string {
+  return raw.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '');
+}
+
 export const WEB_CLIENT_HEADER = 'x-samsspace-client';
 export const WEB_CLIENT_KEY = (process.env.NEXT_PUBLIC_WEB_CLIENT_KEY || 'samsspace-web-only').trim();
 
 export function getApiUrl(path: string): string {
-  let base = (process.env.NEXT_PUBLIC_API_URL || '').trim();
+  let base = cleanBaseUrl(process.env.NEXT_PUBLIC_API_URL || '');
 
   // Allow client-side runtime override if saved in localStorage
   if (typeof window !== 'undefined' && !base) {
-    const customApi = localStorage.getItem('np_custom_api_url');
-    if (customApi) {
-      base = customApi.trim();
+    try {
+      const customApi = localStorage.getItem('np_custom_api_url');
+      if (customApi) {
+        base = cleanBaseUrl(customApi);
+      }
+    } catch {
+      // Storage access may be restricted in some embedded webviews
     }
   }
 
-  base = base.replace(/\/+$/, '');
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   return base ? `${base}${cleanPath}` : cleanPath;
 }
@@ -43,23 +50,21 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     }
   }
 
-  let defaultCredentials: RequestCredentials = 'include';
+  let isCrossOrigin = false;
   if (typeof window !== 'undefined') {
     try {
-      if (new URL(url, window.location.href).origin !== window.location.origin && headers.has('Authorization')) {
-        // Cross-origin API calls authenticate with the explicit Bearer token;
-        // omitting cookies avoids third-party-cookie and credentialed-CORS failures.
-        defaultCredentials = 'omit';
-      }
+      isCrossOrigin = new URL(url, window.location.href).origin !== window.location.origin;
     } catch {
       // Keep the same-origin default and let fetch report malformed URLs.
     }
   }
 
+  // Cross-origin API calls authenticate with JSON tokens / Bearer headers;
+  // omitting cookies avoids third-party cookie & credentialed-CORS failures on login and API calls.
   const finalOptions: RequestInit = {
     ...options,
     headers,
-    credentials: options.credentials || defaultCredentials,
+    credentials: isCrossOrigin ? 'omit' : options.credentials || 'include',
   };
 
   return fetch(url, finalOptions);

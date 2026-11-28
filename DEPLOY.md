@@ -48,8 +48,8 @@ Add the following environment variables in your Render Web Service dashboard und
 | `DATABASE_URL` | **Yes** | `postgres://user:pass@ep-xyz-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require` | Neon Postgres pooled connection string with SSL. |
 | `APP_PASSWORD` | **Yes** | `MySecurePlanner2026!` | The master password to log into cloud sync and use AI planning. |
 | `SESSION_SECRET` | **Yes** | `7f8a9b2c3d4e5f6a1b2c3d4e5f6a7b8c` | Random string (32+ chars) for HMAC signing session tokens. |
-| `CLIENT_URL` | Required for a separated Vercel frontend | `https://your-planner.vercel.app` | Exact allowed frontend origin(s) for Render API CORS and Socket.IO. |
-| `NEXT_PUBLIC_API_URL` | Set on the Vercel frontend | `https://sams-space-backend.onrender.com` | Render backend origin used by the website and Telegram Mini App for all API calls, including Telegram authentication. Set this on Vercel and redeploy the frontend. |
+| `CLIENT_URL` | Required for a separated Vercel frontend | `https://your-planner.vercel.app,https://*.vercel.app` | Comma-separated allowed frontend origins for Render API CORS & Socket.IO (supports wildcard subdomains like `https://*.vercel.app` for preview deployments). |
+| `NEXT_PUBLIC_API_URL` | Set on the Vercel frontend | `https://sams-space-backend.onrender.com` | Render backend origin used by the website and Telegram Mini App for all API calls, including login & Telegram authentication. Enter without quotes and redeploy Vercel after changing it. |
 | `APP_URL` | Optional | `https://your-planner.onrender.com` | Public app URL used when generating Telegram links. |
 | `FREE_LLM_API_URL` | Optional legacy integration | `https://free-llm-api-7fue.onrender.com/v1` | OpenAI-compatible gateway URL for remaining legacy FreeLLM routes. Main website chat and the Telegram Mini App use the Gemini/Groq provider chain. |
 | `FREE_LLM_API_KEY` | Optional legacy integration | (secret) | Gateway key for remaining legacy FreeLLM routes. It is not required for main website or Mini App chat. Keep it server-side; `RELAY_TOKEN` is not this key. |

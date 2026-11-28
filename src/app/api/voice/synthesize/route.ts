@@ -4,10 +4,12 @@ import { synthesizeSpeech } from '@/lib/server/voice/synthesizer';
 import type { TTSProviderId } from '@/lib/server/voice/types';
 
 export async function POST(request: NextRequest) {
-  // Session check is non-blocking so the Moon assistant and Sam's AI can speak seamlessly
-  const _session = await getSessionUser(request).catch(() => null);
+  const session = await getSessionUser(request).catch(() => null);
+  if (!session?.authenticated) {
+    return NextResponse.json({ ok: false, error: 'Sign in to use voice synthesis.', code: 'AUTH_REQUIRED' }, { status: 401 });
+  }
 
-  let body: any;
+  let body: { text?: unknown; voiceId?: unknown; provider?: unknown; speed?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -98,28 +100,36 @@ export async function POST(request: NextRequest) {
       status: 200,
       headers,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (request.signal.aborted) {
       return new Response(null, { status: 499 });
     }
 
-    console.warn('[Voice Route] Synthesis error:', error?.message || error);
+    const errObj = error as {
+      message?: string;
+      code?: string;
+      provider?: string;
+      keysTotal?: number;
+      keysActive?: number;
+    } | null;
+
+    console.warn('[Voice Route] Synthesis error:', errObj?.message || error);
 
     let status = 502;
-    if (error?.code === 'CONFIG_MISSING') status = 503;
-    else if (error?.code === 'UNAUTHORIZED' || error?.code === 'MISSING_PERMISSIONS') status = 401;
-    else if (error?.code === 'QUOTA_EXCEEDED' || error?.code === 'ALL_ELEVENLABS_KEYS_EXHAUSTED') status = 429;
-    else if (error?.code === 'EMPTY_TEXT') status = 400;
-    else if (error?.code === 'PAID_VOICE_REQUIRED') status = 402;
+    if (errObj?.code === 'CONFIG_MISSING') status = 503;
+    else if (errObj?.code === 'UNAUTHORIZED' || errObj?.code === 'MISSING_PERMISSIONS') status = 401;
+    else if (errObj?.code === 'QUOTA_EXCEEDED' || errObj?.code === 'ALL_ELEVENLABS_KEYS_EXHAUSTED') status = 429;
+    else if (errObj?.code === 'EMPTY_TEXT') status = 400;
+    else if (errObj?.code === 'PAID_VOICE_REQUIRED') status = 402;
 
     return NextResponse.json(
       {
         ok: false,
-        error: error?.message || 'Voice synthesis failed.',
-        code: error?.code || 'SYNTHESIS_FAILED',
-        provider: error?.provider || provider || 'unknown',
-        keysTotal: error?.keysTotal,
-        keysActive: error?.keysActive,
+        error: errObj?.message || 'Voice synthesis failed.',
+        code: errObj?.code || 'SYNTHESIS_FAILED',
+        provider: errObj?.provider || provider || 'unknown',
+        keysTotal: errObj?.keysTotal,
+        keysActive: errObj?.keysActive,
       },
       { status }
     );

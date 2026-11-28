@@ -10,8 +10,7 @@ export async function GET() {
       service: 'sams-space-backend',
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
-      database: dbHealth.ok ? 'connected (SSL Postgres)' : `fallback (${dbHealth.message})`,
-      port: process.env.PORT || '3000',
+      database: dbHealth.ok ? 'connected (SSL Postgres)' : 'fallback',
     },
     {
       status: 200,

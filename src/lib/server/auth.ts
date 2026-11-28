@@ -14,8 +14,26 @@ function getSessionEpoch(): string {
 // In-memory rate limiting fallback cache
 const memoryAttempts = new Map<string, { count: number; blockedUntil: number; lastAttempt: number }>();
 
+const globalForAuth = globalThis as typeof globalThis & {
+  __samsSpaceEphemeralSessionSecret?: string;
+};
+
+function getEphemeralSecret(): string {
+  if (!globalForAuth.__samsSpaceEphemeralSessionSecret) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    globalForAuth.__samsSpaceEphemeralSessionSecret = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return globalForAuth.__samsSpaceEphemeralSessionSecret;
+}
+
 function getSecretKey(): string {
-  return process.env.SESSION_SECRET || 'default-night-planner-fallback-secret-key-32chars';
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === 'production' && !process.env.VITEST) {
+    throw new Error('SESSION_SECRET environment variable must be configured in production.');
+  }
+  return getEphemeralSecret();
 }
 
 /**
@@ -211,6 +229,21 @@ export async function getSessionUser(req?: AuthRequestLike): Promise<SessionUser
 export async function verifySession(req?: AuthRequestLike): Promise<boolean> {
   const user = await getSessionUser(req);
   return Boolean(user && user.authenticated);
+}
+
+export function getSessionCookieOptions(req?: AuthRequestLike & { url?: string }): {
+  secure: boolean;
+  sameSite: 'none' | 'lax';
+} {
+  const clientUrl = process.env.CLIENT_URL?.trim() || '';
+  const hasHttpsClient = clientUrl
+    .split(',')
+    .some(entry => entry.trim().toLowerCase().startsWith('https://'));
+  const forwardedProto = req?.headers?.get?.('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const isHttpsRequest = forwardedProto === 'https' || Boolean(req?.url?.startsWith('https://'));
+  const secure = process.env.NODE_ENV === 'production' || hasHttpsClient || isHttpsRequest;
+  const sameSite: 'none' | 'lax' = Boolean(clientUrl) && secure ? 'none' : 'lax';
+  return { secure, sameSite };
 }
 
 export { SESSION_COOKIE_NAME };

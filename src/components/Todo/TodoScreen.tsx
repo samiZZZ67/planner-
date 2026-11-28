@@ -18,6 +18,7 @@ import {
 import type { Task, TimeLog, Day, DayReview } from '@/types';
 import { formatEthiopianDate, formatEthiopianDateAmharic } from '@/lib/date/ethiopianCalendar';
 import { getEthiopianClock } from '@/lib/date/ethiopianTime';
+import { SafeRichText } from '@/components/Common/SafeRichText';
 
 interface TodoScreenProps {
   currentDate: string;
@@ -37,11 +38,7 @@ const COLOR_OPTIONS = [
  * Safely render text that may contain HTML formatting tags (<b>, <u>, <s>, <span style="...">)
  */
 function FormattedText({ text, style, className }: { text?: string; style?: React.CSSProperties; className?: string }) {
-  if (!text) return null;
-  if (text.includes('<b') || text.includes('<u') || text.includes('<s') || text.includes('<span')) {
-    return <span className={className} style={style} dangerouslySetInnerHTML={{ __html: text }} />;
-  }
-  return <span className={className} style={style}>{text}</span>;
+  return <SafeRichText text={text} style={style} className={className} />;
 }
 
 export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenProps) {

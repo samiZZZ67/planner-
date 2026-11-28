@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
   answerTelegramCallback,
@@ -38,14 +39,27 @@ async function sendStartExperience(chatId: string | number, firstName?: string):
   await sendTelegramMiniAppLaunchMessage(chatId);
 }
 
+function safeTokenEquals(provided: string | null, expected: string): boolean {
+  if (!provided) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export async function POST(request: Request) {
   try {
-    const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
     if (!secret) {
+      if (process.env.NODE_ENV === 'production' && !process.env.VITEST) {
+        return NextResponse.json(
+          { ok: false, error: 'Telegram webhook secret is not configured.' },
+          { status: 503 },
+        );
+      }
       return NextResponse.json({ ok: true, handled: 'ignored', reason: 'Telegram webhook secret is not configured.' });
     }
     const headerSecret = request.headers.get('x-telegram-bot-api-secret-token');
-    if (headerSecret !== secret) {
+    if (!safeTokenEquals(headerSecret, secret)) {
       return NextResponse.json({ error: 'Unauthorized secret token' }, { status: 401 });
     }
 

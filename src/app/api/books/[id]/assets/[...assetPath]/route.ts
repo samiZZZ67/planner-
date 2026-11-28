@@ -16,12 +16,18 @@ export async function GET(
     return NextResponse.json({ error: 'Book asset not found.' }, { status: 404 });
   }
 
+  const extraHeaders: Record<string, string> = {};
+  if (asset.mimeType === 'application/octet-stream' || asset.mimeType === 'image/svg+xml') {
+    extraHeaders['Content-Disposition'] = 'attachment';
+  }
+
   return new Response(new Uint8Array(asset.bytes), {
     headers: {
-      'Content-Type': asset.mimeType,
+      'Content-Type': asset.mimeType === 'image/svg+xml' ? 'application/octet-stream' : asset.mimeType,
       'Content-Length': String(asset.bytes.byteLength),
       'Cache-Control': 'private, max-age=3600',
       'X-Content-Type-Options': 'nosniff',
+      ...extraHeaders,
     },
   });
 }

@@ -17,7 +17,10 @@ const tokenUsage = {
   total: 0,
 };
 
-const CONFIG_PATH = path.join(process.cwd(), '.data', 'ai_config.json');
+function getConfigPath(): string {
+  const dir = process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
+  return path.join(dir, 'ai_config.json');
+}
 
 export interface StoredAIConfig {
   activeProviderId: string; // 'auto' | 'groq-1' | 'groq-2' | 'groq-3' | 'gemini-1' | 'gemini-2' | 'gemini-3'
@@ -58,8 +61,9 @@ export function getStoredAIConfig(): StoredAIConfig {
   const defaultGemini = getDefaultGeminiModel();
   const defaultGroq = getDefaultGroqModel();
   try {
-    if (fs.existsSync(CONFIG_PATH)) {
-      const raw = fs.readFileSync(CONFIG_PATH, 'utf-8');
+    const configPath = getConfigPath();
+    if (fs.existsSync(configPath)) {
+      const raw = fs.readFileSync(configPath, 'utf-8');
       const parsed = JSON.parse(raw);
       // Migrate away from deprecated legacy models
       if (parsed.modelOverrides) {
@@ -109,11 +113,12 @@ export function saveStoredAIConfig(config: Partial<StoredAIConfig>): StoredAICon
   };
 
   try {
-    const dir = path.dirname(CONFIG_PATH);
+    const configPath = getConfigPath();
+    const dir = path.dirname(configPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(updated, null, 2), 'utf-8');
+    fs.writeFileSync(configPath, JSON.stringify(updated, null, 2), 'utf-8');
   } catch (err) {
     console.warn('Could not persist ai_config.json:', err);
   }

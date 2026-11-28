@@ -1,28 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/server/auth';
+import { getCorsHeaders } from '@/lib/server/clientGuard';
 import { parseVoiceIntent, type VoiceContext } from '@/lib/voice/voiceIntentParser';
 import { executeVoiceCommand } from '@/lib/server/voiceAssistantService';
 
-function corsHeaders() {
-  return {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
-}
-
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: corsHeaders() });
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: getCorsHeaders(req) });
 }
 
 export async function POST(req: NextRequest) {
+  const headers = getCorsHeaders(req);
   try {
     const session = await getSessionUser(req);
-    const userId = session?.userId || 'owner';
+    if (!session?.authenticated) {
+      return NextResponse.json(
+        { ok: false, error: 'Sign in to use the voice assistant.', code: 'AUTH_REQUIRED' },
+        { status: 401, headers },
+      );
+    }
+    const userId = session.userId;
 
     const body = await req.json().catch(() => null);
     if (!body) {
-      return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400, headers: corsHeaders() });
+      return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400, headers });
     }
 
     const { command, context = {}, confirmation } = body as {
@@ -51,17 +51,18 @@ export async function POST(req: NextRequest) {
     if (!parsed) {
       return NextResponse.json(
         { ok: false, error: 'Command string or parsedIntent is required.' },
-        { status: 400, headers: corsHeaders() }
+        { status: 400, headers }
       );
     }
 
     const result = await executeVoiceCommand(userId, parsed, context);
-    return NextResponse.json(result, { headers: corsHeaders() });
-  } catch (err: any) {
+    return NextResponse.json(result, { headers });
+  } catch (err: unknown) {
     console.error('[Voice Assistant API Error]:', err);
+    const message = err instanceof Error ? err.message : 'Internal voice assistant execution error.';
     return NextResponse.json(
-      { ok: false, error: err?.message || 'Internal voice assistant execution error.' },
-      { status: 500, headers: corsHeaders() }
+      { ok: false, error: message },
+      { status: 500, headers }
     );
   }
 }

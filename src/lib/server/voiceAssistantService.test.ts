@@ -1,9 +1,38 @@
-import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { executeVoiceCommand } from './voiceAssistantService';
 import { parseVoiceIntent } from '../voice/voiceIntentParser';
+import { syncBatchLocal } from './localDb';
 
 describe('Voice Assistant Service - Authoritative Real Execution', () => {
   const userId = 'owner';
+  let prevBookDataDir: string | undefined;
+  let tempDataDir = '';
+
+  beforeAll(async () => {
+    prevBookDataDir = process.env.BOOK_DATA_DIR;
+    tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planner-voice-test-'));
+    process.env.BOOK_DATA_DIR = tempDataDir;
+    const now = Date.now();
+    await syncBatchLocal({
+      sections: [
+        { id: 'default-sec-1', name: 'Entertainment', color: '#ffffff', icon: '🎮', order: 0, dailyTargetMinutes: 120, targetType: 'at most', updatedAt: now, deleted: false, isSample: false },
+        { id: 'default-sec-2', name: 'Deep Work', color: '#e4e4e7', icon: '⚡', order: 1, dailyTargetMinutes: 180, targetType: 'at least', updatedAt: now, deleted: false, isSample: false },
+      ],
+      tasks: [],
+      timeLogs: [],
+      days: [],
+      lastServerSeq: 0,
+    });
+  });
+
+  afterAll(() => {
+    if (prevBookDataDir === undefined) delete process.env.BOOK_DATA_DIR;
+    else process.env.BOOK_DATA_DIR = prevBookDataDir;
+    if (tempDataDir) fs.rmSync(tempDataDir, { recursive: true, force: true });
+  });
 
   it('should query real tasks and report remaining count', async () => {
     const parsed = parseVoiceIntent('what do I have left to finish today?');

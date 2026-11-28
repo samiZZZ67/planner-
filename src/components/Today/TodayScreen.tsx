@@ -11,6 +11,7 @@ import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import { useTimer } from '@/lib/timer/useTimer';
 import { Play, Pause, Square, Check, Clock, ChevronDown, ChevronUp, Moon } from 'lucide-react';
 import type { Task, Section, TimeLog, Day, PriorityLevel } from '@/types';
+import { SafeRichText } from '@/components/Common/SafeRichText';
 
 interface TodayScreenProps {
   sections: Section[];
@@ -278,7 +279,7 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                       {task.strategy && (
                         <div style={{ marginBottom: 10 }}>
                           <div style={{ fontSize: 9, fontWeight: 700, color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 5 }}>Strategy</div>
-                          <div dangerouslySetInnerHTML={{ __html: task.strategy }} style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', lineHeight: 1.6 }} />
+                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', lineHeight: 1.6 }}><SafeRichText text={task.strategy} /></div>
                         </div>
                       )}
                       {task.doneMeans && (

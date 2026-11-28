@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   createSessionToken,
   getSessionUser,
@@ -10,8 +10,13 @@ import {
 
 describe('Authoritative Master Password Auth System', () => {
   beforeEach(() => {
+    vi.stubEnv('SESSION_SECRET', 'vitest-session-secret-key-at-least-32-chars');
     clearRateLimit('127.0.0.1');
     clearRateLimit('192.168.1.100');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('should generate a valid HMAC-SHA256 session token', async () => {
@@ -93,7 +98,7 @@ describe('Authoritative Master Password Auth System', () => {
   });
 
   it('should reject previously issued legacy tokens lacking web epoch claims', async () => {
-    const secret = process.env.SESSION_SECRET || 'default-night-planner-fallback-secret-key-32chars';
+    const secret = process.env.SESSION_SECRET!;
     const legacyPayload = Buffer.from(JSON.stringify({
       authenticated: true,
       userId: 'owner',
@@ -137,5 +142,13 @@ describe('Authoritative Master Password Auth System', () => {
     // Clear rate limit
     clearRateLimit(ip);
     expect(checkRateLimit(ip).allowed).toBe(true);
+  });
+
+  it('should fail closed in production if SESSION_SECRET is unset', async () => {
+    vi.stubEnv('SESSION_SECRET', '');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VITEST', '');
+
+    await expect(createSessionToken('owner')).rejects.toThrow(/SESSION_SECRET/i);
   });
 });

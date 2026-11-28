@@ -348,7 +348,8 @@ export function handleFallbackNaturalLanguage(
       const isPm = raw.includes('pm');
       const isAm = raw.includes('am');
       raw = raw.replace(/[apm\s]/g, '');
-      let [h, m] = raw.includes(':') ? raw.split(':').map(Number) : [Number(raw), 0];
+      const [rawH, m = 0] = raw.includes(':') ? raw.split(':').map(Number) : [Number(raw), 0];
+      let h = rawH;
       if (isPm && h < 12) h += 12;
       if (isAm && h === 12) h = 0;
       return `${String(h).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;

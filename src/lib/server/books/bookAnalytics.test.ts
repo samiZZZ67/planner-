@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import type { BookAssignmentRecord, BookPageRecord, BookRecord } from '../../books/types';
 import {
   defaultPostingTimes,
@@ -53,6 +56,34 @@ function makeMockPages(startPage: number, endPage: number, bookId = 'book-1'): B
 }
 
 describe('Book Analytics & Flexible Multi-Section Reading Plans', () => {
+  let tempDataDir = '';
+  let prevBookDataDir: string | undefined;
+  let prevDatabaseUrl: string | undefined;
+
+  beforeAll(() => {
+    prevBookDataDir = process.env.BOOK_DATA_DIR;
+    prevDatabaseUrl = process.env.DATABASE_URL;
+    tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'book-analytics-test-'));
+    process.env.BOOK_DATA_DIR = tempDataDir;
+    delete process.env.DATABASE_URL;
+  });
+
+  afterAll(() => {
+    if (prevBookDataDir === undefined) {
+      delete process.env.BOOK_DATA_DIR;
+    } else {
+      process.env.BOOK_DATA_DIR = prevBookDataDir;
+    }
+    if (prevDatabaseUrl === undefined) {
+      delete process.env.DATABASE_URL;
+    } else {
+      process.env.DATABASE_URL = prevDatabaseUrl;
+    }
+    if (tempDataDir) {
+      fs.rmSync(tempDataDir, { recursive: true, force: true });
+    }
+  });
+
   describe('Contiguous & Non-Overlapping Validation', () => {
     it('accepts perfectly contiguous and non-overlapping assignments', () => {
       const valid = [

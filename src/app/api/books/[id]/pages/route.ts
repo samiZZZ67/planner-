@@ -34,12 +34,20 @@ export async function GET(request: Request, context: RouteContext<'/api/books/[i
 
   const rawFrom = searchParams.get('from');
   const rawTo = searchParams.get('to');
-  const from = rawFrom === null ? book.startPage : Math.max(book.startPage, Number(rawFrom));
+  const parsedFrom = rawFrom === null ? book.startPage : Number(rawFrom);
+  if (rawFrom !== null && (!Number.isInteger(parsedFrom) || parsedFrom < 1)) {
+    return NextResponse.json({ error: 'Invalid "from" page number.' }, { status: 400 });
+  }
+  const from = rawFrom === null ? book.startPage : Math.max(book.startPage, parsedFrom);
   let to: number;
   if (rawTo === null) {
     to = isSummaryOnly || fetchAll ? book.endPage : Math.min(book.endPage, from + 99);
   } else {
-    to = Math.min(book.endPage, Math.max(from, Number(rawTo)));
+    const parsedTo = Number(rawTo);
+    if (!Number.isInteger(parsedTo) || parsedTo < 1) {
+      return NextResponse.json({ error: 'Invalid "to" page number.' }, { status: 400 });
+    }
+    to = Math.min(book.endPage, Math.max(from, parsedTo));
   }
 
   // Safe clamping for full text requests without crashing
@@ -90,7 +98,7 @@ export async function PATCH(request: Request, context: RouteContext<'/api/books/
       });
     }
     return NextResponse.json({ ok: true, page: updatedPage, book: updatedBook, stats });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not update page text.' }, { status: 500 });
   }
 }

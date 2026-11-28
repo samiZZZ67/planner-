@@ -820,7 +820,7 @@ export async function handlePollAnswer(pollAnswer: {
 
 // --- Background / Polling Update Processor ---
 
-let lastProcessedUpdateId = 0;
+const lastProcessedUpdateId = 0;
 
 export async function processTelegramUpdates(): Promise<{ processedCount: number; lastUpdateId: number }> {
   return { processedCount: 0, lastUpdateId: lastProcessedUpdateId };

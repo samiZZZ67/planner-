@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { marked, type Tokens } from 'marked';
 import { Check, Copy } from 'lucide-react';
-import { apiFetch } from '@/lib/api/apiClient';
+import { apiFetch, getApiUrl } from '@/lib/api/apiClient';
 
 interface FormattedMessageProps {
   content: string;
@@ -241,10 +241,11 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
         );
       case 'link': {
         const safeHref = sanitizeHref(token.href);
+        const resolvedHref = safeHref?.startsWith('/api/') ? getApiUrl(safeHref) : safeHref;
         return (
           <a
             key={key}
-            href={safeHref}
+            href={resolvedHref}
             target="_blank"
             rel="noopener noreferrer"
             style={{
