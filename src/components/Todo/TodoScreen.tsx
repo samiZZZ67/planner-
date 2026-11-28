@@ -27,11 +27,11 @@ interface TodoScreenProps {
 }
 
 const COLOR_OPTIONS = [
-  { label: 'White', value: '#ffffff', ring: 'rgba(255, 255, 255, 0.4)' },
-  { label: 'Light Gray', value: '#d4d4d8', ring: 'rgba(212, 212, 216, 0.4)' },
-  { label: 'Medium Gray', value: '#a1a1aa', ring: 'rgba(161, 161, 170, 0.4)' },
-  { label: 'Dark Gray', value: '#71717a', ring: 'rgba(113, 113, 122, 0.4)' },
-  { label: 'Default', value: '', ring: 'rgba(255, 255, 255, 0.3)' },
+  { label: 'Forest', value: '#2F472D', ring: 'rgba(62, 89, 59, 0.35)' },
+  { label: 'Sage', value: '#3E593B', ring: 'rgba(62, 89, 59, 0.28)' },
+  { label: 'Tomato', value: '#CC3820', ring: 'rgba(204, 56, 32, 0.35)' },
+  { label: 'Slate', value: '#525E53', ring: 'rgba(82, 94, 83, 0.35)' },
+  { label: 'Default', value: '', ring: 'rgba(62, 89, 59, 0.25)' },
 ];
 
 /**
@@ -198,7 +198,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
    */
   const handleApplyFormattingToSelection = (
     formatType: 'bold' | 'underline' | 'strikethrough' | 'color',
-    colorValue = '#ffffff'
+    colorValue = '#2F472D'
   ) => {
     const active = activeInputRef.current;
     if (!active || !active.element) {
@@ -371,19 +371,19 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
       updates.isStrikethrough = !task.isStrikethrough;
     } else if (type === 'color') {
       const nextColor =
-        task.textColor === '#ffffff'
-          ? '#d4d4d8'
-          : task.textColor === '#d4d4d8'
-          ? '#a1a1aa'
-          : task.textColor === '#a1a1aa'
+        task.textColor === '#2F472D'
+          ? '#3E593B'
+          : task.textColor === '#3E593B'
+          ? '#CC3820'
+          : task.textColor === '#CC3820'
           ? ''
-          : '#ffffff';
+          : '#2F472D';
       updates.textColor = nextColor || undefined;
     } else if (type === 'preset_exercise') {
-      // Fulfill exercise requirement: Make title bold, strikethrough, and monochrome
+      // Fulfill exercise requirement: Make title bold, strikethrough, and Forest Charcoal
       updates.isBold = true;
       updates.isStrikethrough = true;
-      updates.textColor = '#ffffff';
+      updates.textColor = '#2F472D';
     }
 
     await db.tasks.update(task.id, updates);
@@ -438,7 +438,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
     );
     syncEngine.notifyLocalMutation();
 
-    await startTimer(timeModalTask.id, timeModalTask.title, duration, '#ffffff');
+    await startTimer(timeModalTask.id, timeModalTask.title, duration, '#3E593B');
     setTimeModalTask(null);
   };
 
@@ -514,9 +514,9 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
           className="v-card"
           style={{
             padding: isPhone ? '14px 16px' : '16px 24px',
-            background: isFocus ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.04)',
-            borderColor: isFocus ? '#ffffff' : '#a1a1aa',
-            boxShadow: `0 0 30px ${isFocus ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)'}`,
+            background: isFocus ? 'var(--sage-surface)' : 'var(--sage-bg)',
+            borderColor: isFocus ? 'var(--action-primary)' : 'var(--sage-border-strong)',
+            boxShadow: 'var(--shadow-card)',
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
@@ -530,7 +530,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                 width: 44,
                 height: 44,
                 borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.12)',
+                background: 'var(--surface)',
+                border: '1px solid var(--sage-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -547,7 +548,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                     fontWeight: 800,
                     textTransform: 'uppercase',
                     letterSpacing: '0.08em',
-                    color: isFocus ? '#ffffff' : '#d4d4d8',
+                    color: isFocus ? 'var(--action-primary-text)' : 'var(--sage-text)',
                   }}
                 >
                   {isFocus ? `Focus Session ${currentSessionNumber} of ${totalSessions}` : '5-Minute Rest Break'}
@@ -557,8 +558,9 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                     style={{
                       fontSize: 10,
                       fontWeight: 700,
-                      background: 'rgba(255, 255, 255, 0.1)',
-                      color: '#ffffff',
+                      background: 'var(--surface)',
+                      border: '1px solid var(--sage-border)',
+                      color: 'var(--sage-text)',
                       padding: '2px 6px',
                       borderRadius: 4,
                     }}
@@ -594,7 +596,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                 fontSize: 28,
                 fontWeight: 900,
                 fontFamily: 'monospace',
-                color: isFocus ? '#ffffff' : '#d4d4d8',
+                color: isFocus ? 'var(--action-primary-text)' : 'var(--sage-text)',
                 letterSpacing: '0.04em',
               }}
             >
@@ -831,7 +833,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                   </button>
                 </div>
               ) : noteSaved ? (
-                <span style={{ fontSize: 11, color: '#ffffff', fontWeight: 600, marginRight: 4 }}>
+                <span style={{ fontSize: 11, color: 'var(--sage-text)', fontWeight: 600, marginRight: 4 }}>
                   ✓ Saved locally (Syncs in 30s)
                 </span>
               ) : null}
@@ -876,8 +878,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                 gap: 8,
                 padding: '8px 12px',
                 borderRadius: 10,
-                background: 'var(--v-glass-bg-subtle)',
-                border: '1px solid var(--v-glass-border-subtle)',
+                background: 'var(--sage-bg)',
+                border: '1px solid var(--sage-border)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -935,7 +937,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                         height: 18,
                         borderRadius: '50%',
                         background: c.value,
-                        border: '1px solid var(--v-glass-border)',
+                        border: '1px solid var(--surface-border-bright)',
                         cursor: 'pointer',
                       }}
                       title={`Color Selected Text: ${c.label}`}
@@ -1057,14 +1059,14 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                 style={{
                   padding: '16px',
                   borderRadius: 12,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
                 }}
               >
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#ffffff', letterSpacing: '0.04em' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--sage-text)', letterSpacing: '0.04em' }}>
                   1. OBSTACLES FACED
                 </span>
                 <div style={{ fontSize: 14, color: 'var(--text-primary)', minHeight: 40, lineHeight: 1.5 }}>
@@ -1076,14 +1078,14 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                 style={{
                   padding: '16px',
                   borderRadius: 12,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
                 }}
               >
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#e4e4e7', letterSpacing: '0.04em' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--sage-text)', letterSpacing: '0.04em' }}>
                   2. WHAT HAPPENED
                 </span>
                 <div style={{ fontSize: 14, color: 'var(--text-primary)', minHeight: 40, lineHeight: 1.5 }}>
@@ -1095,14 +1097,14 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                 style={{
                   padding: '16px',
                   borderRadius: 12,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
                 }}
               >
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#d4d4d8', letterSpacing: '0.04em' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--sage-text)', letterSpacing: '0.04em' }}>
                   3. HOW I SOLVED IT
                 </span>
                 <div style={{ fontSize: 14, color: 'var(--text-primary)', minHeight: 40, lineHeight: 1.5 }}>
@@ -1114,14 +1116,14 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                 style={{
                   padding: '16px',
                   borderRadius: 12,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
                 }}
               >
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#a1a1aa', letterSpacing: '0.04em' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--sage-text)', letterSpacing: '0.04em' }}>
                   4. WHAT CAN I IMPROVE
                 </span>
                 <div style={{ fontSize: 14, color: 'var(--text-primary)', minHeight: 40, lineHeight: 1.5 }}>
@@ -1156,15 +1158,15 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
               if (!title) setTitle('Exercise');
               setIsBold(true);
               setIsStrikethrough(true);
-              setTextColor('#ffffff');
+              setTextColor('#2F472D');
             }}
             className="v-pill-btn"
             style={{
               padding: '4px 10px',
               fontSize: 11,
-              color: 'var(--text-primary)',
-              borderColor: 'rgba(255, 255, 255, 0.4)',
-              background: 'rgba(255, 255, 255, 0.1)',
+              color: 'var(--action-primary-text)',
+              borderColor: 'var(--action-primary-border)',
+              background: 'var(--action-primary-soft)',
             }}
             title="Preset: Make title Bold, Strikethrough & Monochrome"
           >
@@ -1226,8 +1228,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
             gap: 10,
             padding: '10px 14px',
             borderRadius: 12,
-            background: 'var(--v-glass-bg-subtle)',
-            border: '1px solid var(--v-glass-border-subtle)',
+            background: 'var(--sage-bg)',
+            border: '1px solid var(--sage-border)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -1246,9 +1248,9 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
               style={{
                 width: 32,
                 height: 32,
-                background: isBold ? 'rgba(56, 189, 248, 0.25)' : undefined,
-                borderColor: isBold ? 'var(--accent-color)' : undefined,
-                color: isBold ? 'var(--accent-color)' : 'var(--text-secondary)',
+                background: isBold ? 'var(--action-primary)' : undefined,
+                borderColor: isBold ? 'var(--action-primary)' : undefined,
+                color: isBold ? 'var(--action-ink)' : 'var(--text-secondary)',
               }}
               title="Bold"
             >
@@ -1266,9 +1268,9 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
               style={{
                 width: 32,
                 height: 32,
-                background: isUnderline ? 'rgba(56, 189, 248, 0.25)' : undefined,
-                borderColor: isUnderline ? 'var(--accent-color)' : undefined,
-                color: isUnderline ? 'var(--accent-color)' : 'var(--text-secondary)',
+                background: isUnderline ? 'var(--action-primary)' : undefined,
+                borderColor: isUnderline ? 'var(--action-primary)' : undefined,
+                color: isUnderline ? 'var(--action-ink)' : 'var(--text-secondary)',
               }}
               title="Underline"
             >
@@ -1286,9 +1288,9 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
               style={{
                 width: 32,
                 height: 32,
-                background: isStrikethrough ? 'rgba(56, 189, 248, 0.25)' : undefined,
-                borderColor: isStrikethrough ? 'var(--accent-color)' : undefined,
-                color: isStrikethrough ? 'var(--accent-color)' : 'var(--text-secondary)',
+                background: isStrikethrough ? 'var(--action-primary)' : undefined,
+                borderColor: isStrikethrough ? 'var(--action-primary)' : undefined,
+                color: isStrikethrough ? 'var(--action-ink)' : 'var(--text-secondary)',
               }}
               title="Strikethrough"
             >
@@ -1314,7 +1316,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                     height: 22,
                     borderRadius: '50%',
                     background: c.value || 'var(--text-primary)',
-                    border: textColor === c.value ? '2px solid #ffffff' : '1px solid var(--v-glass-border)',
+                    border: textColor === c.value ? '2px solid var(--action-primary)' : '1px solid var(--surface-border-bright)',
                     boxShadow: textColor === c.value ? `0 0 8px ${c.ring}` : 'none',
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
@@ -1467,7 +1469,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                               height: 20,
                               borderRadius: '50%',
                               background: c.value || 'var(--text-primary)',
-                              border: editColor === c.value ? '2px solid #fff' : '1px solid var(--v-glass-border)',
+                              border: editColor === c.value ? '2px solid var(--action-primary)' : '1px solid var(--surface-border-bright)',
                               cursor: 'pointer',
                             }}
                           />
@@ -1506,9 +1508,9 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                           width: 24,
                           height: 24,
                           borderRadius: 8,
-                          background: task.isCompleted ? '#ffffff' : 'var(--v-glass-bg-subtle)',
-                          border: `2px solid ${task.isCompleted ? '#ffffff' : 'var(--v-glass-border)'}`,
-                          color: '#000000',
+                          background: task.isCompleted ? 'var(--sage-accent)' : 'var(--surface)',
+                          border: `2px solid ${task.isCompleted ? 'var(--sage-accent)' : 'var(--surface-border-bright)'}`,
+                          color: 'var(--sage-ink)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1550,8 +1552,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                               marginTop: 8,
                               padding: '8px 12px',
                               borderRadius: 10,
-                              background: 'var(--v-glass-bg-subtle)',
-                              border: '1px solid var(--v-glass-border-subtle)',
+                              background: 'var(--sage-bg)',
+                              border: '1px solid var(--sage-border)',
                               fontSize: 13,
                               color: 'var(--text-secondary)',
                               display: 'flex',
@@ -1655,7 +1657,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         paddingTop: 10,
-                        borderTop: '1px solid var(--v-glass-border-subtle)',
+                        borderTop: '1px solid var(--surface-border)',
                         flexWrap: 'wrap',
                         gap: 12,
                       }}
@@ -1677,8 +1679,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                               display: 'flex',
                               alignItems: 'center',
                               gap: 8,
-                              background: isFocus ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.05)',
-                              border: `1.5px solid ${isFocus ? '#ffffff' : '#a1a1aa'}`,
+                              background: isFocus ? 'var(--action-primary-soft)' : 'var(--sage-surface)',
+                              border: `1.5px solid ${isFocus ? 'var(--action-primary)' : 'var(--sage-border-strong)'}`,
                               borderRadius: 999,
                               padding: '4px 12px',
                             }}
@@ -1688,7 +1690,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                                 fontSize: 13,
                                 fontWeight: 800,
                                 fontFamily: 'monospace',
-                                color: isFocus ? '#ffffff' : '#d4d4d8',
+                                color: isFocus ? 'var(--action-primary-text)' : 'var(--sage-text)',
                               }}
                             >
                               {isFocus ? '🎯 Focus' : '☕ Break'}: {formattedCountdown}
@@ -1758,8 +1760,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.7)',
-            backdropFilter: 'blur(8px)',
+            background: 'rgba(24, 32, 25, 0.42)',
             zIndex: 1000,
             display: 'flex',
             alignItems: 'center',
@@ -1843,33 +1844,33 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
               style={{
                 padding: '14px 18px',
                 borderRadius: 14,
-                background: 'var(--v-glass-bg-subtle)',
-                border: '1.5px solid var(--v-glass-border-bright)',
+                background: 'var(--sage-bg)',
+                border: '1.5px solid var(--sage-border)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 8,
               }}
             >
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--sage-text)', letterSpacing: '0.06em' }}>
                 AUTOMATIC POMODORO SESSIONS NEEDED:
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: '#ffffff' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
                   <span>🎯 {pomodoroCalculations.sessions} Focus Sessions</span>
                   <span style={{ fontSize: 12, opacity: 0.8 }}>(25m each)</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#d4d4d8' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--text-secondary)' }}>
                   <span>☕ {pomodoroCalculations.breaks} Breaks</span>
                   <span style={{ fontSize: 11, opacity: 0.8 }}>(5m each)</span>
                 </div>
               </div>
 
-              <div style={{ borderTop: '1px solid var(--v-glass-border-subtle)', paddingTop: 8, marginTop: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ borderTop: '1px solid var(--sage-border)', paddingTop: 8, marginTop: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                   Total Span: <strong>{pomodoroCalculations.totalSpanMinutes} minutes</strong>
                 </span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent-color)' }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--action-primary-text)' }}>
                   Expected Completion: <strong>{pomodoroCalculations.expectedTimeStr}</strong>
                 </span>
               </div>
@@ -1880,8 +1881,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
               style={{
                 padding: '12px 16px',
                 borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--surface-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -1890,15 +1891,15 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {notificationStatus === 'granted' ? (
-                  <Bell size={18} style={{ color: '#ffffff', flexShrink: 0 }} />
+                  <Bell size={18} style={{ color: 'var(--sage-accent)', flexShrink: 0 }} />
                 ) : notificationStatus === 'denied' ? (
-                  <BellOff size={18} style={{ color: '#a1a1aa', flexShrink: 0 }} />
+                  <BellOff size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                 ) : (
-                  <AlertTriangle size={18} style={{ color: '#d4d4d8', flexShrink: 0 }} />
+                  <AlertTriangle size={18} style={{ color: 'var(--action-primary)', flexShrink: 0 }} />
                 )}
                 <div style={{ fontSize: 12, lineHeight: 1.4 }}>
                   {notificationStatus === 'granted' ? (
-                    <span style={{ color: '#ffffff', fontWeight: 600 }}>
+                    <span style={{ color: 'var(--sage-text)', fontWeight: 600 }}>
                       Notifications Active (Alerts ready online & offline)
                     </span>
                   ) : notificationStatus === 'denied' ? (

@@ -81,24 +81,33 @@ export function DayPlannerScreen({ currentDate, onChangeDate, isPhone }: Props) 
           style={{
             position: 'fixed', inset: 0, zIndex: 90,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: 'rgba(4,4,5,0.85)',
-            backdropFilter: 'blur(14px)',
-            WebkitBackdropFilter: 'blur(14px)',
+            padding: 16,
+            background: 'rgba(24, 32, 25, 0.42)',
             cursor: 'zoom-out',
           }}
         >
-          <img
-            src={previewUrl}
-            alt="Preview"
+          <div
+            className="sage-media-frame"
             onClick={e => e.stopPropagation()}
             style={{
-              maxWidth: 'min(90vw, 900px)',
-              maxHeight: '90dvh',
+              padding: 8,
               borderRadius: 16,
-              boxShadow: '0 24px 80px rgba(0,0,0,0.65)',
+              background: 'var(--sage-bg)',
+              boxShadow: 'var(--shadow-spatial)',
               cursor: 'default',
             }}
-          />
+          >
+            <img
+              src={previewUrl}
+              alt="Preview"
+              style={{
+                maxWidth: 'min(90vw, 900px)',
+                maxHeight: '85dvh',
+                borderRadius: 10,
+                display: 'block',
+              }}
+            />
+          </div>
         </div>
       )}
 

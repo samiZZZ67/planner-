@@ -99,7 +99,7 @@ export function TelegramMiniAppClient() {
       } catch {
         // The secure same-origin cookie remains available when WebView storage is restricted.
       }
-      setAuthState({ status: 'ready', theme: webApp.colorScheme === 'light' ? 'light' : 'dark' });
+      setAuthState({ status: 'ready', theme: 'light' });
     } catch (error) {
       setAuthState({
         status: 'error',
@@ -123,25 +123,17 @@ export function TelegramMiniAppClient() {
     if (!sdkReady) return;
     const webApp = window.Telegram?.WebApp;
     if (!webApp) return;
-    const previousTheme = document.documentElement.getAttribute('data-theme');
     const previousViewportHeight = document.documentElement.style.getPropertyValue('--tg-viewport-height');
 
-    const applyTelegramEnvironment = () => {
-      const nextTheme = webApp.colorScheme === 'light' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', nextTheme);
+    const applyTelegramViewport = () => {
       const height = webApp.viewportHeight || webApp.viewportStableHeight;
       if (height) document.documentElement.style.setProperty('--tg-viewport-height', `${height}px`);
-      setAuthState(current => current.status === 'ready' ? { status: 'ready', theme: nextTheme } : current);
     };
 
-    applyTelegramEnvironment();
-    webApp.onEvent?.('themeChanged', applyTelegramEnvironment);
-    webApp.onEvent?.('viewportChanged', applyTelegramEnvironment);
+    applyTelegramViewport();
+    webApp.onEvent?.('viewportChanged', applyTelegramViewport);
     return () => {
-      webApp.offEvent?.('themeChanged', applyTelegramEnvironment);
-      webApp.offEvent?.('viewportChanged', applyTelegramEnvironment);
-      if (previousTheme) document.documentElement.setAttribute('data-theme', previousTheme);
-      else document.documentElement.removeAttribute('data-theme');
+      webApp.offEvent?.('viewportChanged', applyTelegramViewport);
       if (previousViewportHeight) document.documentElement.style.setProperty('--tg-viewport-height', previousViewportHeight);
       else document.documentElement.style.removeProperty('--tg-viewport-height');
     };
@@ -185,7 +177,6 @@ export function TelegramMiniAppClient() {
             onClose={() => window.Telegram?.WebApp?.close?.()}
             currentDate={new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Addis_Ababa' })}
             isPhone
-            theme={authState.theme}
           />
         )}
       </main>
@@ -194,8 +185,8 @@ export function TelegramMiniAppClient() {
           position: fixed;
           inset: 0;
           min-height: var(--tg-viewport-height, 100dvh);
-          background: var(--v-app-bg, #0b0b0d);
-          color: var(--text-primary, #f4f4f5);
+          background: var(--bg-void);
+          color: var(--text-primary);
         }
         .telegram-mini-app-gate {
           width: 100%;
@@ -205,8 +196,8 @@ export function TelegramMiniAppClient() {
           justify-content: center;
           padding: 24px;
           box-sizing: border-box;
-          background: var(--v-app-bg, #0b0b0d);
-          color: var(--text-primary, #f4f4f5);
+          background: var(--bg-void);
+          color: var(--text-primary);
           font-family: var(--font-system, system-ui, sans-serif);
         }
         .telegram-mini-app-card {
@@ -216,37 +207,43 @@ export function TelegramMiniAppClient() {
           align-items: center;
           gap: 14px;
           padding: 28px 24px;
-          border: 1px solid var(--v-glass-border, rgba(255,255,255,.14));
-          border-radius: 22px;
-          background: var(--v-glass-bg-card, rgba(255,255,255,.06));
+          border: 1px solid var(--sage-border);
+          border-radius: 18px;
+          background: var(--sage-bg);
           text-align: center;
-          box-shadow: var(--v-shadow-spatial, 0 18px 48px rgba(0,0,0,.3));
+          box-shadow: var(--shadow-card);
         }
         .telegram-mini-app-mark {
           width: 44px;
           height: 44px;
           display: grid;
           place-items: center;
-          color: var(--accent-color, #fff);
-          background: var(--accent-glow, rgba(255,255,255,.12));
+          color: var(--sage-text);
+          background: var(--sage-surface);
+          border: 1px solid var(--sage-border-strong);
           border-radius: 14px;
         }
         .telegram-mini-app-spinner { animation: telegram-mini-app-spin .9s linear infinite; }
-        .telegram-mini-app-title { font-weight: 700; font-size: 17px; }
-        .telegram-mini-app-copy { color: var(--text-secondary, #a1a1aa); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+        .telegram-mini-app-title { font-weight: 700; font-size: 17px; color: var(--text-primary); }
+        .telegram-mini-app-copy { color: var(--text-secondary); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
         .telegram-mini-app-retry {
           display: inline-flex;
           align-items: center;
           gap: 7px;
           margin-top: 4px;
-          padding: 10px 14px;
-          color: var(--text-primary, #f4f4f5);
-          background: var(--v-glass-bg-subtle, rgba(255,255,255,.08));
-          border: 1px solid var(--v-glass-border-subtle, rgba(255,255,255,.14));
+          padding: 10px 16px;
+          color: var(--action-ink);
+          background: var(--action-primary);
+          border: 1px solid var(--action-primary);
           border-radius: 10px;
           font: inherit;
           font-size: 13px;
+          font-weight: 600;
           cursor: pointer;
+        }
+        .telegram-mini-app-retry:hover {
+          background: var(--action-primary-hover);
+          border-color: var(--action-primary-hover);
         }
         @keyframes telegram-mini-app-spin { to { transform: rotate(360deg); } }
       `}</style>

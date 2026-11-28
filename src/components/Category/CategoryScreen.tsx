@@ -128,10 +128,10 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
   const [showNewSection, setShowNewSection] = useState(false);
   const [newSectionName, setNewSectionName] = useState('');
   const [newSectionIcon, setNewSectionIcon] = useState('📁');
-  const [newSectionColor, setNewSectionColor] = useState('#ffffff');
+  const [newSectionColor, setNewSectionColor] = useState('#3E593B');
 
   const ICON_OPTIONS = ['📁', '⚡', '📚', '🏃', '🌙', '🎮', '💡', '🔬', '🎨', '🏋️', '💰', '🔧'];
-  const COLOR_OPTIONS = ['#ffffff', '#e4e4e7', '#d4d4d8', '#a1a1aa', '#71717a', '#52525b', '#3f3f46', '#27272a', '#18181b', '#000000'];
+  const COLOR_OPTIONS = ['#3E593B', '#4F6B4B', '#64815F', '#2F472D', '#CC3820', '#A82815', '#525E53', '#3A463B', '#182019', '#7D9779'];
 
   const load = async () => {
     const secs = await db.sections.filter(s => !s.deleted).toArray();
@@ -438,18 +438,18 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
               title="Select specific date"
             />
             {/* View Mode Toggle: Day vs All Days */}
-            <div style={{ display: 'flex', background: 'var(--v-glass-bg-subtle)', borderRadius: 8, padding: 2, border: '1px solid var(--v-glass-border)' }}>
+            <div style={{ display: 'flex', background: 'var(--sage-bg)', borderRadius: 10, padding: 3, border: '1px solid var(--sage-border)' }}>
               <button
                 type="button"
                 onClick={() => setViewMode('day')}
                 style={{
                   padding: '4px 10px',
                   fontSize: 11,
-                  fontWeight: viewMode === 'day' ? 700 : 500,
-                  borderRadius: 6,
+                  fontWeight: viewMode === 'day' ? 700 : 600,
+                  borderRadius: 7,
                   border: 'none',
-                  background: viewMode === 'day' ? 'var(--accent-glow)' : 'transparent',
-                  color: viewMode === 'day' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  background: viewMode === 'day' ? 'var(--action-primary)' : 'transparent',
+                  color: viewMode === 'day' ? 'var(--action-ink)' : 'var(--sage-text)',
                   cursor: 'pointer',
                   transition: 'all 0.15s',
                 }}
@@ -462,11 +462,11 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                 style={{
                   padding: '4px 10px',
                   fontSize: 11,
-                  fontWeight: viewMode === 'all' ? 700 : 500,
-                  borderRadius: 6,
+                  fontWeight: viewMode === 'all' ? 700 : 600,
+                  borderRadius: 7,
                   border: 'none',
-                  background: viewMode === 'all' ? 'var(--accent-glow)' : 'transparent',
-                  color: viewMode === 'all' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  background: viewMode === 'all' ? 'var(--action-primary)' : 'transparent',
+                  color: viewMode === 'all' ? 'var(--action-ink)' : 'var(--sage-text)',
                   cursor: 'pointer',
                   transition: 'all 0.15s',
                 }}
@@ -515,8 +515,8 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                       style={{
                         width: 36, height: 36, fontSize: 18,
                         borderRadius: 8,
-                        border: newSectionIcon === icon ? '2px solid var(--accent-color)' : '1.5px solid var(--v-glass-border)',
-                        background: newSectionIcon === icon ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
+                        border: newSectionIcon === icon ? '2px solid var(--action-primary)' : '1.5px solid var(--surface-border)',
+                        background: newSectionIcon === icon ? 'var(--action-primary-soft)' : 'var(--surface-elevated)',
                         cursor: 'pointer',
                       }}
                     >
@@ -578,7 +578,7 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                 gap: 12,
                 padding: '16px 20px',
                 cursor: 'pointer',
-                borderBottom: isOpen && (tasks.length > 0 || addingTaskSectionId === sec.id) ? '1.5px solid var(--v-glass-border-subtle)' : 'none',
+                borderBottom: isOpen && (tasks.length > 0 || addingTaskSectionId === sec.id) ? '1.5px solid var(--surface-border)' : 'none',
               }}
               onClick={() => toggleSection(sec.id)}
             >
@@ -647,8 +647,8 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                   <div
                     style={{
                       padding: '14px 20px',
-                      background: 'var(--v-glass-bg-subtle)',
-                      borderBottom: '1.5px solid var(--v-glass-border-subtle)',
+                      background: 'var(--sage-bg)',
+                      borderBottom: '1.5px solid var(--sage-border)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 10,
@@ -743,7 +743,7 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                       <div
                         key={task.id}
                         style={{
-                          borderBottom: idx < tasks.length - 1 ? '1px solid var(--v-glass-border-subtle)' : 'none',
+                          borderBottom: idx < tasks.length - 1 ? '1px solid var(--surface-border)' : 'none',
                         }}
                       >
                         {/* Task Row */}
@@ -754,7 +754,7 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                             gap: 10,
                             padding: '12px 20px',
                             cursor: 'pointer',
-                            background: task.isCompleted ? 'rgba(34,197,94,0.04)' : 'transparent',
+                            background: task.isCompleted ? 'var(--sage-bg)' : 'transparent',
                           }}
                           onClick={() => !isEditing && toggleTask(task.id)}
                         >
@@ -810,9 +810,9 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                                     fontSize: 10,
                                     padding: '2px 6px',
                                     borderRadius: 4,
-                                    background: 'var(--v-glass-bg-subtle)',
-                                    color: 'var(--text-muted)',
-                                    border: '1px solid var(--v-glass-border)',
+                                    background: 'var(--sage-bg)',
+                                    color: 'var(--sage-text)',
+                                    border: '1px solid var(--sage-border)',
                                     flexShrink: 0,
                                   }}
                                 >

@@ -536,7 +536,7 @@ export function PlanScreen({
             </button>
             <button
               onClick={event => { void withActionFeedback('Deleting task', () => handleDeleteTask(t.id), event.currentTarget); }}
-              style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 2 }}
+              style={{ background: 'none', border: 'none', color: 'var(--action-primary-text)', cursor: 'pointer', padding: 2 }}
               title="Delete Task"
             >
               <Trash2 size={12} />

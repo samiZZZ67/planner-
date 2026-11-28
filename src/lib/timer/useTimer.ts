@@ -204,7 +204,7 @@ export function useTimer() {
       taskId: string,
       taskTitle: string,
       durationOrColor: number | string = 25,
-      sectionColorParam = '#ffffff'
+      sectionColorParam = '#3E593B'
     ) => {
       let durationMinutes = 25;
       let sectionColor = sectionColorParam;

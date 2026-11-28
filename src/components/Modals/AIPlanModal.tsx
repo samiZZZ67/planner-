@@ -303,7 +303,8 @@ export function AIPlanModal({
         <div
           style={{
             padding: '18px 24px',
-            borderBottom: '1.5px solid var(--v-glass-border-subtle)',
+            borderBottom: '1.5px solid var(--sage-border)',
+            background: 'var(--sage-bg)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -343,8 +344,8 @@ export function AIPlanModal({
                 gap: 4,
                 padding: '4px 10px',
                 borderRadius: 20,
-                background: 'var(--v-glass-bg-subtle)',
-                border: '1px solid var(--v-glass-border-subtle)',
+                background: 'var(--surface)',
+                border: '1px solid var(--sage-border)',
                 fontSize: 11,
               }}
             >
@@ -379,8 +380,8 @@ export function AIPlanModal({
                   width: 52,
                   height: 52,
                   borderRadius: '50%',
-                  border: '3px solid var(--v-glass-border)',
-                  borderTopColor: 'var(--accent-color)',
+                  border: '3px solid var(--sage-border)',
+                  borderTopColor: 'var(--action-primary)',
                   animation: 'spin 0.8s linear infinite',
                 }}
               />
@@ -402,8 +403,8 @@ export function AIPlanModal({
                   width: 36,
                   height: 36,
                   borderRadius: '50%',
-                  border: '2.5px solid var(--v-glass-border)',
-                  borderTopColor: 'var(--accent-color)',
+                  border: '2.5px solid var(--sage-border)',
+                  borderTopColor: 'var(--action-primary)',
                   animation: 'spin 0.8s linear infinite',
                 }}
               />
@@ -419,13 +420,13 @@ export function AIPlanModal({
               style={{
                 padding: '12px 16px',
                 borderRadius: 12,
-                background: 'var(--accent-glow)',
-                border: '1px solid var(--surface-border-bright)',
+                background: 'var(--action-primary-soft)',
+                border: '1px solid var(--action-primary-border)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
                 fontSize: 13,
-                color: 'var(--text-primary)',
+                color: 'var(--action-primary-text)',
               }}
             >
               <AlertTriangle size={16} style={{ flexShrink: 0 }} />
@@ -473,8 +474,8 @@ export function AIPlanModal({
                       className="v-card"
                       style={{
                         padding: '14px 16px',
-                        background: 'var(--v-glass-bg-subtle)',
-                        border: '1px solid var(--v-glass-border-subtle)',
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--surface-border)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: 10,
@@ -518,13 +519,13 @@ export function AIPlanModal({
                                 style={{
                                   padding: '4px 10px',
                                   fontSize: 11.5,
-                                  background: isSelected ? 'var(--accent-glow)' : 'transparent',
-                                  borderColor: isSelected ? 'var(--accent-color)' : 'var(--v-glass-border-subtle)',
-                                  color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
-                                  fontWeight: isSelected ? 600 : 400,
+                                  background: isSelected ? 'var(--action-primary)' : 'var(--surface)',
+                                  borderColor: isSelected ? 'var(--action-primary)' : 'var(--surface-border)',
+                                  color: isSelected ? 'var(--action-ink)' : 'var(--text-secondary)',
+                                  fontWeight: isSelected ? 600 : 500,
                                 }}
                               >
-                                {isSelected && <Check size={11} color="var(--accent-color)" />}
+                                {isSelected && <Check size={11} color="var(--action-ink)" />}
                                 {opt}
                               </button>
                             );
@@ -556,8 +557,8 @@ export function AIPlanModal({
                 className="v-card"
                 style={{
                   padding: '12px 16px',
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border-subtle)',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--surface-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -603,8 +604,8 @@ export function AIPlanModal({
                   justifyContent: 'space-between',
                   padding: '8px 14px',
                   borderRadius: 12,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border-subtle)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   fontSize: 11,
                   color: 'var(--text-muted)',
                   flexWrap: 'wrap',
@@ -627,8 +628,8 @@ export function AIPlanModal({
                 className="v-card"
                 style={{
                   padding: '14px 16px',
-                  background: 'var(--v-glass-bg-subtle)',
-                  borderColor: 'var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  borderColor: 'var(--sage-border)',
                 }}
               >
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent-color)', letterSpacing: '0.04em', marginBottom: 4 }}>
@@ -645,8 +646,8 @@ export function AIPlanModal({
                   style={{
                     padding: '10px 14px',
                     borderRadius: 10,
-                    background: 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border)',
+                    background: 'var(--action-primary-soft)',
+                    border: '1px solid var(--action-primary-border)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 4,
@@ -689,11 +690,11 @@ export function AIPlanModal({
                           gap: 12,
                           padding: '12px 14px',
                           borderRadius: 12,
-                          background: isSelected ? 'var(--v-glass-bg-subtle)' : 'transparent',
-                          border: `1.5px solid ${isSelected ? 'var(--accent-color)' : 'var(--v-glass-border-subtle)'}`,
+                          background: isSelected ? 'var(--sage-bg)' : 'var(--surface)',
+                          border: `1.5px solid ${isSelected ? 'var(--sage-accent)' : 'var(--surface-border)'}`,
                           cursor: 'pointer',
                           transition: 'all 0.2s',
-                          opacity: isSelected ? 1 : 0.6,
+                          opacity: isSelected ? 1 : 0.72,
                         }}
                       >
                         {/* Checkbox */}
@@ -702,15 +703,15 @@ export function AIPlanModal({
                             width: 22,
                             height: 22,
                             borderRadius: '50%',
-                            border: `2px solid ${isSelected ? 'var(--accent-color)' : 'var(--v-glass-border)'}`,
-                            background: isSelected ? 'var(--accent-color)' : 'transparent',
+                            border: `2px solid ${isSelected ? 'var(--sage-accent)' : 'var(--surface-border-bright)'}`,
+                            background: isSelected ? 'var(--sage-accent)' : 'transparent',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             flexShrink: 0,
                           }}
                         >
-                          {isSelected && <Check size={13} color="#0d0d11" strokeWidth={3} />}
+                          {isSelected && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
                         </div>
 
                         {/* Color pip */}
@@ -764,7 +765,8 @@ export function AIPlanModal({
         <div
           style={{
             padding: '16px 24px',
-            borderTop: '1.5px solid var(--v-glass-border-subtle)',
+            borderTop: '1.5px solid var(--sage-border)',
+            background: 'var(--sage-bg)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',

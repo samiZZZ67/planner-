@@ -47,35 +47,35 @@ export function passesContrastRatio(foreground: string, background: string, mini
   return getContrastRatio(foreground, background) >= minimum;
 }
 
-// 8 Verified High-Contrast Strategy Text Colors (passes >= 4.5:1 on dark #0e0e15 and light #ffffff)
+// 8 Verified High-Contrast Strategy Text Colors on Off-White (#F8F6F0 / #FDFBF7) & Sage (#E4ECE2)
 export interface StrategyColor {
   id: string;
   label: string;
-  darkHex: string;   // Lighter shade for dark mode
-  lightHex: string;  // Darker shade for light mode
+  darkHex: string;
+  lightHex: string;
 }
 
 export const STRATEGY_COLORS: StrategyColor[] = [
-  { id: 'white', label: 'White', darkHex: '#ffffff', lightHex: '#000000' },
-  { id: 'silver', label: 'Silver', darkHex: '#f4f4f5', lightHex: '#18181b' },
-  { id: 'light-gray', label: 'Light Gray', darkHex: '#e4e4e7', lightHex: '#27272a' },
-  { id: 'gray', label: 'Gray', darkHex: '#d4d4d8', lightHex: '#3f3f46' },
-  { id: 'neutral-light', label: 'Neutral Light', darkHex: '#d4d4d8', lightHex: '#52525b' },
-  { id: 'neutral', label: 'Neutral', darkHex: '#a1a1aa', lightHex: '#52525b' },
-  { id: 'medium-gray', label: 'Medium Gray', darkHex: '#8e8e93', lightHex: '#71717a' },
-  { id: 'charcoal', label: 'Charcoal', darkHex: '#71717a', lightHex: '#a1a1aa' },
+  { id: 'ink', label: 'Forest Ink', darkHex: '#182019', lightHex: '#182019' },
+  { id: 'sage-deep', label: 'Deep Sage', darkHex: '#2F472D', lightHex: '#2F472D' },
+  { id: 'sage', label: 'Sage Accent', darkHex: '#3E593B', lightHex: '#3E593B' },
+  { id: 'tomato', label: 'Tomato Red', darkHex: '#A82815', lightHex: '#A82815' },
+  { id: 'slate', label: 'Botanical Slate', darkHex: '#3A463B', lightHex: '#3A463B' },
+  { id: 'olive', label: 'Muted Sage', darkHex: '#525E53', lightHex: '#525E53' },
+  { id: 'terracotta', label: 'Warm Clay', darkHex: '#9E2614', lightHex: '#9E2614' },
+  { id: 'moss', label: 'Moss Stone', darkHex: '#4B5B4A', lightHex: '#4B5B4A' },
 ];
 
-// Presets for section colors (Clean Black & White / Grayscale)
+// Presets for section colors (Sage Green, Forest, and Tomato Red palette)
 export const PRESET_SECTION_COLORS = [
-  { name: 'White', dark: '#ffffff', light: '#000000' },
-  { name: 'Silver', dark: '#f4f4f5', light: '#18181b' },
-  { name: 'Light Gray', dark: '#e4e4e7', light: '#27272a' },
-  { name: 'Gray', dark: '#d4d4d8', light: '#3f3f46' },
-  { name: 'Neutral Light', dark: '#d4d4d8', light: '#52525b' },
-  { name: 'Neutral', dark: '#a1a1aa', light: '#52525b' },
-  { name: 'Medium Gray', dark: '#8e8e93', light: '#71717a' },
-  { name: 'Charcoal', dark: '#71717a', light: '#a1a1aa' },
+  { name: 'Sage Accent', dark: '#3E593B', light: '#3E593B' },
+  { name: 'Deep Sage', dark: '#2F472D', light: '#2F472D' },
+  { name: 'Soft Sage', dark: '#4F6B4B', light: '#4F6B4B' },
+  { name: 'Botanical Slate', dark: '#3A463B', light: '#3A463B' },
+  { name: 'Forest Ink', dark: '#182019', light: '#182019' },
+  { name: 'Muted Olive', dark: '#525E53', light: '#525E53' },
+  { name: 'Tomato Red', dark: '#CC3820', light: '#CC3820' },
+  { name: 'Deep Tomato', dark: '#A82815', light: '#A82815' },
 ];
 
 export const SECTION_COLORS = PRESET_SECTION_COLORS.map(c => c.dark);

@@ -312,8 +312,8 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
                   width: 68,
                   padding: '4px 8px',
                   borderRadius: 8,
-                  border: '1.5px solid var(--accent-color)',
-                  background: 'var(--v-glass-bg-card)',
+                  border: '1.5px solid var(--sage-accent)',
+                  background: 'var(--surface)',
                   color: 'var(--text-primary)',
                   fontSize: 13,
                   textAlign: 'center',
@@ -394,7 +394,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
               gap: 12,
               padding: '18px 20px',
               cursor: 'pointer',
-              borderBottom: isExpanded ? '1.5px solid var(--v-glass-border-subtle)' : 'none',
+              borderBottom: isExpanded ? '1.5px solid var(--surface-border)' : 'none',
             }}
             onClick={() => title.trim() && setIsExpanded(prev => !prev)}
           >
@@ -720,8 +720,8 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
                       gap: 10,
                       padding: '8px 12px',
                       borderRadius: 10,
-                      background: 'var(--v-glass-bg-subtle)',
-                      border: '1px solid var(--v-glass-border-subtle)',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--surface-border)',
                     }}
                   >
                     <div

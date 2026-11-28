@@ -7,7 +7,6 @@ import { BriefSchedulingModal } from '../Telegram/BriefSchedulingModal';
 
 export function TelegramQuickSend({
   isPhone = false,
-  theme = 'dark',
   anchor,
   showTrigger = true,
   isDragging = false,
@@ -15,7 +14,6 @@ export function TelegramQuickSend({
   shouldSuppressTriggerClick,
 }: {
   isPhone?: boolean;
-  theme?: 'dark' | 'light';
   anchor?: { x: number; y: number } | null;
   showTrigger?: boolean;
   isDragging?: boolean;
@@ -29,7 +27,6 @@ export function TelegramQuickSend({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
-  const isDark = theme !== 'light';
   const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight;
   const panelAboveAnchor = Boolean(anchor && anchor.y > viewportHeight * 0.55);
 
@@ -94,11 +91,9 @@ export function TelegramQuickSend({
           gap: 12,
           borderRadius: 20,
           color: 'var(--text-primary)',
-          background: 'var(--v-glass-bg-card)',
-          border: '1.5px solid var(--v-glass-border)',
-          boxShadow: 'var(--v-shadow-spatial)',
-          backdropFilter: 'blur(28px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+          background: 'var(--surface)',
+          border: '1.5px solid var(--surface-border-bright)',
+          boxShadow: 'var(--shadow-spatial)',
         }}
       >
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -117,13 +112,13 @@ export function TelegramQuickSend({
             gap: 6,
             width: '100%',
             justifyContent: 'center',
-            background: 'var(--v-glass-bg-subtle)',
-            borderColor: 'var(--v-glass-border)',
-            color: 'var(--text-primary)',
+            background: 'var(--sage-surface)',
+            borderColor: 'var(--sage-border)',
+            color: 'var(--sage-text)',
             fontWeight: 600,
           }}
         >
-          <Clock size={12} color="var(--accent-color)" />
+          <Clock size={12} color="var(--sage-accent)" />
           <span>⏰ Auto Brief Schedule (08:00 & 20:00 EAT)</span>
         </button>
 
@@ -192,14 +187,14 @@ export function TelegramQuickSend({
           onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void sendMessage(); } }}
           placeholder={media ? 'Optional caption for the attachment…' : 'Type the exact message to post…'}
           aria-label={media ? 'Optional Telegram caption' : 'Telegram message text'}
-          style={{ width: '100%', minHeight: 118, maxHeight: 280, resize: 'vertical', borderRadius: 12, border: '1.5px solid var(--v-glass-border)', padding: 11, background: 'var(--v-glass-bg-subtle)', color: 'var(--text-primary)', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, outline: 'none' }}
+          style={{ width: '100%', minHeight: 118, maxHeight: 280, resize: 'vertical', borderRadius: 12, border: '1.5px solid var(--surface-border)', padding: 11, background: 'var(--surface-elevated)', color: 'var(--text-primary)', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, outline: 'none' }}
         />
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 7 }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 11px', borderRadius: 10, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg-subtle)', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 11px', borderRadius: 10, border: '1px solid var(--sage-border)', background: 'var(--sage-bg)', color: 'var(--sage-text)', fontSize: 12, cursor: 'pointer' }}>
             <ImageIcon size={14} /> Add image
             <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden onChange={event => { setMedia(event.target.files?.[0] || null); setError(''); event.currentTarget.value = ''; }} />
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 11px', borderRadius: 10, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg-subtle)', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 11px', borderRadius: 10, border: '1px solid var(--sage-border)', background: 'var(--sage-bg)', color: 'var(--sage-text)', fontSize: 12, cursor: 'pointer' }}>
             <Mic size={14} /> Add voice
             <input type="file" accept="audio/ogg,audio/mpeg,audio/mp4,audio/x-m4a,.ogg,.mp3,.m4a" hidden onChange={event => { setMedia(event.target.files?.[0] || null); setError(''); event.currentTarget.value = ''; }} />
           </label>
@@ -229,12 +224,10 @@ export function TelegramQuickSend({
           width: 48,
           height: 48,
           borderRadius: '50%',
-          border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.18)'}`,
-          background: isDark ? 'rgba(24, 24, 32, 0.85)' : 'rgba(255, 255, 255, 0.85)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-          color: 'var(--telegram)',
-          boxShadow: isDark ? '0 4px 12px rgba(0,0,0,.45), 0 0 8px var(--accent-glow)' : '0 2px 8px rgba(0,0,0,.12), 0 0 6px var(--accent-glow)',
+          border: '1.5px solid var(--action-primary-border-strong)',
+          background: 'var(--action-primary)',
+          color: 'var(--action-ink)',
+          boxShadow: 'var(--shadow-btn)',
           fontSize: 11,
           fontWeight: 800,
           cursor: isDragging ? 'grabbing' : 'pointer',

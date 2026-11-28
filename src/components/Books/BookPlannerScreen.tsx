@@ -15,7 +15,7 @@ import { describeScheduleRemaining } from '@/lib/date/bookDeliverySchedule';
 import type { BookAssignmentRecord, BookLearningPackage, BookPageRecord, BookRecord } from '@/lib/books/types';
 
 const fieldStyle: React.CSSProperties = { display: 'grid', gap: 6, color: 'var(--text-secondary)', fontSize: 13 };
-const inputStyle: React.CSSProperties = { width: '100%', minHeight: 42, borderRadius: 12, border: '1px solid var(--v-glass-border)', padding: '9px 12px', background: 'var(--v-glass-bg-subtle)', color: 'var(--text-primary)' };
+const inputStyle: React.CSSProperties = { width: '100%', minHeight: 42, borderRadius: 12, border: '1px solid var(--surface-border)', padding: '9px 12px', background: 'var(--surface)', color: 'var(--text-primary)' };
 
 interface AssignmentDetail {
   book: { id?: string; title: string; author: string };
@@ -659,20 +659,20 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
 
       {/* Persistent visible feedback banners */}
       {notice && (
-        <div className="v-card" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderColor: 'var(--v-glass-border)', background: 'var(--v-glass-bg-subtle)' }}>
+        <div className="v-card sage-section-card" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <span style={{ color: 'var(--text-primary)', fontSize: 13 }}>{notice}</span>
-          <button type="button" onClick={() => setNotice('')} className="v-circle-btn" style={{ width: 24, height: 24 }} aria-label="Dismiss message"><X size={13} /></button>
+          <button type="button" onClick={() => setNotice('')} className="v-circle-btn" style={{ width: 28, height: 28, minHeight: 28 }} aria-label="Dismiss message"><X size={13} /></button>
         </div>
       )}
       {error && (
-        <div className="v-card" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderColor: 'var(--v-glass-border)', background: 'var(--v-glass-bg-subtle)' }}>
-          <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{error}</span>
-          <button type="button" onClick={() => setError('')} className="v-circle-btn" style={{ width: 24, height: 24 }} aria-label="Dismiss error"><X size={13} /></button>
+        <div className="v-card" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderColor: 'var(--action-primary-border)', background: 'var(--action-primary-soft)' }}>
+          <span style={{ color: 'var(--action-primary-text)', fontSize: 13, fontWeight: 600 }}>{error}</span>
+          <button type="button" onClick={() => setError('')} className="v-circle-btn" style={{ width: 28, height: 28, minHeight: 28 }} aria-label="Dismiss error"><X size={13} /></button>
         </div>
       )}
 
-      <div className="v-card" style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-start', borderColor: 'var(--v-glass-border)' }}>
-        <TriangleAlert size={19} color="var(--text-primary)" style={{ flexShrink: 0, marginTop: 2 }} />
+      <div className="v-card sage-section-card" style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+        <TriangleAlert size={19} color="var(--sage-text)" style={{ flexShrink: 0, marginTop: 2 }} />
         <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
           <strong style={{ color: 'var(--text-primary)' }}>Daily Telegram lessons run automatically.</strong> Each post includes the original reading, a summary, concepts, definitions, an illustrative example, revision questions, and a page image. Scanned or uncertain right-to-left pages pause for a quick visual review before publishing.
         </div>
@@ -746,22 +746,22 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                 fontSize: 12,
                 padding: '8px 12px',
                 borderRadius: 8,
-                background: 'var(--v-glass-bg-subtle)',
-                border: '1px solid var(--v-glass-border)',
+                background: 'var(--sage-bg)',
+                border: '1px solid var(--sage-border)',
                 color: 'var(--text-primary)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
               }}
             >
-              <Clock3 size={14} style={{ flexShrink: 0 }} />
+              <Clock3 size={14} style={{ flexShrink: 0, color: 'var(--sage-text)' }} />
               <span>
                 <strong>Next delivery estimate:</strong> {preview.remainingText} (at {addPostingTime} in {addTimezone})
               </span>
             </div>
           );
         })()}
-        <button className="v-pill-btn" type="submit" disabled={isUploading} style={{ minHeight: 44, display: 'inline-flex', justifyContent: 'center', alignItems: 'center', gap: 8, cursor: isUploading ? 'wait' : 'pointer' }}>
+        <button className="v-pill-btn v-pill-btn-primary" type="submit" disabled={isUploading} style={{ minHeight: 44, display: 'inline-flex', justifyContent: 'center', alignItems: 'center', gap: 8, cursor: isUploading ? 'wait' : 'pointer' }}>
           <FileUp size={17} /> {isUploading ? 'Saving PDF…' : 'Queue daily Telegram delivery'}
         </button>
         </form>
@@ -770,7 +770,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
       <div className="v-card" data-reveal-container="true" style={{ padding: 18, display: 'grid', gap: 14 }}>
         <h3 data-scroll-reveal="true" style={{ margin: 0 }}>Saved books</h3>
         {loading ? <p style={{ color: 'var(--text-muted)' }}>Loading…</p> : books.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>No books saved yet.</p> : books.map(book => (
-          <article key={book.id} data-scroll-reveal="true" style={{ padding: 16, borderRadius: 16, border: '1px solid var(--v-glass-border)', display: 'grid', gap: 14, marginBottom: 8 }}>
+          <article key={book.id} data-scroll-reveal="true" style={{ padding: 16, borderRadius: 16, border: '1px solid var(--sage-border)', background: 'var(--surface)', display: 'grid', gap: 14, marginBottom: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
               <div className={styles.savedBookTitle}>
                 <span className={styles.savedBookIcon} aria-hidden="true"><BookOpen size={19} /></span>
@@ -827,11 +827,9 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
 
               return (
                 <div
+                  className="sage-section-card"
                   style={{
                     padding: 12,
-                    borderRadius: 12,
-                    background: 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border)',
                     display: 'grid',
                     gap: 8,
                   }}
@@ -846,19 +844,16 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                       {' · '}
                       <span>{remainingPages} pages remaining</span>
                       {' · '}
-                      <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{progressPct}%</span>
+                      <span style={{ color: 'var(--sage-text)', fontWeight: 700 }}>{progressPct}%</span>
                     </div>
                   </div>
 
                   {/* Progress Bar */}
-                  <div style={{ width: '100%', height: 6, borderRadius: 999, background: 'var(--v-glass-border-subtle)', overflow: 'hidden' }}>
+                  <div className="v-budget-bar" style={{ height: 6 }}>
                     <div
+                      className="v-budget-bar-fill"
                       style={{
-                        height: '100%',
                         width: `${progressPct}%`,
-                        borderRadius: 999,
-                        background: 'var(--text-primary)',
-                        transition: 'width 0.3s ease',
                       }}
                     />
                   </div>
@@ -876,14 +871,11 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <span
+                          className="v-status-badge"
                           style={{
                             fontSize: 10,
                             padding: '2px 7px',
                             borderRadius: 6,
-                            fontWeight: 600,
-                            background: 'var(--v-glass-bg-hover)',
-                            color: 'var(--text-primary)',
-                            border: '1px solid var(--v-glass-border-subtle)',
                           }}
                         >
                           {nextPending.deliveryStatus === 'failed' ? 'Failed' : nextPending.status === 'approved' ? 'Scheduled' : 'Draft'}
@@ -905,7 +897,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
             })()}
 
             {!collapsedBooks.has(book.id) && <div className={styles.bookDetails}>
-            {editingBookId === book.id && <section style={{ display: 'grid', gap: 12, padding: 14, borderRadius: 12, background: 'var(--v-glass-bg-subtle)', border: '1px solid var(--v-glass-border)' }}>
+            {editingBookId === book.id && <section style={{ display: 'grid', gap: 12, padding: 14, borderRadius: 12, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)' }}>
               <strong>Edit this book</strong>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12 }}>
                 {(['title', 'author', 'metadata'] as const).map(key => <label key={key} style={fieldStyle}>{key === 'metadata' ? 'Optional metadata' : key === 'title' ? 'Title' : 'Author'}<input style={inputStyle} value={String(bookDraft[key] ?? '')} onChange={event => setBookDraft(current => ({ ...current, [key]: event.target.value }))} /></label>)}
@@ -929,15 +921,15 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                       fontSize: 12,
                       padding: '7px 11px',
                       borderRadius: 8,
-                      background: 'var(--v-glass-bg-subtle)',
-                      border: '1px solid var(--v-glass-border)',
+                      background: 'var(--sage-bg)',
+                      border: '1px solid var(--sage-border)',
                       color: 'var(--text-primary)',
                       display: 'flex',
                       alignItems: 'center',
                       gap: 6,
                     }}
                   >
-                    <Clock3 size={13} style={{ flexShrink: 0 }} />
+                    <Clock3 size={13} style={{ flexShrink: 0, color: 'var(--sage-text)' }} />
                     <span>
                       <strong>Next delivery estimate:</strong> {preview.remainingText} (at {pTime} in {tz})
                     </span>
@@ -979,7 +971,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
               {book.extractionStatus !== 'pending' && (
                 <button
                   type="button"
-                  className="v-pill-btn v-pill-btn-accent"
+                  className="v-pill-btn v-pill-btn-primary"
                   onClick={() => setMarkdownModal({ book })}
                   style={{ padding: '8px 14px', display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 600 }}
                 >
@@ -1031,7 +1023,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
               </div>
             )}
             {assignmentsByBook[book.id]?.map(assignment => (
-              <section key={assignment.id} data-scroll-reveal="true" style={{ border: '1px solid var(--v-glass-border)', borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
+              <section key={assignment.id} data-scroll-reveal="true" style={{ border: '1px solid var(--sage-border)', background: 'var(--sage-bg)', borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
                 <strong>Day {assignment.dayNumber}{assignment.sectionNumber ? ` · Part ${assignment.sectionNumber}` : ''} · {assignment.scheduledDate} · PDF pages {assignment.startPdfPage}–{assignment.endPdfPage}</strong>
                 <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>{assignment.status} · estimated {assignment.estimatedMinutes} minutes · original text remains in extracted pages</span>
                 <div style={{ display: 'grid', gap: 5 }}>{assignment.concepts.map((concept, index) => <div key={`${assignment.id}-${index}`} style={{ fontSize: 13 }}><strong>{concept.title}</strong><div style={{ color: 'var(--text-secondary)' }}>{concept.concept}</div></div>)}</div>
@@ -1071,18 +1063,18 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                       <button type="button" className="v-pill-btn" onClick={() => openFullBookReader(book)} style={{ padding: '8px 12px' }}>Read full book Markdown</button>
                       <button type="button" className="v-pill-btn" onClick={() => setMarkdownModal({ book, fromPage: assignment.startPdfPage, toPage: assignment.endPdfPage })} style={{ padding: '8px 12px' }}>Expand section in reader</button>
                     </div>
-                    <section data-scroll-reveal="true" style={{ padding: '8px 4px', lineHeight: 1.7 }}>
+                    <section data-scroll-reveal="true" className="sage-section-card" style={{ padding: '14px 16px', lineHeight: 1.7 }}>
                       <FormattedMessage content={sectionMarkdown || '*(No Markdown extracted for this range yet.)*'} />
                     </section>
-                    {!!detail.missingPages?.length && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--v-glass-border)', color: 'var(--text-secondary)' }}>Extraction is incomplete for PDF pages {detail.missingPages.join(', ')}. Re-extract Markdown to update this section.</p>}
-                    {sourceComplete && !pkg ? <button type="button" className="v-pill-btn" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '9px 15px' }}>{learningPackageLoadingId === assignment.id ? 'Preparing study unit...' : 'Prepare concept study unit'}</button> : sourceComplete && pkg ? <div data-reveal-container="true" style={{ display: 'grid', gap: 12, padding: 16, border: '1px solid var(--v-glass-border)', borderRadius: 18, background: 'var(--v-glass-bg-subtle)' }}>
+                    {!!detail.missingPages?.length && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 12, border: '1px solid var(--action-primary-border)', background: 'var(--action-primary-soft)', color: 'var(--action-primary-text)' }}>Extraction is incomplete for PDF pages {detail.missingPages.join(', ')}. Re-extract Markdown to update this section.</p>}
+                    {sourceComplete && !pkg ? <button type="button" className="v-pill-btn v-pill-btn-primary" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '9px 15px' }}>{learningPackageLoadingId === assignment.id ? 'Preparing study unit...' : 'Prepare concept study unit'}</button> : sourceComplete && pkg ? <div data-reveal-container="true" className="sage-section-card" style={{ display: 'grid', gap: 12, padding: 16 }}>
                       <button type="button" className="v-pill-btn" disabled={learningPackageLoadingId === assignment.id} onClick={() => void loadLearningPackage(book, assignment)} style={{ justifySelf: 'start', padding: '8px 12px' }}>{learningPackageLoadingId === assignment.id ? 'Refreshing...' : 'Refresh study material'}</button>
                       <h4 data-scroll-reveal="true" style={{ margin: 0 }}>2. Study summary</h4><p style={{ margin: 0, lineHeight: 1.65 }}>{pkg.summary}</p>
                       <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>3. Definitions</h4>{pkg.definitions?.length ? pkg.definitions.map((item, index) => <p key={`${item.term}-${index}`} style={{ margin: 0 }}><strong>{item.term}</strong>: {item.explanation} <span style={{ color: 'var(--text-muted)' }}>(PDF p. {item.pdfPage})</span></p>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No source-grounded definitions were identified for this section.</p>}
                       <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>4. Connection to Yesterday&apos;s Post</h4><p style={{ margin: 0, lineHeight: 1.6 }}>{pkg.previousUnitConnection?.explanation || 'No previous study unit from this book is available yet.'}</p>
                       <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>5. &#x1F3DB;&#xFE0F; Real-Life Examples</h4>{(pkg.realLifeExamples || []).length ? (pkg.realLifeExamples || []).map((example, index) => <div key={`${example.title}-${index}`} data-scroll-reveal="true" style={{ display: 'grid', gap: 4 }}><strong>{example.title}</strong><p style={{ margin: 0 }}>{example.situation}</p><span style={{ color: 'var(--text-secondary)' }}>Connection: {example.connection}</span>{example.lesson && <span>Lesson: {example.lesson}</span>}<small style={{ color: 'var(--text-muted)' }}>{example.sourceDisclosure || example.attribution}{example.sourcePdfPages?.length ? ` - PDF p. ${example.sourcePdfPages.join(', ')}` : ''}</small></div>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No examples are available for this unit.</p>}
-                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>6. &#x1F4AC; Quotes</h4>{pkg.quotes?.length ? pkg.quotes.map((quote, index) => <blockquote key={`${quote.pdfPage}-${index}`} data-scroll-reveal="true" style={{ margin: 0, paddingLeft: 12, borderLeft: '2px solid var(--v-glass-border)' }}>&ldquo;{quote.text}&rdquo; <small style={{ color: 'var(--text-muted)' }}>(PDF p. {quote.pdfPage})</small></blockquote>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No verified quotation is available in this unit&apos;s extracted source.</p>}
-                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>7. Quiz</h4><a className="v-pill-btn" href={`/quiz?assignmentId=${encodeURIComponent(assignment.id)}&returnTo=${encodeURIComponent(returnTo)}`} style={{ justifySelf: 'start', padding: '9px 15px', textDecoration: 'none' }}>Start this unit&apos;s quiz</a>
+                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>6. &#x1F4AC; Quotes</h4>{pkg.quotes?.length ? pkg.quotes.map((quote, index) => <blockquote key={`${quote.pdfPage}-${index}`} data-scroll-reveal="true" style={{ margin: 0, paddingLeft: 12, borderLeft: '3px solid var(--sage-accent)' }}>&ldquo;{quote.text}&rdquo; <small style={{ color: 'var(--text-muted)' }}>(PDF p. {quote.pdfPage})</small></blockquote>) : <p style={{ margin: 0, color: 'var(--text-muted)' }}>No verified quotation is available in this unit&apos;s extracted source.</p>}
+                      <h4 data-scroll-reveal="true" style={{ margin: '6px 0 0' }}>7. Quiz</h4><a className="v-pill-btn v-pill-btn-primary" href={`/quiz?assignmentId=${encodeURIComponent(assignment.id)}&returnTo=${encodeURIComponent(returnTo)}`} style={{ justifySelf: 'start', padding: '9px 15px', textDecoration: 'none' }}>Start this unit&apos;s quiz</a>
                     </div> : null}
                   </div>;
                 })()}

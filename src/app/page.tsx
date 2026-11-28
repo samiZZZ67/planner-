@@ -89,7 +89,6 @@ export default function SamsSpaceApp() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [currentTab,      setCurrentTab]      = useState<TabType>('todo');
   const [currentDate,     setCurrentDate]     = useState<string>('');
-  const [theme,           setTheme]           = useState<'dark' | 'light'>('dark');
   const [focusTaskId,     setFocusTaskId]     = useState<string | null>(null);
   const [isLoginOpen,     setIsLoginOpen]     = useState(false);
   const [isAIChatOpen,       setIsAIChatOpen]       = useState(false);
@@ -210,10 +209,6 @@ export default function SamsSpaceApp() {
     registerServiceWorker();
     requestPersistentStorage();
     seedDefaultSectionsIfEmpty();
-
-    const savedTheme = (localStorage.getItem('np_theme') as 'dark' | 'light') || 'dark';
-    setTheme(savedTheme);
-    document.documentElement.setAttribute('data-theme', savedTheme);
 
     setIsSidebarPinned(localStorage.getItem('np_sidebar_pinned') === 'true');
 
@@ -350,16 +345,7 @@ export default function SamsSpaceApp() {
     };
   }, [isAuthenticated, clearAuthSession]);
 
-  /* ── Theme & Navigation Helpers ── */
-  const toggleTheme = useCallback(() => {
-    setTheme(prev => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('np_theme', next);
-      document.documentElement.setAttribute('data-theme', next);
-      return next;
-    });
-  }, []);
-
+  /* ── Navigation Helpers ── */
   const toggleSidebarPin = useCallback(() => {
     setIsSidebarPinned(prev => {
       const next = !prev;
@@ -456,7 +442,7 @@ export default function SamsSpaceApp() {
 
   /* ── Auth Gate ── */
   if (!isAuthenticated) {
-    return <MasterLockScreen onUnlock={beginAuthSession} theme={theme} />;
+    return <MasterLockScreen onUnlock={beginAuthSession} />;
   }
 
   /* ── Active AI Chat (full-screen on mobile, in-flow push panel on PC) ── */
@@ -470,7 +456,6 @@ export default function SamsSpaceApp() {
         }}
         currentDate={currentDate}
         isPhone={isPhone}
-        theme={theme}
         isMaximized={isChatMaximized}
         onToggleMaximize={() => setIsChatMaximized(prev => !prev)}
         pendingSelectedText={pendingChatContext}
@@ -494,8 +479,6 @@ export default function SamsSpaceApp() {
         onOpenLogin={() => setIsLoginOpen(true)}
         onLockSession={handleLogout}
         isPC={isPC}
-        theme={theme}
-        onToggleTheme={toggleTheme}
         onOpenAIChat={() => setIsAIChatOpen(true)}
         onOpenSettings={() => setCurrentTab('settings')}
         showMenuButton={isPhone}
@@ -694,8 +677,6 @@ export default function SamsSpaceApp() {
 
                 {currentTab === 'settings' && (
                   <SettingsScreen
-                    theme={theme}
-                    onToggleTheme={toggleTheme}
                     onOpenLogin={() => setIsLoginOpen(true)}
                     onLogout={handleLogout}
                     isPhone={isPhone}
@@ -739,13 +720,11 @@ export default function SamsSpaceApp() {
             width: 50, height: 50,
             borderRadius: '50%',
             padding: 2,
-            background: 'var(--surface)',
-            backdropFilter: 'blur(24px) saturate(160%)',
-            WebkitBackdropFilter: 'blur(24px) saturate(160%)',
-            border: '1px solid var(--surface-border-bright)',
+            background: 'var(--sage-surface)',
+            border: '2px solid var(--action-primary)',
             boxShadow: isDragging
-              ? '0 16px 36px rgba(0,0,0,0.65), 0 0 28px var(--accent-glow)'
-              : '0 8px 24px rgba(0,0,0,0.38), 0 0 16px var(--accent-glow)',
+              ? 'var(--shadow-spatial), 0 0 0 4px var(--action-primary-glow)'
+              : 'var(--shadow-card)',
             cursor: isDragging ? 'grabbing' : 'grab',
             touchAction: 'none',
             userSelect: 'none',

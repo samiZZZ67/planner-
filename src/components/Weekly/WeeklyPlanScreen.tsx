@@ -236,7 +236,7 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
           {[32, 120, 32].map((w, i) => (
             <div key={i} style={{
               width: w, height: 36, borderRadius: 18,
-              background: 'var(--v-glass-bg-subtle)',
+              background: 'var(--surface-elevated)',
               animation: 'skeletonShimmer 1.6s infinite ease-in-out',
               backgroundImage: 'linear-gradient(90deg, var(--surface-elevated) 0%, var(--surface-hover) 50%, var(--surface-elevated) 100%)',
               backgroundSize: '200% 100%',
@@ -246,7 +246,7 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
         {[1,2,3,4].map(i => (
           <div key={i} style={{
             height: 72, borderRadius: 16,
-            background: 'var(--v-glass-bg-subtle)',
+            background: 'var(--surface-elevated)',
             border: '1px solid var(--surface-border)',
             backgroundImage: 'linear-gradient(90deg, var(--surface-elevated) 0%, var(--surface-hover) 50%, var(--surface-elevated) 100%)',
             backgroundSize: '200% 100%',
@@ -412,7 +412,7 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
                 fontSize: 14,
                 lineHeight: 1.6,
                 padding: '14px',
-                borderColor: !isWordCountValid && prompt.length > 0 ? 'rgba(245, 158, 11, 0.4)' : undefined,
+                borderColor: !isWordCountValid && prompt.length > 0 ? 'var(--action-primary)' : undefined,
               }}
             />
           </div>
@@ -552,8 +552,8 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
                     justifyContent: 'space-between',
                     padding: '10px 14px',
                     borderRadius: 12,
-                    background: isSelected ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
-                    border: `1.5px solid ${isSelected ? 'var(--accent-color)' : 'var(--v-glass-border-subtle)'}`,
+                    background: isSelected ? 'var(--sage-bg)' : 'var(--surface-elevated)',
+                    border: `1.5px solid ${isSelected ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
                     cursor: 'pointer',
                     transition: 'all 0.2s',
                   }}
@@ -580,14 +580,11 @@ export function WeeklyPlanScreen({ currentDate, isPhone }: WeeklyPlanScreenProps
                       }}
                       disabled={deletingWeekId === w.id}
                       aria-label={`Delete weekly prompt for ${w.startDate} to ${w.endDate}`}
+                      className="v-pill-btn"
                       style={{
                         display: 'inline-flex', alignItems: 'center', gap: 5,
-                        padding: '6px 9px', borderRadius: 8,
-                        border: '1px solid rgba(239,68,68,0.32)',
-                        background: 'rgba(239,68,68,0.08)',
-                        color: 'var(--danger-color, #ef4444)',
+                        padding: '6px 9px', borderRadius: 8, minHeight: 32,
                         fontSize: 11, fontWeight: 700, cursor: deletingWeekId === w.id ? 'wait' : 'pointer',
-                        opacity: deletingWeekId === w.id ? 0.6 : 1,
                       }}
                     >
                       <Trash2 size={13} />

@@ -75,14 +75,14 @@ export function ManualTimeModal({ taskId, taskTitle, isOpen, onClose }: ManualTi
               width: 36,
               height: 36,
               borderRadius: 10,
-              background: 'rgba(139,92,246,0.15)',
-              border: '1px solid rgba(139,92,246,0.3)',
+              background: 'var(--sage-surface)',
+              border: '1px solid var(--sage-border-strong)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Clock size={16} style={{ color: 'rgba(139,92,246,0.9)' }} />
+            <Clock size={16} style={{ color: 'var(--sage-text)' }} />
           </div>
           <div>
             <h2 id="manual-time-title" className="font-bloody" style={{ fontSize: 18, margin: 0, color: 'var(--text-primary)' }}>

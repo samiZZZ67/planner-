@@ -235,40 +235,16 @@ function formatFetchError(err: any): string {
 export function FreeLLMAssistant({
   isPhone = false,
   miniAppMode = false,
-  theme: propTheme,
   currentTab,
   onNavigateTab,
   currentDate,
 }: {
   isPhone?: boolean;
-  theme?: 'dark' | 'light';
   currentTab?: string;
   onNavigateTab?: (tab: any) => void;
   currentDate?: string;
   miniAppMode?: boolean;
 }) {
-  // ── Theme State & Observer ──
-  const [theme, setTheme] = useState<'dark' | 'light'>(propTheme || 'dark');
-
-  useEffect(() => {
-    if (propTheme) setTheme(propTheme);
-  }, [propTheme]);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const current = (document.documentElement.getAttribute('data-theme') as 'dark' | 'light') || 'dark';
-    if (!propTheme && current) setTheme(current);
-
-    const observer = new MutationObserver(() => {
-      const updated = (document.documentElement.getAttribute('data-theme') as 'dark' | 'light') || 'dark';
-      setTheme(updated);
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, [propTheme]);
-
-  const isDark = theme !== 'light';
-
   // ── 1. Assistant Visibility & Window States ──
   const [windowState, setWindowState] = useState<'collapsed' | 'expanded' | 'maximized'>(() => miniAppMode ? 'maximized' : 'collapsed');
 
@@ -2038,7 +2014,6 @@ export function FreeLLMAssistant({
       <>
       <TelegramQuickSend
         isPhone={isPhone}
-        theme={isDark ? 'dark' : 'light'}
         anchor={btnPos}
         isDragging={isDragging}
         onTriggerPointerDown={event => handlePointerDown(event, false)}
@@ -2077,25 +2052,13 @@ export function FreeLLMAssistant({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: isDark
-            ? 'rgba(24, 24, 32, 0.72)'
-            : 'rgba(255, 255, 255, 0.78)',
-          backdropFilter: 'blur(24px) saturate(170%)',
-          WebkitBackdropFilter: 'blur(24px) saturate(170%)',
-          border: isDark
-            ? '1.5px solid rgba(255, 255, 255, 0.22)'
-            : '1.5px solid rgba(15, 23, 42, 0.18)',
+          background: 'var(--sage-surface)',
+          border: '2px solid var(--action-primary)',
           boxShadow: isDragging
-            ? (isDark
-                ? '0 16px 36px rgba(0, 0, 0, 0.7), 0 0 28px var(--accent-glow)'
-                : '0 16px 36px rgba(15, 23, 42, 0.18), 0 0 24px var(--accent-glow)')
+            ? '0 16px 36px rgba(24, 32, 25, 0.22), 0 0 0 4px var(--action-primary-glow)'
             : wakeWordEnabled && !isMicMuted
-            ? (isDark
-                ? '0 0 24px rgba(16, 185, 129, 0.6), 0 8px 24px rgba(0, 0, 0, 0.5)'
-                : '0 0 20px rgba(16, 185, 129, 0.5), 0 8px 24px rgba(15, 23, 42, 0.15)')
-            : (isDark
-                ? '0 8px 24px rgba(0, 0, 0, 0.4), 0 0 16px var(--accent-glow)'
-                : '0 8px 24px rgba(15, 23, 42, 0.1), 0 0 14px var(--accent-glow)'),
+            ? '0 0 0 4px var(--sage-glow), var(--shadow-spatial)'
+            : 'var(--shadow-spatial)',
           cursor: isDragging ? 'grabbing' : 'grab',
           touchAction: 'none',
           userSelect: 'none',
@@ -2116,8 +2079,7 @@ export function FreeLLMAssistant({
             style={{
               width: 25,
               height: 25,
-              color: isDark ? 'var(--accent-color)' : '#000000',
-              filter: 'drop-shadow(0 0 6px var(--accent-glow))',
+              color: 'var(--sage-text)',
               transform: 'rotate(-15deg)',
             }}
           />
@@ -2129,8 +2091,7 @@ export function FreeLLMAssistant({
               right: -6,
               width: 14,
               height: 14,
-              color: isDark ? '#ffffff' : '#000000',
-              filter: 'drop-shadow(0 0 4px var(--accent-glow))',
+              color: 'var(--action-primary)',
               animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
             }}
           />
@@ -2143,9 +2104,8 @@ export function FreeLLMAssistant({
               width: 9,
               height: 9,
               borderRadius: '50%',
-              background: gatewayOnline === false ? '#71717a' : '#ffffff',
-              border: isDark ? '1.5px solid #0d0d11' : '1.5px solid #ffffff',
-              boxShadow: gatewayOnline === false ? '0 0 6px #71717a' : '0 0 6px #ffffff',
+              background: gatewayOnline === false ? 'var(--text-muted)' : 'var(--sage-accent)',
+              border: '1.5px solid var(--surface)',
             }}
           />
           {/* Always-Available Voice Listening Indicator Badge */}
@@ -2159,16 +2119,15 @@ export function FreeLLMAssistant({
                 width: 17,
                 height: 17,
                 borderRadius: '50%',
-                background: voiceLifecycleState === 'listening_wake_word' ? '#ffffff' : '#d4d4d8',
-                border: isDark ? '1.5px solid #0d0d11' : '1.5px solid #ffffff',
+                background: voiceLifecycleState === 'listening_wake_word' ? 'var(--action-primary)' : 'var(--sage-accent)',
+                border: '1.5px solid var(--surface)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 10px rgba(255, 255, 255, 0.5)',
                 animation: 'pulse 1.8s infinite',
               }}
             >
-              <Mic style={{ width: 10, height: 10, color: '#000000' }} />
+              <Mic style={{ width: 10, height: 10, color: 'var(--action-ink)' }} />
             </span>
           )}
         </div>
@@ -2187,7 +2146,6 @@ export function FreeLLMAssistant({
     {!miniAppMode && (
       <TelegramQuickSend
         isPhone={isPhone}
-        theme={isDark ? 'dark' : 'light'}
         anchor={btnPos}
         showTrigger={false}
       />
@@ -2208,12 +2166,10 @@ export function FreeLLMAssistant({
         zIndex: 85,
         display: 'flex',
         flexDirection: 'column',
-        background: 'var(--v-glass-bg-card)',
-        backdropFilter: 'blur(32px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(32px) saturate(180%)',
-        border: isPhone ? 'none' : isDragOver ? '2px dashed var(--accent-color)' : '1.5px solid var(--v-glass-border)',
+        background: 'var(--bg-void)',
+        border: isPhone ? 'none' : isDragOver ? '2px dashed var(--action-primary)' : '1.5px solid var(--surface-border-bright)',
         borderRadius: isPhone || isMax ? 0 : 24,
-        boxShadow: 'var(--v-shadow-spatial)',
+        boxShadow: 'var(--shadow-spatial)',
         overflow: 'hidden',
         color: 'var(--text-primary)',
         fontFamily: 'var(--font-system)',
@@ -2237,10 +2193,8 @@ export function FreeLLMAssistant({
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '12px 16px',
-          background: isDark ? 'rgba(20, 20, 28, 0.72)' : 'rgba(248, 250, 252, 0.88)',
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
-          borderBottom: '1px solid var(--v-glass-border-subtle)',
+          background: 'var(--sage-bg)',
+          borderBottom: '1px solid var(--sage-border)',
           userSelect: 'none',
         }}
       >
@@ -2252,15 +2206,15 @@ export function FreeLLMAssistant({
             title={isSidebarOpen ? 'Close chat sidebar' : 'Open chat history'}
             style={{
               background: isSidebarOpen
-                ? 'var(--accent-glow)'
-                : 'var(--v-glass-bg-subtle)',
+                ? 'var(--action-primary)'
+                : 'var(--surface)',
               border: isSidebarOpen
-                ? '1px solid var(--accent-color)'
-                : '1px solid var(--v-glass-border-subtle)',
+                ? '1px solid var(--action-primary)'
+                : '1px solid var(--surface-border)',
               borderRadius: 8,
               padding: 6,
               color: isSidebarOpen
-                ? 'var(--accent-color)'
+                ? 'var(--action-ink)'
                 : 'var(--text-secondary)',
               cursor: 'pointer',
               display: 'flex',
@@ -2277,15 +2231,14 @@ export function FreeLLMAssistant({
               width: 32,
               height: 32,
               borderRadius: 10,
-              background: 'var(--accent-glow)',
-              border: '1.5px solid var(--accent-color)',
+              background: 'var(--sage-surface)',
+              border: '1.5px solid var(--sage-border-strong)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 0 14px var(--accent-glow)',
             }}
           >
-            <Moon style={{ width: 17, height: 17, color: 'var(--accent-color)', transform: 'rotate(-15deg)' }} />
+            <Moon style={{ width: 17, height: 17, color: 'var(--sage-text)', transform: 'rotate(-15deg)' }} />
           </div>
 
           <div>
@@ -2300,9 +2253,9 @@ export function FreeLLMAssistant({
                   textTransform: 'uppercase',
                   padding: '1px 5px',
                   borderRadius: 6,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border-subtle)',
-                  color: 'var(--accent-color)',
+                  background: 'var(--sage-surface)',
+                  border: '1px solid var(--sage-border)',
+                  color: 'var(--sage-text)',
                   letterSpacing: '0.05em',
                 }}
               >
@@ -2316,8 +2269,7 @@ export function FreeLLMAssistant({
                   width: 7,
                   height: 7,
                   borderRadius: '50%',
-                  background: gatewayOnline === true ? '#ffffff' : gatewayOnline === false ? '#71717a' : '#d4d4d8',
-                  boxShadow: gatewayOnline === true ? '0 0 6px #ffffff' : undefined,
+                  background: gatewayOnline === true ? 'var(--sage-accent)' : gatewayOnline === false ? 'var(--action-primary)' : 'var(--text-muted)',
                 }}
               />
               <span>
@@ -2341,14 +2293,14 @@ export function FreeLLMAssistant({
             title="Toggle Voice Mode"
             style={{
               background: isVoiceModeActive
-                ? 'var(--accent-glow)'
-                : 'var(--v-glass-bg-subtle)',
+                ? 'var(--action-primary)'
+                : 'var(--surface)',
               border: isVoiceModeActive
-                ? '1px solid var(--accent-color)'
-                : '1px solid var(--v-glass-border-subtle)',
+                ? '1px solid var(--action-primary)'
+                : '1px solid var(--surface-border)',
               borderRadius: 8,
               padding: '5px 8px',
-              color: isVoiceModeActive ? 'var(--accent-color)' : 'var(--text-secondary)',
+              color: isVoiceModeActive ? 'var(--action-ink)' : 'var(--text-secondary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -2372,14 +2324,14 @@ export function FreeLLMAssistant({
             title="Change AI Voice Model & Persona (ElevenLabs 20+ Voices)"
             style={{
               background: showSettingsModal && settingsActiveTab === 'voice'
-                ? 'var(--accent-glow)'
-                : 'var(--v-glass-bg-subtle)',
+                ? 'var(--action-primary)'
+                : 'var(--surface)',
               border: showSettingsModal && settingsActiveTab === 'voice'
-                ? '1px solid var(--accent-color)'
-                : '1px solid var(--v-glass-border-subtle)',
+                ? '1px solid var(--action-primary)'
+                : '1px solid var(--surface-border)',
               borderRadius: 8,
               padding: '5px 8px',
-              color: showSettingsModal && settingsActiveTab === 'voice' ? 'var(--accent-color)' : 'var(--text-secondary)',
+              color: showSettingsModal && settingsActiveTab === 'voice' ? 'var(--action-ink)' : 'var(--text-secondary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -2389,7 +2341,7 @@ export function FreeLLMAssistant({
               transition: 'all 0.15s ease',
             }}
           >
-            <Volume2 style={{ width: 14, height: 14, color: '#ffffff' }} />
+            <Volume2 style={{ width: 14, height: 14 }} />
             {!isPhone && (
               <span style={{ maxWidth: 85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {(() => {
@@ -2410,14 +2362,14 @@ export function FreeLLMAssistant({
             title="Configure Gateway URL & Unified API Key"
             style={{
               background: showSettingsModal
-                ? 'var(--accent-glow)'
-                : 'var(--v-glass-bg-subtle)',
+                ? 'var(--action-primary)'
+                : 'var(--surface)',
               border: showSettingsModal
-                ? '1px solid var(--accent-color)'
-                : '1px solid var(--v-glass-border-subtle)',
+                ? '1px solid var(--action-primary)'
+                : '1px solid var(--surface-border)',
               borderRadius: 8,
               padding: 6,
-              color: showSettingsModal ? 'var(--accent-color)' : 'var(--text-secondary)',
+              color: showSettingsModal ? 'var(--action-ink)' : 'var(--text-secondary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -2434,8 +2386,8 @@ export function FreeLLMAssistant({
             aria-label="Clear chat history"
             title="Clear chat messages"
             style={{
-              background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.06)',
-              border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.1)'),
+              background: 'var(--surface)',
+              border: '1px solid var(--surface-border)',
               borderRadius: 8,
               padding: 6,
               color: 'var(--text-secondary)',
@@ -2456,8 +2408,8 @@ export function FreeLLMAssistant({
               aria-label={isMax ? 'Restore window size' : 'Maximize window'}
               title={isMax ? 'Restore' : 'Maximize'}
               style={{
-                background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.06)',
-                border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.1)'),
+                background: 'var(--surface)',
+                border: '1px solid var(--surface-border)',
                 borderRadius: 8,
                 padding: 6,
                 color: 'var(--text-secondary)',
@@ -2477,8 +2429,8 @@ export function FreeLLMAssistant({
             aria-label="Collapse to floating Moon button"
             title="Collapse to Moon button"
             style={{
-              background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.06)',
-              border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.1)'),
+              background: 'var(--surface)',
+              border: '1px solid var(--surface-border)',
               borderRadius: 8,
               padding: 6,
               color: 'var(--text-secondary)',
@@ -2513,13 +2465,12 @@ export function FreeLLMAssistant({
               zIndex: isPhone ? 50 : 1,
               display: 'flex',
               flexDirection: 'column',
-              background: isDark ? 'rgba(18, 14, 34, 0.96)' : 'rgba(248, 250, 252, 0.97)',
-              borderRight: isPhone ? 'none' : '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)'),
+              background: 'var(--sage-bg)',
+              borderRight: isPhone ? 'none' : '1px solid var(--sage-border)',
               padding: '12px 10px',
               boxSizing: 'border-box',
               overflow: 'hidden',
-              backdropFilter: isPhone ? 'blur(20px)' : undefined,
-              boxShadow: isPhone ? '0 10px 30px rgba(0,0,0,0.5)' : undefined,
+              boxShadow: isPhone ? 'var(--shadow-spatial)' : undefined,
             }}
           >
             {/* Sidebar Top: New Chat + Close on mobile */}
@@ -2534,11 +2485,9 @@ export function FreeLLMAssistant({
                   gap: 6,
                   padding: '8px 12px',
                   borderRadius: 10,
-                  background: isDark
-                    ? 'rgba(255, 255, 255, 0.15)'
-                    : 'rgba(0, 0, 0, 0.08)',
-                  border: isDark ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(0, 0, 0, 0.2)',
-                  color: isDark ? '#ffffff' : '#000000',
+                  background: 'var(--action-primary)',
+                  border: '1px solid var(--action-primary)',
+                  color: 'var(--action-ink)',
                   fontSize: 12,
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -2552,8 +2501,8 @@ export function FreeLLMAssistant({
                 <button
                   onClick={() => setIsSidebarOpen(false)}
                   style={{
-                    background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.06)',
-                    border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.1)'),
+                    background: 'var(--surface)',
+                    border: '1px solid var(--surface-border)',
                     color: 'var(--text-muted)',
                     padding: 6,
                     cursor: 'pointer',
@@ -2589,8 +2538,8 @@ export function FreeLLMAssistant({
                   width: '100%',
                   padding: '5px 8px 5px 26px',
                   borderRadius: 8,
-                  background: isDark ? 'rgba(0, 0, 0, 0.3)' : 'rgba(15, 23, 42, 0.05)',
-                  border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(15, 23, 42, 0.1)'),
+                  background: 'var(--surface)',
+                  border: '1px solid var(--sage-border)',
                   color: 'var(--text-primary)',
                   fontSize: 11,
                   outline: 'none',
@@ -2649,8 +2598,8 @@ export function FreeLLMAssistant({
                           autoFocus
                           style={{
                             flex: 1,
-                            background: isDark ? 'rgba(0, 0, 0, 0.4)' : '#ffffff',
-                            border: '1px solid #ffffff',
+                            background: 'var(--surface)',
+                            border: '1px solid var(--sage-border-strong)',
                             borderRadius: 4,
                             padding: '3px 6px',
                             color: 'var(--text-primary)',
@@ -2660,7 +2609,7 @@ export function FreeLLMAssistant({
                         />
                         <button
                           onClick={() => handleRenameConversation(conv.id, editingTitleText)}
-                          style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', padding: 2 }}
+                          style={{ background: 'none', border: 'none', color: 'var(--action-primary-text)', cursor: 'pointer', padding: 2 }}
                           title="Save title"
                         >
                           <Check style={{ width: 13, height: 13 }} />
@@ -2688,16 +2637,16 @@ export function FreeLLMAssistant({
                         borderRadius: 8,
                         cursor: 'pointer',
                         background: isActive
-                          ? (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)')
+                          ? 'var(--sage-surface-strong)'
                           : 'transparent',
                         border: isActive
-                          ? (isDark ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(0, 0, 0, 0.2)')
+                          ? '1px solid var(--sage-border-strong)'
                           : '1px solid transparent',
                         transition: 'all 0.15s ease',
                       }}
                       onMouseEnter={e => {
                         if (!isActive) {
-                          e.currentTarget.style.background = isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(15, 23, 42, 0.05)';
+                          e.currentTarget.style.background = 'var(--sage-surface)';
                         }
                       }}
                       onMouseLeave={e => {
@@ -2711,7 +2660,7 @@ export function FreeLLMAssistant({
                           style={{
                             fontSize: 12,
                             fontWeight: isActive ? 600 : 500,
-                            color: isActive ? (isDark ? '#f8fafc' : '#000000') : 'var(--text-primary)',
+                            color: isActive ? 'var(--sage-text)' : 'var(--text-primary)',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
@@ -2755,9 +2704,9 @@ export function FreeLLMAssistant({
                             }
                           }}
                           style={{
-                            background: deletingConvId === conv.id ? 'rgba(255, 255, 255, 0.2)' : 'none',
-                            border: deletingConvId === conv.id ? '1px solid rgba(255, 255, 255, 0.4)' : 'none',
-                            color: deletingConvId === conv.id ? '#ffffff' : 'var(--text-muted)',
+                            background: deletingConvId === conv.id ? 'var(--action-primary)' : 'none',
+                            border: deletingConvId === conv.id ? '1px solid var(--action-primary)' : 'none',
+                            color: deletingConvId === conv.id ? 'var(--action-ink)' : 'var(--text-muted)',
                             cursor: 'pointer',
                             padding: 3,
                             borderRadius: 4,
@@ -2805,12 +2754,12 @@ export function FreeLLMAssistant({
                     type="button"
                     onClick={() => setSettingsActiveTab('gateway')}
                     style={{
-                      background: settingsActiveTab === 'gateway' ? (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)') : 'transparent',
-                      border: '1px solid ' + (settingsActiveTab === 'gateway' ? 'rgba(255, 255, 255, 0.4)' : 'transparent'),
+                      background: settingsActiveTab === 'gateway' ? 'var(--action-primary)' : 'var(--sage-bg)',
+                      border: '1px solid ' + (settingsActiveTab === 'gateway' ? 'var(--action-primary)' : 'var(--sage-border)'),
                       borderRadius: 6,
                       padding: '4px 8px',
-                      color: settingsActiveTab === 'gateway' ? '#ffffff' : 'var(--text-muted)',
-                      fontWeight: settingsActiveTab === 'gateway' ? 600 : 400,
+                      color: settingsActiveTab === 'gateway' ? 'var(--action-ink)' : 'var(--sage-text)',
+                      fontWeight: settingsActiveTab === 'gateway' ? 600 : 500,
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -2825,12 +2774,12 @@ export function FreeLLMAssistant({
                     type="button"
                     onClick={() => setSettingsActiveTab('voice')}
                     style={{
-                      background: settingsActiveTab === 'voice' ? (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)') : 'transparent',
-                      border: '1px solid ' + (settingsActiveTab === 'voice' ? 'rgba(255, 255, 255, 0.4)' : 'transparent'),
+                      background: settingsActiveTab === 'voice' ? 'var(--action-primary)' : 'var(--sage-bg)',
+                      border: '1px solid ' + (settingsActiveTab === 'voice' ? 'var(--action-primary)' : 'var(--sage-border)'),
                       borderRadius: 6,
                       padding: '4px 8px',
-                      color: settingsActiveTab === 'voice' ? '#ffffff' : 'var(--text-muted)',
-                      fontWeight: settingsActiveTab === 'voice' ? 600 : 400,
+                      color: settingsActiveTab === 'voice' ? 'var(--action-ink)' : 'var(--sage-text)',
+                      fontWeight: settingsActiveTab === 'voice' ? 600 : 500,
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -2845,12 +2794,12 @@ export function FreeLLMAssistant({
                     type="button"
                     onClick={() => setSettingsActiveTab('wake')}
                     style={{
-                      background: settingsActiveTab === 'wake' ? (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)') : 'transparent',
-                      border: '1px solid ' + (settingsActiveTab === 'wake' ? 'rgba(255, 255, 255, 0.4)' : 'transparent'),
+                      background: settingsActiveTab === 'wake' ? 'var(--action-primary)' : 'var(--sage-bg)',
+                      border: '1px solid ' + (settingsActiveTab === 'wake' ? 'var(--action-primary)' : 'var(--sage-border)'),
                       borderRadius: 6,
                       padding: '4px 8px',
-                      color: settingsActiveTab === 'wake' ? '#ffffff' : 'var(--text-muted)',
-                      fontWeight: settingsActiveTab === 'wake' ? 600 : 400,
+                      color: settingsActiveTab === 'wake' ? 'var(--action-ink)' : 'var(--sage-text)',
+                      fontWeight: settingsActiveTab === 'wake' ? 600 : 500,
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -2890,8 +2839,8 @@ export function FreeLLMAssistant({
                         placeholder="https://free-llm-api-7fue.onrender.com/v1"
                         style={{
                           width: '100%',
-                          background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.18)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
                           padding: '6px 8px',
@@ -2909,7 +2858,7 @@ export function FreeLLMAssistant({
                         <span
                           style={{
                             fontSize: 10.5,
-                            color: keyConfigured ? '#ffffff' : '#d4d4d8',
+                            color: keyConfigured ? 'var(--sage-text)' : 'var(--action-primary-text)',
                             fontWeight: 600,
                           }}
                         >
@@ -2927,8 +2876,8 @@ export function FreeLLMAssistant({
                         }
                         style={{
                           width: '100%',
-                          background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.18)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
                           padding: '6px 8px',
@@ -2940,7 +2889,7 @@ export function FreeLLMAssistant({
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 2, gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 11, color: gatewayOnline ? '#ffffff' : gatewayError ? '#a1a1aa' : '#71717a', flex: 1, minWidth: 160 }}>
+                    <span style={{ fontSize: 11, color: gatewayOnline ? 'var(--sage-text)' : gatewayError ? 'var(--action-primary-text)' : 'var(--text-muted)', flex: 1, minWidth: 160 }}>
                       {isTestingGateway
                         ? 'Testing connection...'
                         : gatewayOnline
@@ -2955,8 +2904,8 @@ export function FreeLLMAssistant({
                         onClick={() => saveGatewaySettings(true)}
                         disabled={isTestingGateway}
                         style={{
-                          background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(15, 23, 42, 0.15)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           borderRadius: 6,
                           padding: '4px 10px',
                           color: 'var(--text-secondary)',
@@ -2971,11 +2920,11 @@ export function FreeLLMAssistant({
                         onClick={() => saveGatewaySettings(false)}
                         disabled={isTestingGateway}
                         style={{
-                          background: '#ffffff',
+                          background: 'var(--action-primary)',
                           border: 'none',
                           borderRadius: 6,
                           padding: '4px 12px',
-                          color: '#000000',
+                          color: 'var(--action-ink)',
                           fontSize: 11,
                           fontWeight: 600,
                           cursor: isTestingGateway ? 'default' : 'pointer',
@@ -3012,8 +2961,8 @@ export function FreeLLMAssistant({
                         }}
                         style={{
                           width: '100%',
-                          background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.18)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
                           padding: '6px 8px',
@@ -3037,8 +2986,8 @@ export function FreeLLMAssistant({
                         onChange={e => saveVoiceSettings(selectedVoiceProvider, e.target.value, voiceSpeed)}
                         style={{
                           width: '100%',
-                          background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.18)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
                           padding: '6px 8px',
@@ -3078,8 +3027,8 @@ export function FreeLLMAssistant({
                             id="np-custom-voice-id-input"
                             style={{
                               flex: 1,
-                              background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                              border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(15, 23, 42, 0.15)'),
+                              background: 'var(--surface)',
+                              border: '1px solid var(--surface-border)',
                               color: 'var(--text-primary)',
                               borderRadius: 6,
                               padding: '4px 8px',
@@ -3099,11 +3048,11 @@ export function FreeLLMAssistant({
                               }
                             }}
                             style={{
-                              background: 'rgba(255, 255, 255, 0.1)',
-                              border: '1px solid rgba(255, 255, 255, 0.3)',
+                              background: 'var(--action-primary)',
+                              border: '1px solid var(--action-primary)',
                               borderRadius: 6,
                               padding: '3px 8px',
-                              color: '#ffffff',
+                              color: 'var(--action-ink)',
                               fontSize: 10.5,
                               fontWeight: 500,
                               cursor: 'pointer',
@@ -3126,8 +3075,8 @@ export function FreeLLMAssistant({
                         value={voiceSpeed}
                         onChange={e => saveVoiceSettings(selectedVoiceProvider, selectedVoiceId, Number(e.target.value) || 1.0)}
                         style={{
-                          background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.18)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
                           padding: '4px 6px',
@@ -3151,11 +3100,11 @@ export function FreeLLMAssistant({
                             aria-label="Control voice preview playback"
                             onClick={speechState.status === 'playing' ? pauseSpeechPlayback : resumeSpeechPlayback}
                             style={{
-                              background: 'rgba(255, 255, 255, 0.15)',
-                              border: '1px solid rgba(255, 255, 255, 0.3)',
+                              background: 'var(--action-primary)',
+                              border: '1px solid var(--action-primary)',
                               borderRadius: 6,
                               padding: '4px 8px',
-                              color: '#ffffff',
+                              color: 'var(--action-ink)',
                               fontSize: 11,
                               cursor: 'pointer',
                               display: 'flex',
@@ -3191,11 +3140,11 @@ export function FreeLLMAssistant({
                           onClick={() => void playSpeech('Hello! This is a preview of your NightPlanner neural voice assistant.', 'voice-settings-test')}
                           disabled={speechState.status === 'loading'}
                           style={{
-                            background: 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.3)',
+                            background: 'var(--action-primary)',
+                            border: '1px solid var(--action-primary)',
                             borderRadius: 6,
                             padding: '4px 10px',
-                            color: '#ffffff',
+                            color: 'var(--action-ink)',
                             fontSize: 11,
                             fontWeight: 500,
                             cursor: speechState.status === 'loading' ? 'wait' : 'pointer',
@@ -3229,8 +3178,8 @@ export function FreeLLMAssistant({
                         style={{
                           padding: '8px 10px',
                           borderRadius: 8,
-                          background: isConfigured ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.05)',
-                          border: '1px solid ' + (isConfigured ? 'rgba(255, 255, 255, 0.3)' : 'rgba(255, 255, 255, 0.15)'),
+                          background: isConfigured ? 'var(--sage-bg)' : 'var(--action-primary-soft)',
+                          border: '1px solid ' + (isConfigured ? 'var(--sage-border-strong)' : 'var(--action-primary-border)'),
                           fontSize: 11,
                           display: 'flex',
                           flexDirection: 'column',
@@ -3238,7 +3187,7 @@ export function FreeLLMAssistant({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <strong style={{ color: isConfigured ? '#ffffff' : '#d4d4d8' }}>
+                          <strong style={{ color: isConfigured ? 'var(--sage-text)' : 'var(--action-primary-text)' }}>
                             {isConfigured ? `✓ ${currentProv?.name || 'Provider'} Active` : `⚠️ ${currentProv?.name || 'Provider'} Not Configured`}
                           </strong>
                           <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
@@ -3249,19 +3198,19 @@ export function FreeLLMAssistant({
                           {currentProv?.freeTierNote}
                         </span>
                         {currentProv?.setupDocs && !isConfigured && (
-                          <span style={{ color: '#d4d4d8', fontSize: 10.5, marginTop: 2 }}>
+                          <span style={{ color: 'var(--action-primary-text)', fontSize: 10.5, marginTop: 2 }}>
                             {currentProv.setupDocs}
                           </span>
                         )}
 
                         {/* ElevenLabs Key Rotation Pool Telemetry */}
                         {currentProv?.id === 'elevenlabs' && currentProv?.keyPool && (
-                          <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                          <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--sage-border)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                               <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 10.5 }}>
                                 Key Rotation Pool ({currentProv.keyPool.activeKeys}/{currentProv.keyPool.totalKeys} Active)
                               </span>
-                              <span style={{ fontSize: 10, color: currentProv.keyPool.exhaustedKeys > 0 ? '#a1a1aa' : '#ffffff' }}>
+                              <span style={{ fontSize: 10, color: currentProv.keyPool.exhaustedKeys > 0 ? 'var(--action-primary-text)' : 'var(--sage-text)' }}>
                                 {currentProv.keyPool.exhaustedKeys > 0
                                   ? `${currentProv.keyPool.exhaustedKeys} in cooldown`
                                   : 'All keys available'}
@@ -3272,10 +3221,10 @@ export function FreeLLMAssistant({
                                 {currentProv.keyPool.keys.map((k: any) => {
                                   const isKeyActive = k.status === 'active';
                                   const statusColor = isKeyActive
-                                    ? '#ffffff'
+                                    ? 'var(--sage-text)'
                                     : k.status === 'rate_limited'
-                                    ? '#d4d4d8'
-                                    : '#a1a1aa';
+                                    ? 'var(--text-secondary)'
+                                    : 'var(--action-primary-text)';
                                   return (
                                     <div
                                       key={k.index}
@@ -3283,7 +3232,8 @@ export function FreeLLMAssistant({
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'space-between',
-                                        background: 'rgba(0, 0, 0, 0.15)',
+                                        background: 'var(--surface)',
+                                        border: '1px solid var(--sage-border)',
                                         padding: '2px 6px',
                                         borderRadius: 4,
                                         fontSize: 10,
@@ -3334,10 +3284,10 @@ export function FreeLLMAssistant({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      background: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.04)',
+                      background: 'var(--sage-bg)',
                       padding: '8px 10px',
                       borderRadius: 8,
-                      border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)'),
+                      border: '1px solid var(--sage-border)',
                     }}
                   >
                     <div>
@@ -3364,7 +3314,7 @@ export function FreeLLMAssistant({
                             wakeWordManagerRef.current?.disable();
                           }
                         }}
-                        style={{ width: 18, height: 18, accentColor: '#ffffff', cursor: 'pointer' }}
+                        style={{ width: 18, height: 18, accentColor: 'var(--action-primary)', cursor: 'pointer' }}
                       />
                     </label>
                   </div>
@@ -3384,7 +3334,7 @@ export function FreeLLMAssistant({
                         style={{
                           background: 'none',
                           border: 'none',
-                          color: '#ffffff',
+                          color: 'var(--action-primary-text)',
                           fontSize: 10.5,
                           cursor: 'pointer',
                           padding: 0,
@@ -3400,12 +3350,12 @@ export function FreeLLMAssistant({
                         <span
                           key={word}
                           style={{
-                            background: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)',
-                            border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.15)'),
+                            background: 'var(--sage-surface)',
+                            border: '1px solid var(--sage-border)',
                             borderRadius: 16,
                             padding: '3px 8px',
                             fontSize: 11,
-                            color: isDark ? '#ffffff' : '#000000',
+                            color: 'var(--sage-text)',
                             display: 'flex',
                             alignItems: 'center',
                             gap: 4,
@@ -3458,8 +3408,8 @@ export function FreeLLMAssistant({
                         placeholder="Add new wake alias (e.g. 'assistant')..."
                         style={{
                           flex: 1,
-                          background: isDark ? 'rgba(0, 0, 0, 0.4)' : '#ffffff',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.18)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
                           padding: '5px 8px',
@@ -3479,11 +3429,11 @@ export function FreeLLMAssistant({
                           }
                         }}
                         style={{
-                          background: 'rgba(255, 255, 255, 0.15)',
-                          border: '1px solid rgba(255, 255, 255, 0.3)',
+                          background: 'var(--action-primary)',
+                          border: '1px solid var(--action-primary)',
                           borderRadius: 6,
                           padding: '4px 10px',
-                          color: '#ffffff',
+                          color: 'var(--action-ink)',
                           fontSize: 11,
                           fontWeight: 600,
                           cursor: 'pointer',
@@ -3501,7 +3451,8 @@ export function FreeLLMAssistant({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        background: isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.03)',
+                        background: 'var(--sage-bg)',
+                        border: '1px solid var(--sage-border)',
                         padding: '6px 10px',
                         borderRadius: 6,
                       }}
@@ -3524,7 +3475,7 @@ export function FreeLLMAssistant({
                             localStorage.setItem(STORAGE_KEY_VOICE_REPLIES, String(val));
                           } catch {}
                         }}
-                        style={{ width: 16, height: 16, accentColor: '#ffffff', cursor: 'pointer' }}
+                        style={{ width: 16, height: 16, accentColor: 'var(--action-primary)', cursor: 'pointer' }}
                       />
                     </div>
 
@@ -3533,7 +3484,8 @@ export function FreeLLMAssistant({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        background: isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.03)',
+                        background: 'var(--sage-bg)',
+                        border: '1px solid var(--sage-border)',
                         padding: '6px 10px',
                         borderRadius: 6,
                       }}
@@ -3556,7 +3508,7 @@ export function FreeLLMAssistant({
                             localStorage.setItem(STORAGE_KEY_WAKE_CHIME, String(val));
                           } catch {}
                         }}
-                        style={{ width: 16, height: 16, accentColor: '#ffffff', cursor: 'pointer' }}
+                        style={{ width: 16, height: 16, accentColor: 'var(--action-primary)', cursor: 'pointer' }}
                       />
                     </div>
                   </div>
@@ -3569,7 +3521,8 @@ export function FreeLLMAssistant({
                       justifyContent: 'space-between',
                       padding: '8px 10px',
                       borderRadius: 6,
-                      background: isDark ? 'rgba(0, 0, 0, 0.2)' : 'rgba(15, 23, 42, 0.04)',
+                      background: 'var(--surface)',
+                      border: '1px solid var(--surface-border)',
                       fontSize: 11,
                     }}
                   >
@@ -3580,11 +3533,11 @@ export function FreeLLMAssistant({
                       type="button"
                       onClick={() => wakeWordManagerRef.current?.playWakeChime()}
                       style={{
-                        background: 'rgba(255, 255, 255, 0.1)',
-                        border: '1px solid rgba(255, 255, 255, 0.2)',
+                        background: 'var(--action-primary)',
+                        border: '1px solid var(--action-primary)',
                         borderRadius: 4,
                         padding: '3px 8px',
-                        color: '#ffffff',
+                        color: 'var(--action-ink)',
                         fontSize: 10.5,
                         cursor: 'pointer',
                       }}
@@ -3602,8 +3555,8 @@ export function FreeLLMAssistant({
         style={{
           display: 'flex',
           flexDirection: 'column',
-          background: isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.03)',
-          borderBottom: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)'),
+          background: 'var(--sage-bg)',
+          borderBottom: '1px solid var(--sage-border)',
         }}
       >
         <div
@@ -3617,7 +3570,7 @@ export function FreeLLMAssistant({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 64 }}>
-            <Bot style={{ width: 13, height: 13, color: '#ffffff' }} />
+            <Bot style={{ width: 13, height: 13, color: 'var(--sage-text)' }} />
             <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Model:</span>
           </div>
 
@@ -3633,8 +3586,8 @@ export function FreeLLMAssistant({
                   autoFocus
                   style={{
                     width: '100%',
-                    background: isDark ? 'rgba(0, 0, 0, 0.4)' : '#ffffff',
-                    border: '1px solid rgba(255, 255, 255, 0.3)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--sage-border-strong)',
                     color: 'var(--text-primary)',
                     borderRadius: 6,
                     padding: '2px 6px',
@@ -3665,8 +3618,8 @@ export function FreeLLMAssistant({
                 onClick={() => setShowModelSearch(true)}
                 title="Filter configured ready models from your FreeLLMAPI"
                 style={{
-                  background: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)',
-                  border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.1)'),
+                  background: 'var(--surface)',
+                  border: '1px solid var(--surface-border)',
                   borderRadius: 6,
                   padding: '3px 6px',
                   color: 'var(--text-secondary)',
@@ -3686,8 +3639,8 @@ export function FreeLLMAssistant({
               value={selectedModel}
               onChange={e => handleModelChange(e.target.value)}
               style={{
-                background: isDark ? 'rgba(20, 20, 20, 0.95)' : '#ffffff',
-                border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.3)' : 'rgba(0, 0, 0, 0.3)'),
+                background: 'var(--surface)',
+                border: '1px solid var(--sage-border-strong)',
                 color: 'var(--text-primary)',
                 fontSize: 12,
                 borderRadius: 8,
@@ -3698,7 +3651,7 @@ export function FreeLLMAssistant({
               }}
             >
               <optgroup label="⚡ Automatic Switching (Playground Mode)">
-                <option value="auto" style={{ background: isDark ? '#171717' : '#ffffff', color: isDark ? '#ffffff' : '#000000' }}>
+                <option value="auto" style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>
                   ⚡ Auto (Smart Switch — Configured Models)
                 </option>
               </optgroup>
@@ -3712,7 +3665,7 @@ export function FreeLLMAssistant({
                       m.provider.toLowerCase().includes(modelSearch.toLowerCase())
                     )
                     .map(m => (
-                      <option key={m.id} value={m.id} style={{ background: isDark ? '#171717' : '#ffffff', color: isDark ? '#ffffff' : '#000000' }}>
+                      <option key={m.id} value={m.id} style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>
                         {m.name} ({m.provider})
                       </option>
                     ))}
@@ -3720,7 +3673,7 @@ export function FreeLLMAssistant({
               ) : catalogModels.length > 0 ? (
                 <optgroup label={`✅ Configured Ready Models (${catalogModels.length})`}>
                   {catalogModels.map(m => (
-                    <option key={m.id} value={m.id} style={{ background: isDark ? '#171717' : '#ffffff', color: isDark ? '#ffffff' : '#000000' }}>
+                    <option key={m.id} value={m.id} style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>
                       {m.name} ({m.provider})
                     </option>
                   ))}
@@ -3745,7 +3698,7 @@ export function FreeLLMAssistant({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '3px 14px 5px',
-                background: isDark ? 'rgba(0, 0, 0, 0.2)' : 'rgba(15, 23, 42, 0.04)',
+                background: 'var(--sage-surface)',
                 fontSize: 10,
                 color: 'var(--text-secondary)',
                 gap: 6,
@@ -3753,13 +3706,13 @@ export function FreeLLMAssistant({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ color: isDark ? '#ffffff' : '#000000', fontWeight: 600 }}>
+                <span style={{ color: 'var(--sage-text)', fontWeight: 600 }}>
                   {selectedModel === 'auto'
                     ? `FreeLLM Auto Router (${catalogModels.length} ready models)`
                     : activeModelObj?.provider || 'FreeLLM Gateway'}
                 </span>
                 {activeModelObj?.contextWindow && (
-                  <span style={{ background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)', color: 'var(--text-secondary)', padding: '1px 5px', borderRadius: 4, fontSize: 9 }}>
+                  <span style={{ background: 'var(--surface)', border: '1px solid var(--sage-border)', color: 'var(--text-secondary)', padding: '1px 5px', borderRadius: 4, fontSize: 9 }}>
                     {activeModelObj.contextWindow >= 1000000
                       ? `${Math.round(activeModelObj.contextWindow / 1000000)}M ctx`
                       : `${Math.round(activeModelObj.contextWindow / 1000)}K ctx`}
@@ -3775,9 +3728,9 @@ export function FreeLLMAssistant({
                       fontSize: 9,
                       padding: '1px 5px',
                       borderRadius: 4,
-                      background: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)',
-                      color: isDark ? '#ffffff' : '#000000',
-                      border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.15)'),
+                      background: 'var(--surface)',
+                      color: 'var(--sage-text)',
+                      border: '1px solid var(--sage-border)',
                       textTransform: 'capitalize',
                     }}
                   >
@@ -3798,9 +3751,9 @@ export function FreeLLMAssistant({
                     marginTop: 2,
                     padding: '2px 6px',
                     borderRadius: 4,
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                    color: '#ffffff',
+                    background: 'var(--action-primary-soft)',
+                    border: '1px solid var(--action-primary-border)',
+                    color: 'var(--action-primary-text)',
                     fontSize: 10,
                     display: 'flex',
                     alignItems: 'center',
@@ -3821,23 +3774,22 @@ export function FreeLLMAssistant({
         <div
           style={{
             padding: '10px 14px',
-            background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.2)',
+            background: 'var(--sage-bg)',
+            borderBottom: '1px solid var(--sage-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 12,
             fontSize: 12,
-            backdropFilter: 'blur(10px)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-            <AlertTriangle style={{ width: 16, height: 16, color: '#ffffff', flexShrink: 0 }} />
+            <AlertTriangle style={{ width: 16, height: 16, color: 'var(--action-primary-text)', flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 600, color: isDark ? '#ffffff' : '#000000', fontSize: 12 }}>
+              <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 12 }}>
                 {pendingConfirmation.confirmationPrompt || 'Confirmation Required'}
               </div>
-              <div style={{ fontSize: 11, color: isDark ? '#d4d4d8' : '#52525b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {pendingConfirmation.targetTitle ? `Target: "${pendingConfirmation.targetTitle}"` : pendingConfirmation.message}
               </div>
             </div>
@@ -3846,8 +3798,8 @@ export function FreeLLMAssistant({
             <button
               onClick={() => handleConfirmAction(false)}
               style={{
-                background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)',
-                border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(15, 23, 42, 0.15)'),
+                background: 'var(--surface)',
+                border: '1px solid var(--surface-border)',
                 borderRadius: 6,
                 padding: '4px 10px',
                 color: 'var(--text-secondary)',
@@ -3860,11 +3812,11 @@ export function FreeLLMAssistant({
             <button
               onClick={() => handleConfirmAction(true)}
               style={{
-                background: '#ffffff',
+                background: 'var(--action-primary)',
                 border: 'none',
                 borderRadius: 6,
                 padding: '4px 12px',
-                color: '#000000',
+                color: 'var(--action-ink)',
                 fontWeight: 600,
                 cursor: 'pointer',
                 fontSize: 11,
@@ -3881,8 +3833,8 @@ export function FreeLLMAssistant({
         <div
           style={{
             padding: '5px 12px',
-            background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
-            borderBottom: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.1)'),
+            background: 'var(--sage-bg)',
+            borderBottom: '1px solid var(--sage-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -3896,12 +3848,11 @@ export function FreeLLMAssistant({
                 width: 7,
                 height: 7,
                 borderRadius: '50%',
-                background: '#ffffff',
-                boxShadow: '0 0 6px currentColor',
+                background: 'var(--action-primary)',
                 animation: 'pulse 1.8s infinite',
               }}
             />
-            <span style={{ fontWeight: 600, color: isDark ? '#ffffff' : '#000000', flexShrink: 0 }}>
+            <span style={{ fontWeight: 600, color: 'var(--sage-text)', flexShrink: 0 }}>
               {voiceLifecycleState === 'listening_wake_word'
                 ? `Listening for "${wakeWordsList[0] || 'Sami'}"`
                 : voiceLifecycleState === 'listening_command'
@@ -3957,8 +3908,8 @@ export function FreeLLMAssistant({
         <div
           style={{
             padding: '16px 20px',
-            background: isDark ? 'rgba(15, 15, 15, 0.98)' : 'rgba(250, 250, 250, 0.98)',
-            borderBottom: '1px solid var(--v-glass-border-subtle)',
+            background: 'var(--sage-bg)',
+            borderBottom: '1px solid var(--sage-border)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -3975,13 +3926,11 @@ export function FreeLLMAssistant({
               borderRadius: '50%',
               background:
                 voiceModeStatus === 'speaking'
-                  ? 'radial-gradient(circle, #ffffff 0%, #71717a 70%, #27272a 100%)'
+                  ? 'var(--sage-accent)'
                   : isMicMuted
-                  ? 'radial-gradient(circle, #71717a 0%, #27272a 100%)'
-                  : 'radial-gradient(circle, #ffffff 0%, #71717a 60%, #18181b 100%)',
-              boxShadow: isMicMuted
-                ? '0 0 10px rgba(255, 255, 255, 0.1)'
-                : '0 0 35px rgba(255, 255, 255, 0.4)',
+                  ? 'var(--text-muted)'
+                  : 'var(--action-primary)',
+              boxShadow: 'var(--shadow-card)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -3989,11 +3938,11 @@ export function FreeLLMAssistant({
               transition: 'all 0.3s ease',
             }}
           >
-            <Radio style={{ width: 30, height: 30, color: '#ffffff' }} />
+            <Radio style={{ width: 30, height: 30, color: 'var(--action-ink)' }} />
           </div>
 
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#f1f5f9' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--sage-text)' }}>
               {isMicMuted
                 ? 'Microphone Muted'
                 : voiceModeStatus === 'speaking'
@@ -4004,7 +3953,7 @@ export function FreeLLMAssistant({
                 ? 'Listening for your voice...'
                 : 'Voice Mode Ready'}
             </div>
-            <div style={{ fontSize: 11, color: '#d4d4d8', marginTop: 2, maxWidth: 360, fontStyle: 'italic' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, maxWidth: 360, fontStyle: 'italic' }}>
               {dictationInterim || voiceSubtitle}
             </div>
           </div>
@@ -4017,11 +3966,11 @@ export function FreeLLMAssistant({
                 setIsMicMuted(muted);
               }}
               style={{
-                background: isMicMuted ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)',
-                border: isMicMuted ? '1px solid #ffffff' : '1px solid rgba(255, 255, 255, 0.2)',
+                background: isMicMuted ? 'var(--action-primary)' : 'var(--surface)',
+                border: isMicMuted ? '1px solid var(--action-primary)' : '1px solid var(--surface-border)',
                 borderRadius: 20,
                 padding: '6px 14px',
-                color: isMicMuted ? '#ffffff' : '#ffffff',
+                color: isMicMuted ? 'var(--action-ink)' : 'var(--text-primary)',
                 fontSize: 12,
                 cursor: 'pointer',
                 display: 'flex',
@@ -4043,11 +3992,11 @@ export function FreeLLMAssistant({
                 setVoiceModeStatus(isVoiceModeActive ? 'listening' : 'idle');
               }}
               style={{
-                background: 'rgba(255, 255, 255, 0.1)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
+                background: 'var(--surface)',
+                border: '1px solid var(--surface-border)',
                 borderRadius: 20,
                 padding: '6px 14px',
-                color: '#ffffff',
+                color: 'var(--text-primary)',
                 fontSize: 12,
                 cursor: 'pointer',
                 display: 'flex',
@@ -4063,11 +4012,11 @@ export function FreeLLMAssistant({
             <button
               onClick={toggleVoiceMode}
               style={{
-                background: 'rgba(255, 255, 255, 0.15)',
-                border: '1px solid rgba(255, 255, 255, 0.3)',
+                background: 'var(--action-primary)',
+                border: '1px solid var(--action-primary)',
                 borderRadius: 20,
                 padding: '6px 14px',
-                color: '#ffffff',
+                color: 'var(--action-ink)',
                 fontSize: 12,
                 cursor: 'pointer',
               }}
@@ -4110,7 +4059,7 @@ export function FreeLLMAssistant({
                   alignItems: 'center',
                   gap: 6,
                   fontSize: 11,
-                  color: isUser ? (isDark ? '#d4d4d8' : '#71717a') : '#ffffff',
+                  color: isUser ? 'var(--action-primary-text)' : 'var(--sage-text)',
                   padding: '0 4px',
                 }}
               >
@@ -4131,24 +4080,16 @@ export function FreeLLMAssistant({
                   padding: '10px 14px',
                   borderRadius: isUser ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
                   background: isUser
-                    ? (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.12)')
-                    : isDark
-                    ? 'rgba(255, 255, 255, 0.05)'
-                    : 'rgba(255, 255, 255, 0.95)',
+                    ? 'var(--action-primary)'
+                    : 'var(--sage-bg)',
                   border: isUser
-                    ? '1px solid rgba(255, 255, 255, 0.35)'
-                    : isDark
-                    ? '1px solid rgba(255, 255, 255, 0.1)'
-                    : '1px solid rgba(15, 23, 42, 0.1)',
-                  color: isUser ? '#ffffff' : 'var(--text-primary)',
+                    ? '1px solid var(--action-primary)'
+                    : '1px solid var(--sage-border)',
+                  color: isUser ? 'var(--action-ink)' : 'var(--text-primary)',
                   fontSize: 13,
                   lineHeight: 1.55,
                   wordBreak: 'break-word',
-                  boxShadow: isUser
-                    ? '0 4px 14px rgba(255, 255, 255, 0.1)'
-                    : isDark
-                    ? '0 4px 14px rgba(0, 0, 0, 0.25)'
-                    : '0 2px 10px rgba(0, 0, 0, 0.06)',
+                  boxShadow: 'var(--shadow-card)',
                 }}
               >
                 {/* 1. Attached Files (if any) */}
@@ -4158,8 +4099,8 @@ export function FreeLLMAssistant({
                       <div
                         key={att.id}
                         style={{
-                          background: isDark ? 'rgba(0, 0, 0, 0.35)' : 'rgba(15, 23, 42, 0.05)',
-                          border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(15, 23, 42, 0.1)'),
+                          background: 'var(--surface)',
+                          border: '1px solid var(--sage-border)',
                           borderRadius: 8,
                           padding: '4px 8px',
                           display: 'flex',
@@ -4177,11 +4118,11 @@ export function FreeLLMAssistant({
                             style={{ width: 28, height: 28, borderRadius: 4, objectFit: 'cover', cursor: 'pointer' }}
                           />
                         ) : att.type.startsWith('audio/') ? (
-                          <Music style={{ width: 14, height: 14, color: '#ffffff' }} />
+                          <Music style={{ width: 14, height: 14, color: 'var(--sage-text)' }} />
                         ) : att.type.startsWith('video/') ? (
-                          <VideoIcon style={{ width: 14, height: 14, color: '#ffffff' }} />
+                          <VideoIcon style={{ width: 14, height: 14, color: 'var(--sage-text)' }} />
                         ) : (
-                          <FileText style={{ width: 14, height: 14, color: '#ffffff' }} />
+                          <FileText style={{ width: 14, height: 14, color: 'var(--sage-text)' }} />
                         )}
                         <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {att.name}
@@ -4207,8 +4148,8 @@ export function FreeLLMAssistant({
                       marginTop: 10,
                       borderRadius: 12,
                       overflow: 'hidden',
-                      background: 'rgba(0, 0, 0, 0.4)',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
+                      background: 'var(--sage-bg)',
+                      border: '1px solid var(--sage-border)',
                     }}
                   >
                     <div style={{ position: 'relative' }}>
@@ -4247,11 +4188,11 @@ export function FreeLLMAssistant({
                           }
                           title="Zoom In"
                           style={{
-                            background: 'rgba(0, 0, 0, 0.7)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            background: 'var(--action-primary)',
+                            border: '1px solid var(--action-primary)',
                             borderRadius: 6,
                             padding: 5,
-                            color: '#ffffff',
+                            color: 'var(--action-ink)',
                             cursor: 'pointer',
                           }}
                         >
@@ -4264,11 +4205,11 @@ export function FreeLLMAssistant({
                           rel="noreferrer"
                           title="Download Image"
                           style={{
-                            background: 'rgba(0, 0, 0, 0.7)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            background: 'var(--action-primary)',
+                            border: '1px solid var(--action-primary)',
                             borderRadius: 6,
                             padding: 5,
-                            color: '#ffffff',
+                            color: 'var(--action-ink)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -4288,8 +4229,8 @@ export function FreeLLMAssistant({
                       marginTop: 10,
                       borderRadius: 12,
                       overflow: 'hidden',
-                      background: 'rgba(0, 0, 0, 0.4)',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
+                      background: 'var(--sage-bg)',
+                      border: '1px solid var(--sage-border)',
                     }}
                   >
                     <video
@@ -4299,7 +4240,7 @@ export function FreeLLMAssistant({
                         width: '100%',
                         maxHeight: 280,
                         display: 'block',
-                        background: '#000',
+                        background: 'var(--sage-surface)',
                       }}
                     />
                     <div
@@ -4318,7 +4259,7 @@ export function FreeLLMAssistant({
                         download={`video-${Date.now()}.mp4`}
                         target="_blank"
                         rel="noreferrer"
-                        style={{ color: '#ffffff', textDecoration: 'underline' }}
+                        style={{ color: 'var(--action-primary-text)', textDecoration: 'underline', fontWeight: 600 }}
                       >
                         Download Video
                       </a>
@@ -4341,13 +4282,13 @@ export function FreeLLMAssistant({
                         fontWeight: 500,
                         padding: '2px 8px',
                         borderRadius: 12,
-                        background: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.06)',
-                        border: isDark ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(0, 0, 0, 0.15)',
-                        color: isDark ? '#ffffff' : '#000000',
+                        background: 'var(--sage-bg)',
+                        border: '1px solid var(--sage-border)',
+                        color: 'var(--sage-text)',
                         letterSpacing: '0.01em',
                       }}
                     >
-                      <span style={{ color: isDark ? '#ffffff' : '#000000', fontSize: 10 }}>✦</span>
+                      <span style={{ color: 'var(--sage-text)', fontSize: 10 }}>✦</span>
                       <span>{msg.model || selectedModel}</span>
                       {msg.provider && (
                         <span style={{ opacity: 0.7 }}>
@@ -4371,7 +4312,7 @@ export function FreeLLMAssistant({
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: copiedId === msg.id ? '#ffffff' : 'var(--text-muted)',
+                      color: copiedId === msg.id ? 'var(--sage-text)' : 'var(--text-muted)',
                       fontSize: 11,
                       cursor: 'pointer',
                       display: 'flex',
@@ -4420,7 +4361,7 @@ export function FreeLLMAssistant({
                         alignItems: 'center',
                         gap: 4,
                         fontSize: 11,
-                        color: '#ffffff',
+                        color: 'var(--sage-text)',
                         padding: '2px 4px',
                       }}
                     >
@@ -4435,10 +4376,10 @@ export function FreeLLMAssistant({
                           onClick={pauseSpeechPlayback}
                           title="Pause voice reading"
                           style={{
-                            background: 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            background: 'var(--action-primary)',
+                            border: '1px solid var(--action-primary)',
                             borderRadius: 6,
-                            color: '#ffffff',
+                            color: 'var(--action-ink)',
                             fontSize: 11,
                             cursor: 'pointer',
                             display: 'flex',
@@ -4455,10 +4396,10 @@ export function FreeLLMAssistant({
                           onClick={resumeSpeechPlayback}
                           title="Resume voice reading"
                           style={{
-                            background: 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            background: 'var(--action-primary)',
+                            border: '1px solid var(--action-primary)',
                             borderRadius: 6,
-                            color: '#ffffff',
+                            color: 'var(--action-ink)',
                             fontSize: 11,
                             cursor: 'pointer',
                             display: 'flex',
@@ -4525,9 +4466,9 @@ export function FreeLLMAssistant({
                         gap: 6,
                         flexWrap: 'wrap',
                         fontSize: 10.5,
-                        color: '#ffffff',
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        border: '1px solid rgba(255, 255, 255, 0.2)',
+                        color: 'var(--sage-text)',
+                        background: 'var(--sage-bg)',
+                        border: '1px solid var(--sage-border)',
                         borderRadius: 6,
                         padding: '3px 8px',
                         width: '100%',
@@ -4542,11 +4483,11 @@ export function FreeLLMAssistant({
                         onClick={() => void playSpeech(msg.content, msg.id, true)}
                         title="Switch to system browser voice"
                         style={{
-                          background: 'rgba(255, 255, 255, 0.15)',
+                          background: 'var(--action-primary)',
                           border: 'none',
                           borderRadius: 4,
                           padding: '1px 6px',
-                          color: '#ffffff',
+                          color: 'var(--action-ink)',
                           fontSize: 10,
                           cursor: 'pointer',
                         }}
@@ -4565,9 +4506,9 @@ export function FreeLLMAssistant({
                         gap: 6,
                         flexWrap: 'wrap',
                         fontSize: 11,
-                        color: '#ffffff',
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        border: '1px solid rgba(255, 255, 255, 0.2)',
+                        color: 'var(--action-primary-text)',
+                        background: 'var(--action-primary-soft)',
+                        border: '1px solid var(--action-primary-border)',
                         borderRadius: 6,
                         padding: '4px 8px',
                         width: '100%',
@@ -4580,11 +4521,11 @@ export function FreeLLMAssistant({
                         type="button"
                         onClick={() => void playSpeech(msg.content, msg.id)}
                         style={{
-                          background: 'rgba(255, 255, 255, 0.15)',
+                          background: 'var(--action-primary)',
                           border: 'none',
                           borderRadius: 4,
                           padding: '2px 6px',
-                          color: '#ffffff',
+                          color: 'var(--action-ink)',
                           fontSize: 10.5,
                           fontWeight: 600,
                           cursor: 'pointer',
@@ -4598,8 +4539,8 @@ export function FreeLLMAssistant({
                           onClick={() => void playSpeech(msg.content, msg.id, true)}
                           title="Speak using system browser voice"
                           style={{
-                            background: 'transparent',
-                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                            background: 'var(--surface)',
+                            border: '1px solid var(--surface-border)',
                             borderRadius: 4,
                             padding: '2px 6px',
                             color: 'var(--text-secondary)',
@@ -4628,9 +4569,9 @@ export function FreeLLMAssistant({
                         }}
                         title="Retry this request"
                         style={{
-                          background: 'rgba(255, 255, 255, 0.1)',
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
-                          color: '#ffffff',
+                          background: 'var(--action-primary)',
+                          border: '1px solid var(--action-primary)',
+                          color: 'var(--action-ink)',
                           fontSize: 11,
                           cursor: 'pointer',
                           display: 'flex',
@@ -4652,8 +4593,8 @@ export function FreeLLMAssistant({
                         }}
                         title="Edit original prompt"
                         style={{
-                          background: 'var(--v-glass-bg-subtle)',
-                          border: '1px solid var(--v-glass-border-subtle)',
+                          background: 'var(--surface)',
+                          border: '1px solid var(--surface-border)',
                           color: 'var(--text-secondary)',
                           fontSize: 11,
                           cursor: 'pointer',
@@ -4696,23 +4637,23 @@ export function FreeLLMAssistant({
                     }
                   }}
                   style={{
-                    background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.85)',
-                    border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.12)'),
+                    background: 'var(--sage-bg)',
+                    border: '1px solid var(--sage-border)',
                     borderRadius: 12,
                     padding: '5px 10px',
                     fontSize: 11,
-                    color: 'var(--text-primary)',
+                    color: 'var(--sage-text)',
                     cursor: 'pointer',
                     textAlign: 'left',
                     transition: 'all 0.15s ease',
                   }}
                   onMouseEnter={e => {
-                    e.currentTarget.style.background = isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.3)';
+                    e.currentTarget.style.background = 'var(--action-primary-soft)';
+                    e.currentTarget.style.borderColor = 'var(--action-primary-border-strong)';
                   }}
                   onMouseLeave={e => {
-                    e.currentTarget.style.background = isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.85)';
-                    e.currentTarget.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.12)';
+                    e.currentTarget.style.background = 'var(--sage-bg)';
+                    e.currentTarget.style.borderColor = 'var(--sage-border)';
                   }}
                 >
                   {prompt}
@@ -4733,16 +4674,14 @@ export function FreeLLMAssistant({
               gap: 10,
               padding: '8px 14px',
               borderRadius: 16,
-              background: 'var(--v-glass-bg-subtle)',
-              border: '1px solid var(--v-glass-border)',
-              backdropFilter: 'blur(16px)',
-              WebkitBackdropFilter: 'blur(16px)',
+              background: 'var(--sage-bg)',
+              border: '1px solid var(--sage-border)',
               alignSelf: 'flex-start',
               color: 'var(--text-primary)',
               fontSize: 12,
               marginTop: 4,
               marginBottom: 4,
-              boxShadow: 'var(--v-shadow-glass)',
+              boxShadow: 'var(--shadow-card)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -4766,8 +4705,7 @@ export function FreeLLMAssistant({
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.85)',
-            backdropFilter: 'blur(10px)',
+            background: 'rgba(24, 32, 25, 0.42)',
             zIndex: 100,
             display: 'flex',
             alignItems: 'center',
@@ -4777,13 +4715,14 @@ export function FreeLLMAssistant({
         >
           <div
             onClick={e => e.stopPropagation()}
+            className="sage-media-frame"
             style={{
               position: 'relative',
               maxWidth: '90vw',
               maxHeight: '90vh',
               borderRadius: 16,
               overflow: 'hidden',
-              boxShadow: '0 25px 60px rgba(0, 0, 0, 0.9)',
+              boxShadow: 'var(--shadow-spatial)',
             }}
           >
             <img
@@ -4802,15 +4741,15 @@ export function FreeLLMAssistant({
                 position: 'absolute',
                 top: 12,
                 right: 12,
-                background: 'rgba(0, 0, 0, 0.75)',
-                border: '1px solid rgba(255, 255, 255, 0.3)',
+                background: 'var(--action-primary)',
+                border: '1px solid var(--action-primary)',
                 borderRadius: '50%',
                 width: 32,
                 height: 32,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#fff',
+                color: 'var(--action-ink)',
                 cursor: 'pointer',
               }}
             >
@@ -4828,8 +4767,8 @@ export function FreeLLMAssistant({
           gap: 6,
           overflowX: 'auto',
           whiteSpace: 'nowrap',
-          borderTop: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(15, 23, 42, 0.08)'),
-          background: isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(255, 255, 255, 0.6)',
+          borderTop: '1px solid var(--sage-border)',
+          background: 'var(--sage-bg)',
         }}
       >
         <button
@@ -4838,16 +4777,16 @@ export function FreeLLMAssistant({
             fontSize: 11,
             padding: '4px 9px',
             borderRadius: 10,
-            background: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)',
-            border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(15, 23, 42, 0.12)'),
-            color: 'var(--text-primary)',
+            background: 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: 'var(--action-primary-text)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: 4,
           }}
         >
-          <Paperclip style={{ width: 12, height: 12, color: 'var(--text-secondary)' }} />
+          <Paperclip style={{ width: 12, height: 12 }} />
           Attach Files
         </button>
 
@@ -4861,9 +4800,9 @@ export function FreeLLMAssistant({
             fontSize: 11,
             padding: '4px 9px',
             borderRadius: 10,
-            background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-            border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.15)'),
-            color: isDark ? '#ffffff' : '#000000',
+            background: 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: 'var(--action-primary-text)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -4884,9 +4823,9 @@ export function FreeLLMAssistant({
             fontSize: 11,
             padding: '4px 9px',
             borderRadius: 10,
-            background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-            border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.15)'),
-            color: isDark ? '#ffffff' : '#000000',
+            background: 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: 'var(--action-primary-text)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -4903,9 +4842,9 @@ export function FreeLLMAssistant({
             fontSize: 11,
             padding: '4px 9px',
             borderRadius: 10,
-            background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-            border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.15)'),
-            color: isDark ? '#ffffff' : '#000000',
+            background: 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: 'var(--action-primary-text)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -4925,26 +4864,26 @@ export function FreeLLMAssistant({
             display: 'flex',
             flexWrap: 'wrap',
             gap: 6,
-            background: isDark ? 'rgba(10, 10, 10, 0.95)' : 'rgba(245, 245, 245, 0.95)',
-            borderTop: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)'),
+            background: 'var(--surface-elevated)',
+            borderTop: '1px solid var(--surface-border)',
           }}
         >
           {attachments.map(att => (
             <div
               key={att.id}
               style={{
-                background: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.06)',
-                border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.15)'),
+                background: 'var(--sage-bg)',
+                border: '1px solid var(--sage-border)',
                 borderRadius: 8,
                 padding: '3px 8px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
                 fontSize: 11,
-                color: 'var(--text-primary)',
+                color: 'var(--sage-text)',
               }}
             >
-              <FileText style={{ width: 12, height: 12, color: isDark ? '#ffffff' : '#000000' }} />
+              <FileText style={{ width: 12, height: 12, color: 'var(--sage-text)' }} />
               <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {att.name}
               </span>
@@ -4970,8 +4909,8 @@ export function FreeLLMAssistant({
       <footer
         style={{
           padding: '10px 14px',
-          background: isDark ? 'rgba(10, 10, 10, 0.95)' : 'rgba(255, 255, 255, 0.95)',
-          borderTop: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(15, 23, 42, 0.1)'),
+          background: 'var(--surface-elevated)',
+          borderTop: '1px solid var(--surface-border)',
           display: 'flex',
           alignItems: 'flex-end',
           gap: 8,
@@ -4986,8 +4925,8 @@ export function FreeLLMAssistant({
             width: 36,
             height: 36,
             borderRadius: 10,
-            background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.05)',
-            border: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(15, 23, 42, 0.1)'),
+            background: 'var(--surface)',
+            border: '1px solid var(--surface-border)',
             color: 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',
@@ -5022,10 +4961,10 @@ export function FreeLLMAssistant({
             minHeight: 36,
             padding: '8px 12px',
             borderRadius: 10,
-            background: isDark ? 'rgba(255, 255, 255, 0.06)' : '#f8fafc',
+            background: 'var(--surface)',
             border: isDictating
-              ? '1px solid #ffffff'
-              : '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(15, 23, 42, 0.15)'),
+              ? '1.5px solid var(--action-primary)'
+              : '1px solid var(--surface-border)',
             color: 'var(--text-primary)',
             fontSize: 13,
             outline: 'none',
@@ -5045,12 +4984,10 @@ export function FreeLLMAssistant({
             height: 36,
             borderRadius: 10,
             background: isDictating
-              ? (isDark ? '#ffffff' : '#000000')
-              : isDark
-              ? 'rgba(255, 255, 255, 0.08)'
-              : 'rgba(15, 23, 42, 0.05)',
-            border: isDictating ? (isDark ? '1px solid #ffffff' : '1px solid #000000') : '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(15, 23, 42, 0.1)'),
-            color: isDictating ? (isDark ? '#000000' : '#ffffff') : 'var(--text-secondary)',
+              ? 'var(--action-primary)'
+              : 'var(--surface)',
+            border: isDictating ? '1px solid var(--action-primary)' : '1px solid var(--surface-border)',
+            color: isDictating ? 'var(--action-ink)' : 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -5073,12 +5010,10 @@ export function FreeLLMAssistant({
             borderRadius: 10,
             background:
               (input.trim() || attachments.length > 0) && !isLoading
-                ? (isDark ? '#ffffff' : '#000000')
-                : isDark
-                ? 'rgba(255, 255, 255, 0.08)'
-                : 'rgba(15, 23, 42, 0.05)',
-            border: 'none',
-            color: (input.trim() || attachments.length > 0) && !isLoading ? (isDark ? '#000000' : '#ffffff') : 'var(--text-muted)',
+                ? 'var(--action-primary)'
+                : 'var(--surface)',
+            border: (input.trim() || attachments.length > 0) && !isLoading ? 'none' : '1px solid var(--surface-border)',
+            color: (input.trim() || attachments.length > 0) && !isLoading ? 'var(--action-ink)' : 'var(--text-muted)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -5087,7 +5022,7 @@ export function FreeLLMAssistant({
             flexShrink: 0,
             boxShadow:
               (input.trim() || attachments.length > 0) && !isLoading
-                ? (isDark ? '0 0 12px rgba(255, 255, 255, 0.3)' : '0 0 12px rgba(0, 0, 0, 0.25)')
+                ? 'var(--shadow-btn)'
                 : 'none',
           }}
         >

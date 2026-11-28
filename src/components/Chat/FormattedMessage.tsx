@@ -86,19 +86,20 @@ function ProtectedBookAssetImage({ src, alt }: { src: string; alt: string }) {
   if (failed || !resolvedSrc) return null;
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={resolvedSrc}
-      alt={alt}
-      loading="lazy"
-      style={{
-        maxWidth: '100%',
-        height: 'auto',
-        borderRadius: 10,
-        margin: '12px 0',
-        display: 'block',
-      }}
-    />
+    <figure className="sage-media-frame" style={{ margin: '12px 0', padding: 6, borderRadius: 12 }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={resolvedSrc}
+        alt={alt}
+        loading="lazy"
+        style={{
+          maxWidth: '100%',
+          height: 'auto',
+          borderRadius: 8,
+          display: 'block',
+        }}
+      />
+    </figure>
   );
 }
 
@@ -107,19 +108,20 @@ function AuthenticatedMarkdownImage({ src, alt }: { src: string; alt: string }) 
     return <ProtectedBookAssetImage key={src} src={src} alt={alt} />;
   }
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      style={{
-        maxWidth: '100%',
-        height: 'auto',
-        borderRadius: 10,
-        margin: '12px 0',
-        display: 'block',
-      }}
-    />
+    <figure className="sage-media-frame" style={{ margin: '12px 0', padding: 6, borderRadius: 12 }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        style={{
+          maxWidth: '100%',
+          height: 'auto',
+          borderRadius: 8,
+          display: 'block',
+        }}
+      />
+    </figure>
   );
 }
 
@@ -140,8 +142,8 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
         margin: '10px 0',
         borderRadius: 10,
         overflow: 'hidden',
-        border: '1.5px solid var(--v-glass-border)',
-        background: 'var(--v-glass-bg-subtle)',
+        border: '1px solid var(--sage-border)',
+        background: 'var(--sage-bg)',
       }}
     >
       <div
@@ -150,11 +152,12 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '6px 12px',
-          background: 'var(--v-glass-bg-hover)',
-          borderBottom: '1px solid var(--v-glass-border-subtle)',
+          background: 'var(--sage-surface)',
+          borderBottom: '1px solid var(--sage-border)',
           fontSize: 11,
           fontFamily: 'monospace',
-          color: 'var(--text-muted)',
+          color: 'var(--sage-text)',
+          fontWeight: 600,
         }}
       >
         <span>{lang || 'code'}</span>
@@ -162,16 +165,17 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
           type="button"
           onClick={handleCopy}
           style={{
-            background: 'none',
-            border: 'none',
-            color: copied ? '#ffffff' : 'var(--text-secondary)',
+            background: copied ? 'var(--action-primary)' : 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: copied ? 'var(--action-ink)' : 'var(--action-primary-text)',
             fontSize: 11,
+            fontWeight: 600,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: 4,
-            padding: '2px 4px',
-            borderRadius: 4,
+            padding: '2px 8px',
+            borderRadius: 6,
           }}
           title="Copy code"
         >
@@ -229,11 +233,11 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
             style={{
               padding: '2px 6px',
               borderRadius: 5,
-              background: 'var(--v-glass-bg-subtle)',
-              border: '1px solid var(--v-glass-border-subtle)',
+              background: 'var(--sage-surface)',
+              border: '1px solid var(--sage-border)',
               fontFamily: 'monospace',
               fontSize: '0.9em',
-              color: 'var(--accent-color)',
+              color: 'var(--sage-text)',
             }}
           >
             {token.text}
@@ -352,13 +356,13 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
               overflowX: 'auto',
               margin: '12px 0',
               borderRadius: 10,
-              border: '1.5px solid var(--v-glass-border)',
-              background: 'var(--v-glass-bg-subtle)',
+              border: '1px solid var(--sage-border)',
+              background: 'var(--surface)',
             }}
           >
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, textAlign: 'left' }}>
               <thead>
-                <tr style={{ borderBottom: '2px solid var(--v-glass-border)', background: 'var(--v-glass-bg-hover)' }}>
+                <tr style={{ borderBottom: '1.5px solid var(--sage-border)', background: 'var(--sage-surface)' }}>
                   {token.header?.map((cell: any, hIdx: number) => (
                     <th
                       key={hIdx}
@@ -380,8 +384,8 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
                   <tr
                     key={rIdx}
                     style={{
-                      borderBottom: rIdx === token.rows.length - 1 ? 'none' : '1px solid var(--v-glass-border-subtle)',
-                      background: rIdx % 2 === 1 ? 'var(--v-glass-bg-subtle)' : 'transparent',
+                      borderBottom: rIdx === token.rows.length - 1 ? 'none' : '1px solid var(--sage-border)',
+                      background: rIdx % 2 === 1 ? 'var(--sage-bg)' : 'var(--surface)',
                     }}
                   >
                     {row.map((cell: any, cIdx: number) => (
@@ -412,9 +416,9 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
             key={index}
             style={{
               margin: '8px 0',
-              padding: '6px 14px',
-              borderLeft: '3px solid var(--accent-color)',
-              background: 'var(--v-glass-bg-subtle)',
+              padding: '8px 14px',
+              borderLeft: '3px solid var(--sage-accent)',
+              background: 'var(--sage-bg)',
               borderRadius: '0 8px 8px 0',
               fontStyle: 'italic',
               color: 'var(--text-secondary)',
@@ -434,7 +438,7 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
             key={index}
             style={{
               border: 'none',
-              borderTop: '1px solid var(--v-glass-border)',
+              borderTop: '1px solid var(--sage-border)',
               margin: '12px 0',
             }}
           />
@@ -452,12 +456,12 @@ export function FormattedMessage({ content, className }: FormattedMessageProps) 
               style={{
                 margin: '18px 0 6px',
                 paddingBottom: 4,
-                borderBottom: '1px solid var(--v-glass-border-subtle)',
+                borderBottom: '1px solid var(--sage-border)',
                 fontSize: 11,
-                fontWeight: 600,
+                fontWeight: 700,
                 letterSpacing: '0.06em',
                 textTransform: 'uppercase',
-                color: 'var(--text-muted)',
+                color: 'var(--sage-text)',
               }}
             >
               Page {pageNumber}

@@ -59,17 +59,14 @@ export function InteractiveQuizCard({
   if (!questions || totalQuestions === 0 || !currentQuestion) {
     return (
       <div
-        className="v-card"
+        className="v-card sage-section-card"
         style={{
           padding: 24,
-          borderRadius: 16,
-          border: '1px solid var(--v-glass-border)',
-          background: 'var(--v-glass-bg-subtle)',
           textAlign: 'center',
           color: 'var(--text-secondary)',
         }}
       >
-        <Brain size={36} style={{ margin: '0 auto 12px auto', opacity: 0.5, color: 'var(--text-secondary)' }} />
+        <Brain size={36} style={{ margin: '0 auto 12px auto', color: 'var(--sage-text)' }} />
         <h4 style={{ margin: '0 0 8px 0', color: 'var(--text-primary)' }}>No Quiz Questions Available</h4>
         <p style={{ margin: '0 0 16px 0', fontSize: 13 }}>
           Quiz questions for this reading section have not been generated yet or pages were empty.
@@ -77,7 +74,7 @@ export function InteractiveQuizCard({
         {onRegenerateQuiz && (
           <button
             type="button"
-            className="v-pill-btn v-pill-btn-accent"
+            className="v-pill-btn v-pill-btn-primary"
             onClick={onRegenerateQuiz}
             disabled={isRegenerating}
             style={{ padding: '8px 18px', fontSize: 12, fontWeight: 600 }}
@@ -145,12 +142,9 @@ export function InteractiveQuizCard({
   if (isCompleted) {
     return (
       <div
-        className="v-card"
+        className="v-card sage-section-card"
         style={{
           padding: 24,
-          borderRadius: 16,
-          border: '1px solid var(--v-glass-border)',
-          background: 'var(--v-glass-bg-subtle)',
           display: 'grid',
           gap: 18,
         }}
@@ -165,9 +159,9 @@ export function InteractiveQuizCard({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              background: 'var(--accent-glow)',
-              border: '1px solid var(--surface-border-bright)',
-              color: 'var(--text-primary)',
+              background: 'var(--sage-surface)',
+              border: '1px solid var(--sage-border-strong)',
+              color: 'var(--sage-text)',
             }}
           >
             <Award size={28} />
@@ -364,12 +358,9 @@ export function InteractiveQuizCard({
 
   return (
     <div
-      className="v-card"
+      className="v-card sage-section-card"
       style={{
         padding: 22,
-        borderRadius: 16,
-        border: '1px solid var(--v-glass-border)',
-        background: 'var(--v-glass-bg-subtle)',
         display: 'grid',
         gap: 16,
       }}
@@ -380,17 +371,17 @@ export function InteractiveQuizCard({
           <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
             Question {currentIndex + 1} of {totalQuestions}
           </span>
-          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 6, background: 'var(--accent-glow)', border: '1px solid var(--surface-border-bright)', color: 'var(--text-primary)' }}>
+          <span className="v-status-badge">
             {categoryMeta.order}. {categoryMeta.label}
           </span>
-          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 6, background: 'var(--surface-hover)', color: 'var(--text-secondary)' }}>
+          <span className="v-status-badge">
             {QUIZ_DIFFICULTY_LABELS[diffKey]}
           </span>
-          <span style={{ fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 6, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', color: 'var(--text-secondary)' }}>
+          <span className="v-status-badge">
             {QUIZ_FORMAT_LABELS[formatKey]}
           </span>
           {currentQuestion.sourcePdfPages?.length > 0 && (
-            <span style={{ fontSize: 11, color: 'var(--text-muted)', background: 'var(--v-glass-bg-subtle)', border: '1px solid var(--surface-border)', padding: '2px 8px', borderRadius: 6 }}>
+            <span className="v-status-badge">
               PDF p. {currentQuestion.sourcePdfPages.join(', ')}
             </span>
           )}
@@ -402,22 +393,11 @@ export function InteractiveQuizCard({
       </div>
 
       {/* Progress Bar */}
-      <div
-        style={{
-          width: '100%',
-          height: 6,
-          background: 'var(--surface-elevated)',
-          border: '1px solid var(--surface-border)',
-          borderRadius: 3,
-          overflow: 'hidden',
-        }}
-      >
+      <div className="v-budget-bar" style={{ height: 6 }}>
         <div
+          className="v-budget-bar-fill"
           style={{
-            height: '100%',
             width: `${((currentIndex + 1) / totalQuestions) * 100}%`,
-            background: 'var(--accent)',
-            transition: 'width 0.25s ease',
           }}
         />
       </div>
@@ -450,8 +430,8 @@ export function InteractiveQuizCard({
                 style={{
                   padding: '12px 16px',
                   borderRadius: 12,
-                  border: `1px solid ${isSelected ? 'var(--accent)' : 'var(--v-glass-border)'}`,
-                  background: isSelected ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
+                  border: `1px solid ${isSelected ? 'var(--sage-accent)' : 'var(--surface-border)'}`,
+                  background: isSelected ? 'var(--sage-surface)' : 'var(--surface)',
                   color: 'var(--text-primary)',
                   display: 'flex',
                   alignItems: 'center',

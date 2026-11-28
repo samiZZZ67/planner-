@@ -19,13 +19,13 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'black-translucent',
+    statusBarStyle: 'default',
     title: "Sam'Space",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#11120f',
+  themeColor: '#F8F6F0',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
@@ -39,7 +39,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="dark">
+    <html lang="en">
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />

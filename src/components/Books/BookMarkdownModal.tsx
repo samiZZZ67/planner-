@@ -199,25 +199,27 @@ export function BookMarkdownModal({
       }}
     >
       <div
+        className="v-modal-dialog"
         style={{
           width: '100%',
           maxWidth: 960,
           height: 'min(92vh, 900px)',
-          background: 'var(--v-glass-bg, #0d1117)',
+          background: 'var(--surface)',
           color: 'var(--text-primary)',
-          borderRadius: 20,
-          border: '1px solid var(--v-glass-border)',
+          borderRadius: 18,
+          border: '1px solid var(--surface-border-bright)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.45)',
+          boxShadow: 'var(--shadow-spatial)',
         }}
       >
         {/* Seamless Header */}
         <header
           style={{
             padding: '14px 18px',
-            borderBottom: '1px solid var(--v-glass-border-subtle)',
+            background: 'var(--sage-bg)',
+            borderBottom: '1px solid var(--sage-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -231,11 +233,12 @@ export function BookMarkdownModal({
                 width: 34,
                 height: 34,
                 borderRadius: 10,
-                background: 'var(--v-glass-bg-subtle)',
+                background: 'var(--sage-surface)',
+                border: '1px solid var(--sage-border)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: 'var(--accent-color)',
+                color: 'var(--sage-text)',
                 flexShrink: 0,
               }}
             >
@@ -267,7 +270,7 @@ export function BookMarkdownModal({
             {onAskAi && markdown.trim() && (
               <button
                 type="button"
-                className="v-pill-btn v-pill-btn-accent"
+                className="v-pill-btn v-pill-btn-primary"
                 onClick={() => {
                   onAskAi(
                     `Explain the key concepts briefly and concisely from "${book.title}" (${rangeLabel}):\n\n${markdown.slice(0, 6000)}`,
@@ -320,19 +323,19 @@ export function BookMarkdownModal({
         <div
           style={{
             padding: '10px 18px',
-            borderBottom: '1px solid var(--v-glass-border-subtle)',
+            borderBottom: '1px solid var(--sage-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 10,
             flexWrap: 'wrap',
-            background: 'var(--v-glass-bg-subtle)',
+            background: 'var(--sage-surface)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`v-pill-btn ${viewMode === 'reader' ? 'v-pill-btn-accent' : ''}`}
+              className={`v-pill-btn ${viewMode === 'reader' ? 'v-pill-btn-primary' : ''}`}
               onClick={() => setViewMode('reader')}
               style={{ padding: '5px 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
@@ -341,7 +344,7 @@ export function BookMarkdownModal({
             </button>
             <button
               type="button"
-              className={`v-pill-btn ${viewMode === 'source' ? 'v-pill-btn-accent' : ''}`}
+              className={`v-pill-btn ${viewMode === 'source' ? 'v-pill-btn-primary' : ''}`}
               onClick={() => setViewMode('source')}
               style={{ padding: '5px 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
@@ -362,7 +365,7 @@ export function BookMarkdownModal({
           </div>
 
           {pages.length > 1 && viewMode === 'reader' && scope === 'full' && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--sage-text)', fontWeight: 600 }}>
               <span>Jump to:</span>
               <select
                 value={jumpPage}
@@ -370,8 +373,8 @@ export function BookMarkdownModal({
                 style={{
                   padding: '5px 8px',
                   borderRadius: 8,
-                  border: '1px solid var(--v-glass-border-subtle)',
-                  background: 'var(--v-glass-bg)',
+                  border: '1px solid var(--sage-border-strong)',
+                  background: 'var(--surface)',
                   color: 'var(--text-primary)',
                   fontSize: 12,
                   maxWidth: 220,
@@ -387,7 +390,7 @@ export function BookMarkdownModal({
           )}
         </div>
 
-        {/* Document Content */}
+        {/* Document Content (Sage Green Reading Surface) */}
         <div
           style={{
             flex: 1,
@@ -395,6 +398,7 @@ export function BookMarkdownModal({
             padding: 'clamp(14px, 3vw, 28px)',
             lineHeight: 1.7,
             fontSize: 15,
+            background: 'var(--sage-bg)',
           }}
         >
           {loading ? (
@@ -434,7 +438,17 @@ export function BookMarkdownModal({
               {markdown}
             </pre>
           ) : (
-            <article style={{ maxWidth: 760, margin: '0 auto', width: '100%' }}>
+            <article
+              style={{
+                maxWidth: 760,
+                margin: '0 auto',
+                width: '100%',
+                background: 'var(--surface)',
+                border: '1px solid var(--sage-border)',
+                borderRadius: 14,
+                padding: 'clamp(16px, 3vw, 26px)',
+              }}
+            >
               <FormattedMessage content={renderedMarkdown || markdown} />
             </article>
           )}

@@ -392,8 +392,8 @@ export function TodoListScreen({
                   width: 68,
                   padding: '4px 8px',
                   borderRadius: 8,
-                  border: '1.5px solid var(--accent-color)',
-                  background: 'var(--v-glass-bg-card)',
+                  border: '1.5px solid var(--sage-accent)',
+                  background: 'var(--surface)',
                   color: 'var(--text-primary)',
                   fontSize: 13,
                   textAlign: 'center',
@@ -494,7 +494,7 @@ export function TodoListScreen({
         {/* Progress bar */}
         <div
           className="v-budget-bar"
-          style={{ height: 7, background: 'var(--v-glass-bg-hover)' }}
+          style={{ height: 7, background: 'var(--sage-surface)' }}
           title={`${taskProgress.completed} of ${taskProgress.total} tasks completed (${taskProgress.percentage}%)`}
         >
           <div
@@ -527,8 +527,8 @@ export function TodoListScreen({
           className="v-card"
           style={{
             padding: '12px 18px',
-            background: isFocus ? 'var(--v-glass-bg-hover)' : 'var(--v-glass-bg-subtle)',
-            border: `1.5px solid ${isFocus ? 'var(--v-glass-border-bright)' : 'var(--v-glass-border)'}`,
+            background: isFocus ? 'var(--sage-surface)' : 'var(--sage-bg)',
+            border: `1.5px solid ${isFocus ? 'var(--action-primary)' : 'var(--sage-border)'}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -707,20 +707,20 @@ export function TodoListScreen({
                   flexDirection: 'column',
                   gap: 12,
                   background: task.isCompleted
-                    ? 'rgba(34, 197, 94, 0.05)'
+                    ? 'var(--sage-bg)'
                     : isCurrentTimerTask
-                    ? 'var(--accent-glow)'
-                    : 'var(--v-glass-bg)',
+                    ? 'var(--sage-surface)'
+                    : 'var(--surface)',
                   border: `1.5px solid ${
                     task.isCompleted
-                      ? 'rgba(34, 197, 94, 0.3)'
+                      ? 'var(--sage-border)'
                       : isCurrentTimerTask
-                      ? 'var(--accent)'
-                      : 'var(--v-glass-border)'
+                      ? 'var(--sage-accent)'
+                      : 'var(--surface-border)'
                   }`,
                   borderRadius: 14,
                   transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  boxShadow: isCurrentTimerTask ? '0 0 0 2px var(--accent-glow)' : 'none',
+                  boxShadow: isCurrentTimerTask ? '0 0 0 2px var(--sage-glow)' : 'none',
                 }}
               >
                 {/* Main Row: Checkbox, Color bar, Title, and Pomodoro Button */}
@@ -798,8 +798,9 @@ export function TodoListScreen({
                       minHeight: 32,
                       gap: 5,
                       flexShrink: 0,
-                      borderColor: isCurrentTimerTask ? 'var(--accent-color)' : 'var(--v-glass-border)',
-                      background: isCurrentTimerTask ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
+                      borderColor: isCurrentTimerTask ? 'var(--action-primary)' : 'var(--action-primary-border)',
+                      background: isCurrentTimerTask ? 'var(--action-primary)' : 'var(--action-primary-soft)',
+                      color: isCurrentTimerTask ? 'var(--action-ink)' : 'var(--action-primary-text)',
                     }}
                     title="Start Pomodoro Focus Timer for this task"
                   >
@@ -828,12 +829,12 @@ export function TodoListScreen({
                       padding: '5px 12px',
                       borderRadius: 8,
                       background: task.startTime
-                        ? 'var(--v-glass-bg-hover)'
-                        : 'var(--v-glass-bg-subtle)',
+                        ? 'var(--sage-bg)'
+                        : 'var(--surface-elevated)',
                       border: `1px solid ${
                         task.startTime
-                          ? 'var(--v-glass-border-bright)'
-                          : 'var(--v-glass-border)'
+                          ? 'var(--sage-border)'
+                          : 'var(--surface-border)'
                       }`,
                       color: task.startTime ? 'var(--text-primary)' : 'var(--text-secondary)',
                       fontSize: 12,
@@ -865,9 +866,9 @@ export function TodoListScreen({
                         gap: 5,
                         padding: '4px 10px',
                         borderRadius: 8,
-                        background: 'var(--v-glass-bg-subtle)',
-                        border: '1px solid var(--v-glass-border)',
-                        color: 'var(--text-primary)',
+                        background: 'var(--sage-bg)',
+                        border: '1px solid var(--sage-border)',
+                        color: 'var(--sage-text)',
                         fontSize: 12,
                         fontWeight: 600,
                         whiteSpace: 'nowrap',
@@ -886,9 +887,9 @@ export function TodoListScreen({
                         fontWeight: 700,
                         padding: '3px 8px',
                         borderRadius: 6,
-                        background: 'var(--v-glass-bg-hover)',
-                        border: '1px solid var(--v-glass-border-bright)',
-                        color: 'var(--text-primary)',
+                        background: 'var(--action-primary-soft)',
+                        border: '1px solid var(--action-primary-border)',
+                        color: 'var(--action-primary-text)',
                       }}
                     >
                       High Priority
@@ -901,9 +902,9 @@ export function TodoListScreen({
                   <div
                     style={{
                       padding: '12px 16px',
-                      background: 'var(--v-glass-bg-subtle)',
+                      background: 'var(--surface-elevated)',
                       borderRadius: 10,
-                      border: '1px solid var(--v-glass-border-subtle)',
+                      border: '1px solid var(--surface-border)',
                       display: 'flex',
                       alignItems: 'center',
                       gap: 10,

@@ -20,20 +20,19 @@ interface VisualRichEditorProps {
 
 const TEXT_COLORS = [
   { label: 'Default', value: 'inherit' },
-  { label: 'Pure White', value: '#ffffff' },
-  { label: 'Light Gray', value: '#d4d4d8' },
-  { label: 'Mid Gray', value: '#a1a1aa' },
-  { label: 'Dark Gray', value: '#52525b' },
-  { label: 'Pure Black', value: '#000000' },
+  { label: 'Forest Charcoal', value: '#182019' },
+  { label: 'Sage Deep', value: '#2F472D' },
+  { label: 'Sage Slate', value: '#3A463B' },
+  { label: 'Tomato Red', value: '#A82815' },
+  { label: 'Off-White', value: '#FDFBF7' },
 ];
 
 const HIGHLIGHT_COLORS = [
   { label: 'Clear', value: 'transparent' },
-  { label: 'Soft White', value: 'rgba(255, 255, 255, 0.25)' },
-  { label: 'Light Gray', value: 'rgba(255, 255, 255, 0.15)' },
-  { label: 'Mid Gray', value: 'rgba(255, 255, 255, 0.08)' },
-  { label: 'Subtle Dark', value: 'rgba(0, 0, 0, 0.3)' },
-  { label: 'Dark Contrast', value: 'rgba(0, 0, 0, 0.6)' },
+  { label: 'Sage Highlight', value: 'rgba(197, 213, 193, 0.6)' },
+  { label: 'Soft Sage', value: 'rgba(213, 224, 210, 0.7)' },
+  { label: 'Off-White Warm', value: 'rgba(243, 240, 232, 0.9)' },
+  { label: 'Soft Tomato', value: 'rgba(253, 226, 220, 0.8)' },
 ];
 
 export function VisualRichEditor({
@@ -130,10 +129,10 @@ export function VisualRichEditor({
           alignItems: 'center',
           gap: 6,
           padding: '8px 12px',
-          background: 'var(--v-glass-bg-subtle)',
+          background: 'var(--sage-bg)',
           borderTopLeftRadius: 14,
           borderTopRightRadius: 14,
-          border: '1.5px solid var(--v-glass-border)',
+          border: '1.5px solid var(--sage-border)',
           borderBottom: 'none',
           flexWrap: 'wrap',
           position: 'relative',
@@ -180,7 +179,7 @@ export function VisualRichEditor({
           <StrikethroughIcon size={13} />
         </button>
 
-        <div style={{ width: 1, height: 16, background: 'var(--v-glass-border)', margin: '0 4px' }} />
+        <div style={{ width: 1, height: 16, background: 'var(--sage-border)', margin: '0 4px' }} />
 
         {/* Text Color Picker Toggle */}
         <div style={{ position: 'relative' }}>
@@ -203,12 +202,10 @@ export function VisualRichEditor({
                 left: 0,
                 marginTop: 6,
                 padding: '8px 10px',
-                background: 'var(--v-glass-bg-card)',
-                backdropFilter: 'blur(24px)',
-                WebkitBackdropFilter: 'blur(24px)',
-                border: '1.5px solid var(--v-glass-border)',
+                background: 'var(--surface)',
+                border: '1.5px solid var(--surface-border-bright)',
                 borderRadius: 12,
-                boxShadow: 'var(--v-shadow-card)',
+                boxShadow: 'var(--shadow-spatial)',
                 display: 'flex',
                 gap: 6,
                 alignItems: 'center',
@@ -225,7 +222,7 @@ export function VisualRichEditor({
                     height: 22,
                     borderRadius: '50%',
                     background: c.value === 'inherit' ? 'var(--text-primary)' : c.value,
-                    border: '1.5px solid var(--v-glass-border)',
+                    border: '1.5px solid var(--surface-border-bright)',
                     cursor: 'pointer',
                     transition: 'transform 0.15s ease',
                   }}
@@ -259,12 +256,10 @@ export function VisualRichEditor({
                 left: 0,
                 marginTop: 6,
                 padding: '8px 10px',
-                background: 'var(--v-glass-bg-card)',
-                backdropFilter: 'blur(24px)',
-                WebkitBackdropFilter: 'blur(24px)',
-                border: '1.5px solid var(--v-glass-border)',
+                background: 'var(--surface)',
+                border: '1.5px solid var(--surface-border-bright)',
                 borderRadius: 12,
-                boxShadow: 'var(--v-shadow-card)',
+                boxShadow: 'var(--shadow-spatial)',
                 display: 'flex',
                 gap: 6,
                 alignItems: 'center',
@@ -281,7 +276,7 @@ export function VisualRichEditor({
                     height: 22,
                     borderRadius: 6,
                     background: h.value === 'transparent' ? 'transparent' : h.value,
-                    border: h.value === 'transparent' ? '1.5px dashed var(--v-glass-border)' : '1.5px solid var(--v-glass-border)',
+                    border: h.value === 'transparent' ? '1.5px dashed var(--surface-border-bright)' : '1.5px solid var(--surface-border-bright)',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -334,11 +329,11 @@ export function VisualRichEditor({
           style={{
             minHeight,
             padding: '16px',
-            background: 'var(--v-glass-bg-card)',
-            border: '1.5px solid var(--v-glass-border)',
+            background: 'var(--surface)',
+            border: '1.5px solid var(--sage-border)',
             borderBottomLeftRadius: 14,
             borderBottomRightRadius: 14,
-            outline: isFocused ? '2px solid var(--accent-color)' : 'none',
+            outline: isFocused ? '2px solid var(--sage-accent)' : 'none',
             outlineOffset: -1,
             color: 'var(--text-primary)',
             fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',

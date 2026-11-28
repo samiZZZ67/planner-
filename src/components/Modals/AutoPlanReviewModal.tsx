@@ -94,14 +94,14 @@ export function AutoPlanReviewModal({
               width: 38,
               height: 38,
               borderRadius: 12,
-              background: 'rgba(234,179,8,0.12)',
-              border: '1px solid rgba(234,179,8,0.25)',
+              background: 'var(--sage-surface)',
+              border: '1px solid var(--sage-border-strong)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Sparkles size={18} style={{ color: 'rgba(234,179,8,0.9)' }} />
+            <Sparkles size={18} style={{ color: 'var(--sage-text)' }} />
           </div>
           <div>
             <h2 id="autoplan-title" className="font-bloody" style={{ fontSize: 20, margin: 0, color: 'var(--text-primary)' }}>
@@ -140,8 +140,8 @@ export function AutoPlanReviewModal({
                     alignItems: 'flex-start',
                     gap: 10,
                     cursor: 'pointer',
-                    background: isChecked ? 'var(--accent-glow)' : 'var(--glass-bg)',
-                    borderColor: isChecked ? 'var(--accent)' : 'var(--surface-border)',
+                    background: isChecked ? 'var(--sage-bg)' : 'var(--surface)',
+                    borderColor: isChecked ? 'var(--sage-accent)' : 'var(--surface-border)',
                   }}
                 >
                   <input

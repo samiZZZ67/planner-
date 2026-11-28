@@ -60,7 +60,6 @@ describe('Hover-to-Expand Push-and-Resize Sidebar & AI Chat Sidebar Audit', () =
         onClose={() => {}}
         currentDate="2026-11-25"
         isPhone={false}
-        theme="dark"
       />
     );
 

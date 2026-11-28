@@ -75,7 +75,7 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
     if (activeTimer && activeTimer.taskId !== task.id) {
       await handleStopTimer();
     }
-    await startTimer(task.id, task.title, sections.find(s => s.id === task.sectionId)?.color || '#ffffff');
+    await startTimer(task.id, task.title, sections.find(s => s.id === task.sectionId)?.color || '#3E593B');
     syncEngine.notifyLocalMutation();
   };
 
@@ -100,15 +100,15 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: isPhone ? 120 : 40 }}>
 
       {/* ── Day Stats Bar ── */}
-      <div className="g-card" style={{ padding: '16px 24px' }}>
+      <div className="g-card" style={{ padding: '16px 24px', background: 'var(--sage-bg)', borderColor: 'var(--sage-border)' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
           {[
-            { label: 'Planned', value: `${Math.round((totalPlanned / 60) * 10) / 10}h`, color: 'rgba(139,92,246,0.8)' },
-            { label: 'Actual', value: `${Math.round((totalActual / 60) * 10) / 10}h`, color: 'rgba(99,102,241,0.8)' },
-            { label: 'Done', value: `${totalDone}/${tasks.length}`, color: 'rgba(34,197,94,0.8)' },
+            { label: 'Planned', value: `${Math.round((totalPlanned / 60) * 10) / 10}h`, color: 'var(--text-primary)' },
+            { label: 'Actual', value: `${Math.round((totalActual / 60) * 10) / 10}h`, color: 'var(--sage-text)' },
+            { label: 'Done', value: `${totalDone}/${tasks.length}`, color: 'var(--action-primary-text)' },
           ].map(stat => (
             <div key={stat.label} style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.07em', marginBottom: 4 }}>{stat.label}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', letterSpacing: '0.07em', marginBottom: 4 }}>{stat.label}</div>
               <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'monospace', color: stat.color }}>{stat.value}</div>
             </div>
           ))}
@@ -117,9 +117,9 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
 
       {/* ── Task Groups ── */}
       {grouped.length === 0 ? (
-        <div className="g-card" style={{ padding: '40px 24px', textAlign: 'center' }}>
-          <div className="font-bloody" style={{ fontSize: 22, color: 'rgba(255,255,255,0.5)', marginBottom: 8 }}>Nothing planned</div>
-          <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>Go to Plan to add tasks for today.</p>
+        <div className="g-card" style={{ padding: '40px 24px', textAlign: 'center', background: 'var(--sage-bg)', borderColor: 'var(--sage-border)' }}>
+          <div className="font-bloody" style={{ fontSize: 22, color: 'var(--sage-text)', marginBottom: 8 }}>Nothing planned</div>
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>Go to Plan to add tasks for today.</p>
         </div>
       ) : grouped.map(({ section: sec, tasks: secTasks }) => (
         <div key={sec.id}>
@@ -137,8 +137,8 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
             const pct = task.estimatedMinutes ? Math.min(100, (actual / task.estimatedMinutes) * 100) : 0;
 
             return (
-              <div key={task.id} className="g-task-row" style={{ marginBottom: 8, opacity: task.isCompleted ? 0.55 : 1 }}>
-                <div className="g-section-accent" style={{ background: sec.color, boxShadow: `0 0 8px ${sec.color}50` }} />
+              <div key={task.id} className="g-task-row" style={{ marginBottom: 8, opacity: task.isCompleted ? 0.65 : 1 }}>
+                <div className="g-section-accent" style={{ background: sec.color }} />
                 <div style={{ padding: '14px 14px 14px 20px' }}>
                   {/* Task Header Row */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -147,25 +147,25 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                       onClick={event => { void withActionFeedback(task.isCompleted ? 'Updating task' : 'Completing task', () => handleToggleDone(task), event.currentTarget); }}
                       style={{
                         width: 22, height: 22, borderRadius: 6,
-                        background: task.isCompleted ? `rgba(34,197,94,0.15)` : 'transparent',
-                        border: `1.5px solid ${task.isCompleted ? 'rgba(34,197,94,0.5)' : 'rgba(255,255,255,0.15)'}`,
+                        background: task.isCompleted ? 'var(--sage-accent)' : 'var(--surface)',
+                        border: `1.5px solid ${task.isCompleted ? 'var(--sage-accent)' : 'var(--surface-border-bright)'}`,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         cursor: 'pointer', flexShrink: 0, transition: 'all 0.15s',
                       }}
                       aria-label={task.isCompleted ? 'Mark undone' : 'Mark done'}
                     >
-                      {task.isCompleted && <Check size={12} style={{ color: 'rgba(34,197,94,0.9)' }} />}
+                      {task.isCompleted && <Check size={12} style={{ color: 'var(--sage-ink)' }} />}
                     </button>
 
                     {/* Title */}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: task.isCompleted ? 'rgba(255,255,255,0.4)' : (task.textColor || 'rgba(255,255,255,0.85)'), textDecoration: task.isCompleted ? 'line-through' : 'none', lineHeight: 1.3 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: task.isCompleted ? 'var(--text-muted)' : (task.textColor && task.textColor.toLowerCase() !== '#ffffff' ? task.textColor : 'var(--text-primary)'), textDecoration: task.isCompleted ? 'line-through' : 'none', lineHeight: 1.3 }}>
                         {task.icon && <span style={{ marginRight: 5 }}>{task.icon}</span>}
                         {task.title}
                       </div>
-                      <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', fontFamily: 'monospace', display: 'flex', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)', fontFamily: 'monospace', display: 'flex', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
                         <span><Clock size={9} style={{ display: 'inline', verticalAlign: 'middle' }} /> {actual}m / {task.estimatedMinutes}m</span>
-                        {isActive && <span style={{ color: 'rgba(139,92,246,0.8)', fontWeight: 700 }}>⏱ {formattedTime}</span>}
+                        {isActive && <span style={{ color: 'var(--action-primary-text)', fontWeight: 700 }}>⏱ {formattedTime}</span>}
                       </div>
                     </div>
 
@@ -174,14 +174,14 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                       {isActive ? (
                         <>
                           {isTimerRunning ? (
-                            <button onClick={event => { void withActionFeedback('Pausing timer', pauseTimer, event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32, color: 'rgba(234,179,8,0.7)', borderColor: 'rgba(234,179,8,0.2)' }} aria-label="Pause"><Pause size={13} /></button>
+                            <button onClick={event => { void withActionFeedback('Pausing timer', pauseTimer, event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32 }} aria-label="Pause"><Pause size={13} /></button>
                           ) : (
-                            <button onClick={event => { void withActionFeedback('Resuming timer', resumeTimer, event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32, color: 'rgba(99,102,241,0.8)', borderColor: 'rgba(99,102,241,0.2)' }} aria-label="Resume"><Play size={13} /></button>
+                            <button onClick={event => { void withActionFeedback('Resuming timer', resumeTimer, event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32 }} aria-label="Resume"><Play size={13} /></button>
                           )}
-                          <button onClick={event => { void withActionFeedback('Stopping timer', handleStopTimer, event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32, color: 'rgba(239,68,68,0.7)', borderColor: 'rgba(239,68,68,0.2)' }} aria-label="Stop"><Square size={13} /></button>
+                          <button onClick={event => { void withActionFeedback('Stopping timer', handleStopTimer, event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32 }} aria-label="Stop"><Square size={13} /></button>
                         </>
                       ) : (
-                        <button onClick={event => { void withActionFeedback('Starting timer', () => handleStartTimer(task), event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32, color: 'rgba(34,197,94,0.7)', borderColor: 'rgba(34,197,94,0.2)' }} aria-label="Start timer"><Play size={13} /></button>
+                        <button onClick={event => { void withActionFeedback('Starting timer', () => handleStartTimer(task), event.currentTarget); }} className="g-icon-btn" style={{ width: 32, height: 32 }} aria-label="Start timer"><Play size={13} /></button>
                       )}
                       <button onClick={() => onOpenManualTime(task.id, task.title)} className="g-icon-btn" style={{ width: 32, height: 32 }} aria-label="Log time manually"><Clock size={13} /></button>
                       <button onClick={() => setExpandedId(isExpanded ? null : task.id)} className="g-icon-btn" style={{ width: 28, height: 28 }} aria-label={isExpanded ? 'Collapse' : 'Expand'}>
@@ -192,8 +192,8 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
 
                   {/* Progress bar */}
                   {actual > 0 && (
-                    <div style={{ marginTop: 10, height: 3, borderRadius: 999, background: 'rgba(255,255,255,0.04)', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', borderRadius: 999, background: pct >= 100 ? 'rgba(239,68,68,0.6)' : `linear-gradient(90deg, ${sec.color}60, ${sec.color})`, width: `${pct}%`, boxShadow: `0 0 6px ${sec.color}50`, transition: 'width 0.5s ease' }} />
+                    <div style={{ marginTop: 10, height: 4, borderRadius: 999, background: 'var(--sage-surface)', overflow: 'hidden' }}>
+                      <div style={{ height: '100%', borderRadius: 999, background: pct >= 100 ? 'var(--action-primary)' : 'var(--sage-accent)', width: `${pct}%`, transition: 'width 0.5s ease' }} />
                     </div>
                   )}
 
@@ -205,14 +205,14 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                       justifyContent: 'space-between',
                       marginTop: 10,
                       paddingTop: 8,
-                      borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                      borderTop: '1px solid var(--surface-border)',
                       flexWrap: 'wrap',
                       gap: 6,
                     }}
                   >
                     {/* Time selector pills */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                      <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.4)', marginRight: 2 }}>Est:</span>
+                      <span style={{ fontSize: 9, color: 'var(--text-muted)', marginRight: 2 }}>Est:</span>
                       {[15, 30, 45, 60, 120].map(mins => {
                         const isSelected = task.estimatedMinutes === mins;
                         return (
@@ -225,9 +225,9 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                               fontWeight: 700,
                               padding: '2px 5px',
                               borderRadius: 4,
-                              border: isSelected ? '1px solid #ffffff' : '1px solid rgba(255, 255, 255, 0.1)',
-                              background: isSelected ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                              color: isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.45)',
+                              border: isSelected ? '1px solid var(--action-primary)' : '1px solid var(--surface-border)',
+                              background: isSelected ? 'var(--action-primary)' : 'var(--surface-elevated)',
+                              color: isSelected ? 'var(--action-ink)' : 'var(--text-secondary)',
                               cursor: 'pointer',
                               transition: 'all 0.15s',
                             }}
@@ -244,9 +244,8 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                       {(['High', 'Medium', 'Low'] as PriorityLevel[]).map(lvl => {
                         const label = lvl === 'High' ? 'Hard' : lvl;
                         const isSelected = task.priority === lvl;
-                        const color = lvl === 'High' ? '#ffffff' : lvl === 'Medium' ? '#d4d4d8' : '#a1a1aa';
-                        const bgColor = isSelected ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.04)';
-                        const borderColor = isSelected ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.15)';
+                        const bgColor = isSelected ? (lvl === 'High' ? 'var(--action-primary)' : 'var(--sage-accent)') : 'var(--surface-elevated)';
+                        const borderColor = isSelected ? (lvl === 'High' ? 'var(--action-primary)' : 'var(--sage-accent)') : 'var(--surface-border)';
 
                         return (
                           <button
@@ -258,9 +257,9 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                               fontWeight: 700,
                               padding: '2px 6px',
                               borderRadius: 4,
-                              border: isSelected ? `1px solid ${borderColor}` : '1px solid rgba(255, 255, 255, 0.1)',
-                              background: isSelected ? bgColor : 'rgba(255, 255, 255, 0.04)',
-                              color: isSelected ? color : 'rgba(255, 255, 255, 0.45)',
+                              border: `1px solid ${borderColor}`,
+                              background: bgColor,
+                              color: isSelected ? 'var(--action-ink)' : 'var(--text-secondary)',
                               cursor: 'pointer',
                               transition: 'all 0.15s',
                             }}
@@ -275,17 +274,17 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
 
                   {/* Expanded Strategy + Done Means */}
                   {isExpanded && (
-                    <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                    <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--surface-border)' }}>
                       {task.strategy && (
                         <div style={{ marginBottom: 10 }}>
-                          <div style={{ fontSize: 9, fontWeight: 700, color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 5 }}>Strategy</div>
-                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', lineHeight: 1.6 }}><SafeRichText text={task.strategy} /></div>
+                          <div style={{ fontSize: 9, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 5 }}>Strategy</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}><SafeRichText text={task.strategy} /></div>
                         </div>
                       )}
                       {task.doneMeans && (
                         <div>
-                          <div style={{ fontSize: 9, fontWeight: 700, color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 5 }}>Done means...</div>
-                          <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.5)', lineHeight: 1.6 }}>{task.doneMeans}</p>
+                          <div style={{ fontSize: 9, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 5 }}>Done means...</div>
+                          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{task.doneMeans}</p>
                         </div>
                       )}
                       {task.image && (
@@ -293,7 +292,7 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
                           src={task.image}
                           alt={task.title}
                           onClick={() => onPreviewImage && onPreviewImage(task.image!, task.title)}
-                          style={{ marginTop: 10, borderRadius: 10, maxWidth: '100%', border: '1px solid rgba(255,255,255,0.07)', cursor: onPreviewImage ? 'pointer' : 'default' }}
+                          style={{ marginTop: 10, borderRadius: 10, maxWidth: '100%', border: '1px solid var(--sage-border)', background: 'var(--sage-bg)', padding: 4, cursor: onPreviewImage ? 'pointer' : 'default' }}
                         />
                       )}
                     </div>
@@ -306,18 +305,18 @@ export function TodayScreen({ sections, onOpenManualTime, onPreviewImage, isPhon
       ))}
 
       {/* ── Evening Review ── */}
-      <div className="g-card" style={{ padding: 20 }}>
+      <div className="g-card" style={{ padding: 20, background: 'var(--sage-bg)', borderColor: 'var(--sage-border)' }}>
         <button
           onClick={() => setShowReview(!showReview)}
           style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 'none', cursor: 'pointer', width: '100%', color: 'inherit', fontFamily: 'system-ui, sans-serif', padding: 0 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Moon size={15} style={{ color: 'rgba(139,92,246,0.8)' }} />
+          <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--sage-surface)', border: '1px solid var(--sage-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Moon size={15} style={{ color: 'var(--sage-text)' }} />
           </div>
           <div style={{ flex: 1, textAlign: 'left' }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.8)' }}>Evening Review</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>1-minute reflection on today</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Evening Review</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>1-minute reflection on today</div>
           </div>
-          {showReview ? <ChevronUp size={14} style={{ color: 'rgba(255,255,255,0.3)' }} /> : <ChevronDown size={14} style={{ color: 'rgba(255,255,255,0.3)' }} />}
+          {showReview ? <ChevronUp size={14} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={14} style={{ color: 'var(--text-muted)' }} />}
         </button>
 
         {showReview && (

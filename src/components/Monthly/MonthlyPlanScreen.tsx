@@ -96,8 +96,8 @@ function EditablePriorityCard({
       className="v-card"
       style={{
         padding: '16px 18px',
-        border: `1.5px solid ${isEditing ? accentColor : 'var(--v-glass-border-subtle)'}`,
-        background: 'var(--v-glass-bg-card)',
+        border: `1.5px solid ${isEditing ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
+        background: 'var(--surface)',
         display: 'flex',
         flexDirection: 'column',
         gap: 12,
@@ -160,8 +160,8 @@ function EditablePriorityCard({
                   gap: 8,
                   padding: '6px 10px',
                   borderRadius: 10,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border-subtle)',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--surface-border)',
                 }}
               >
                 {editingIndex === idx ? (
@@ -241,7 +241,8 @@ function EditablePriorityCard({
                   gap: 8,
                   padding: '6px 8px',
                   borderRadius: 8,
-                  background: 'var(--v-glass-bg-subtle)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                 }}
               >
                 <span style={{ width: 6, height: 6, borderRadius: '50%', background: accentColor, marginTop: 6, flexShrink: 0 }} />
@@ -422,7 +423,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
           {[32, 150, 32].map((w, i) => (
             <div key={i} style={{
               width: w, height: 36, borderRadius: 18,
-              background: 'var(--v-glass-bg-subtle)',
+              background: 'var(--surface-elevated)',
               backgroundImage: 'linear-gradient(90deg, var(--surface-elevated) 0%, var(--surface-hover) 50%, var(--surface-elevated) 100%)',
               backgroundSize: '200% 100%',
               animation: 'skeletonShimmer 1.6s infinite ease-in-out',
@@ -432,7 +433,7 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
         {[1, 2, 3].map(i => (
           <div key={i} style={{
             height: 90, borderRadius: 18,
-            background: 'var(--v-glass-bg-subtle)',
+            background: 'var(--surface-elevated)',
             border: '1px solid var(--surface-border)',
             backgroundImage: 'linear-gradient(90deg, var(--surface-elevated) 0%, var(--surface-hover) 50%, var(--surface-elevated) 100%)',
             backgroundSize: '200% 100%',
@@ -623,8 +624,8 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
                     gap: 10,
                     padding: '8px 12px',
                     borderRadius: 10,
-                    background: g.completed ? 'rgba(34, 197, 94, 0.08)' : 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border-subtle)',
+                    background: g.completed ? 'var(--sage-bg)' : 'var(--surface-elevated)',
+                    border: `1px solid ${g.completed ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
                   }}
                 >
                   <button
@@ -704,8 +705,8 @@ export function MonthlyPlanScreen({ currentDate, isPhone }: MonthlyPlanScreenPro
                     justifyContent: 'space-between',
                     padding: '10px 14px',
                     borderRadius: 12,
-                    background: isSelected ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
-                    border: `1.5px solid ${isSelected ? 'var(--accent-color)' : 'var(--v-glass-border-subtle)'}`,
+                    background: isSelected ? 'var(--sage-bg)' : 'var(--surface-elevated)',
+                    border: `1.5px solid ${isSelected ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
                     cursor: 'pointer',
                     transition: 'all 0.2s',
                   }}

@@ -423,7 +423,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <section className="v-card" style={{ padding: isPhone ? 16 : 22 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div style={{ width: 42, height: 42, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--v-glass-bg-subtle)', border: '1px solid var(--v-glass-border)' }}>
+          <div style={{ width: 42, height: 42, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--sage-surface)', border: '1px solid var(--sage-border)', color: 'var(--sage-text)' }}>
             <NotebookPen size={20} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -436,7 +436,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           <button type="button" onClick={() => shiftDate(-1)} className="v-circle-btn" style={{ width: 40, height: 40, flexShrink: 0 }} aria-label="Previous day" disabled={isUploading}>
             <ChevronLeft size={18} />
           </button>
-          <label style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 9, padding: '8px 12px', borderRadius: 13, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg-subtle)' }}>
+          <label style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 9, padding: '8px 12px', borderRadius: 13, border: '1px solid var(--surface-border)', background: 'var(--surface)' }}>
             <CalendarDays size={17} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
               <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', fontWeight: 700 }}>Entry date</span>
@@ -457,9 +457,9 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           <button type="button" onClick={showToday} className="v-pill-btn" style={{ minHeight: 40, padding: '0 12px', flexShrink: 0 }} disabled={isUploading}>Today</button>
         </div>
 
-        <div style={{ borderRadius: 16, padding: isPhone ? 15 : 20, background: 'var(--v-glass-bg-subtle)', border: '1px solid var(--v-glass-border)' }}>
+        <div style={{ borderRadius: 16, padding: isPhone ? 15 : 20, background: 'var(--sage-bg)', border: '1px solid var(--sage-border)' }}>
           <div style={{ marginBottom: 13 }}>
-            <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase' }}>Writing for</div>
+            <div style={{ color: 'var(--sage-text)', fontSize: 10, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase' }}>Writing for</div>
             <div style={{ color: 'var(--text-primary)', fontSize: isPhone ? 17 : 19, fontWeight: 700, marginTop: 4 }}>{formatDiaryDate(currentDate)}</div>
           </div>
 
@@ -470,7 +470,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
             disabled={isLoading}
             onChange={event => updateEntry(current => ({ ...current, text: event.target.value }))}
             placeholder="Write about what happened, what mattered, or how you felt…"
-            style={{ width: '100%', minHeight: isPhone ? 220 : 290, resize: 'vertical', boxSizing: 'border-box', padding: 15, borderRadius: 13, border: '1px solid var(--v-glass-border)', outline: 'none', background: 'var(--v-glass-bg-card)', color: 'var(--text-primary)', fontFamily: 'var(--font-body)', fontSize: 15, lineHeight: 1.7 }}
+            style={{ width: '100%', minHeight: isPhone ? 220 : 290, resize: 'vertical', boxSizing: 'border-box', padding: 15, borderRadius: 13, border: '1px solid var(--sage-border)', outline: 'none', background: 'var(--surface)', color: 'var(--text-primary)', fontFamily: 'var(--font-body)', fontSize: 15, lineHeight: 1.7 }}
           />
 
           <div style={{ display: 'flex', alignItems: isPhone ? 'stretch' : 'center', justifyContent: 'space-between', gap: 10, flexDirection: isPhone ? 'column' : 'row', marginTop: 12 }}>
@@ -510,16 +510,16 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           </div>
 
           {pendingNotice && (
-            <div role="status" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg-subtle)', color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.5 }}>
+            <div role="status" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--sage-border)', background: 'var(--surface)', color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.5 }}>
               {pendingNotice}
             </div>
           )}
 
           {error && (
-            <div role="alert" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, border: '1px solid rgba(248,113,113,0.3)', background: 'rgba(248,113,113,0.08)', color: 'var(--text-primary)', fontSize: 12, lineHeight: 1.5 }}>
+            <div role="alert" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--action-primary-border)', background: 'var(--action-primary-soft)', color: 'var(--action-primary-text)', fontSize: 12, fontWeight: 600, lineHeight: 1.5 }}>
               {error}
               {error.toLowerCase().includes('sign in') && (
-                <button type="button" onClick={onOpenLogin} style={{ display: 'block', marginTop: 6, padding: 0, border: 0, background: 'transparent', color: 'var(--text-primary)', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Open Cloud Sync login</button>
+                <button type="button" onClick={onOpenLogin} style={{ display: 'block', marginTop: 6, padding: 0, border: 0, background: 'transparent', color: 'var(--action-primary-text)', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Open Cloud Sync login</button>
               )}
             </div>
           )}
@@ -532,25 +532,25 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
                 const resolvedSrc = isOfflinePlaceholder ? (localMediaMap[mediaKey] || '') : photo.url;
                 const isPendingUpload = Boolean(photo.pending || isOfflinePlaceholder);
                 return (
-                <div key={photo.id} style={{ position: 'relative', minWidth: 0, overflow: 'hidden', aspectRatio: '1 / 1', borderRadius: 13, border: '1px solid var(--v-glass-border)', background: 'var(--v-glass-bg-card)' }}>
+                <div key={photo.id} className="sage-media-frame" style={{ position: 'relative', minWidth: 0, overflow: 'hidden', aspectRatio: '1 / 1', borderRadius: 13, padding: 4 }}>
                   {resolvedSrc ? (
-                    <a href={resolvedSrc} target="_blank" rel="noreferrer" aria-label={`Open ${photo.filename}`} style={{ display: 'block', width: '100%', height: '100%' }}>
+                    <a href={resolvedSrc} target="_blank" rel="noreferrer" aria-label={`Open ${photo.filename}`} style={{ display: 'block', width: '100%', height: '100%', borderRadius: 9, overflow: 'hidden' }}>
                       <img src={resolvedSrc} alt={photo.filename} loading="lazy" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
                     </a>
                   ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', color: 'var(--text-muted)', fontSize: 11 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', color: 'var(--sage-text)', fontSize: 11 }}>
                       Queued offline
                     </div>
                   )}
                   {isPendingUpload && (
-                    <span style={{ position: 'absolute', top: 7, left: 7, padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700, color: '#fff', background: 'rgba(0,0,0,0.72)', border: '1px solid rgba(255,255,255,0.28)' }}>
+                    <span style={{ position: 'absolute', top: 10, left: 10, padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700, color: 'var(--sage-text)', background: 'var(--sage-surface)', border: '1px solid var(--sage-border-strong)' }}>
                       Pending upload
                     </span>
                   )}
-                  <button type="button" onClick={() => removePhoto(photo.id)} className="v-circle-btn" aria-label={`Remove ${photo.filename} from this diary entry`} title="Remove from this entry" style={{ position: 'absolute', top: 7, right: 7, width: 30, height: 30, color: 'white', background: 'rgba(0,0,0,0.65)', borderColor: 'rgba(255,255,255,0.35)' }}>
+                  <button type="button" onClick={() => removePhoto(photo.id)} className="v-circle-btn" aria-label={`Remove ${photo.filename} from this diary entry`} title="Remove from this entry" style={{ position: 'absolute', top: 10, right: 10, width: 30, height: 30, minHeight: 30 }}>
                     <Trash2 size={13} />
                   </button>
-                  <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '18px 8px 7px', color: 'white', fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: 'linear-gradient(transparent, rgba(0,0,0,0.72))' }}>
+                  <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '18px 8px 7px', color: 'var(--sage-ink)', fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', background: 'linear-gradient(transparent, rgba(47, 71, 45, 0.88))' }}>
                     {photo.filename}
                   </div>
                 </div>
@@ -570,7 +570,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{recentEntries.length} recent</span>
         </div>
         {recentEntries.length === 0 ? (
-          <div style={{ padding: '18px 12px', borderRadius: 13, border: '1px dashed var(--v-glass-border)', color: 'var(--text-muted)', fontSize: 12, textAlign: 'center' }}>
+          <div style={{ padding: '18px 12px', borderRadius: 13, border: '1px dashed var(--sage-border)', background: 'var(--sage-bg)', color: 'var(--sage-text)', fontSize: 12, textAlign: 'center' }}>
             Your saved diary days will appear here.
           </div>
         ) : (
@@ -586,7 +586,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
                   key={day.id}
                   onClick={() => void changeDate(day.date)}
                   disabled={isUploading}
-                  style={{ display: 'flex', alignItems: 'center', gap: 11, width: '100%', padding: '11px 12px', textAlign: 'left', borderRadius: 12, border: active ? '1px solid var(--accent-color)' : '1px solid var(--v-glass-border)', background: active ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)', color: 'var(--text-primary)', cursor: 'pointer' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 11, width: '100%', padding: '11px 12px', textAlign: 'left', borderRadius: 12, border: active ? '1.5px solid var(--sage-border-strong)' : '1px solid var(--surface-border)', background: active ? 'var(--sage-surface)' : 'var(--surface-elevated)', color: 'var(--text-primary)', cursor: 'pointer' }}
                 >
                   <CalendarDays size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                   <span style={{ flex: 1, minWidth: 0 }}>

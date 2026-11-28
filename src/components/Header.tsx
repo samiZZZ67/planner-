@@ -5,14 +5,12 @@ import { useSync } from '@/lib/sync/useSync';
 import { useTimer } from '@/lib/timer/useTimer';
 import {
   WifiOff, RefreshCw, CheckCircle2, Clock, AlertTriangle,
-  Moon, Sun, Lock, Play, Pause, Square, Save, Settings, Menu, X,
+  Lock, Play, Pause, Square, Save, Settings, Menu, X,
 } from 'lucide-react';
 
 interface HeaderProps {
   onOpenLogin: () => void;
   isPC: boolean;
-  theme: 'dark' | 'light';
-  onToggleTheme: () => void;
   onOpenAIChat?: () => void;
   onLockSession?: () => void;
   onOpenSettings?: () => void;
@@ -160,7 +158,7 @@ function SyncBadge({
 }
 
 export function Header({
-  onOpenLogin, isPC, theme, onToggleTheme,
+  onOpenLogin, isPC,
   onOpenAIChat, onLockSession, onOpenSettings,
   showMenuButton, isMenuOpen, onToggleMenu, menuControlsId,
 }: HeaderProps) {
@@ -276,17 +274,6 @@ export function Header({
           title="Lock"
         >
           <Lock size={14} />
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="v-circle-btn"
-          style={{ width: 36, height: 36 }}
-          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-        >
-          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>
       </div>
     </header>

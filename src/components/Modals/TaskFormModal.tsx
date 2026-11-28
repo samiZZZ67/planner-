@@ -348,9 +348,7 @@ export function TaskFormModal({
         display: 'flex',
         justifyContent: isPhone ? 'center' : 'flex-end',
         alignItems: isPhone ? 'flex-end' : 'stretch',
-        background: 'rgba(0,0,0,0.7)',
-        backdropFilter: 'blur(12px) saturate(140%)',
-        WebkitBackdropFilter: 'blur(12px) saturate(140%)',
+        background: 'rgba(24, 32, 25, 0.36)',
       }}
       role="dialog"
       aria-modal="true"
@@ -366,8 +364,8 @@ export function TaskFormModal({
           borderRadius: isPhone ? '20px 20px 0 0' : '20px 0 0 20px',
           display: 'flex',
           flexDirection: 'column',
-          background: 'var(--v-glass-bg-card)',
-          boxShadow: 'var(--v-shadow-spatial)',
+          background: 'var(--surface)',
+          boxShadow: 'var(--shadow-spatial)',
           overflow: 'hidden',
         }}
       >
@@ -375,11 +373,11 @@ export function TaskFormModal({
         <div
           style={{
             padding: '16px 20px',
-            borderBottom: '1px solid var(--v-glass-border-subtle)',
+            borderBottom: '1px solid var(--sage-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'var(--v-glass-bg)',
+            background: 'var(--sage-bg)',
           }}
         >
           <div>
@@ -388,12 +386,12 @@ export function TaskFormModal({
                 {existingTask ? 'Edit Task' : 'New Clear Plan'}
               </h2>
               {draftRestored && !existingTask && (
-                <span className="g-badge" style={{ borderColor: 'rgba(234,179,8,0.3)', background: 'rgba(234,179,8,0.08)', color: 'rgba(234,179,8,0.85)', fontSize: 10 }}>
+                <span className="g-badge" style={{ fontSize: 10 }}>
                   Draft Restored
                 </span>
               )}
             </div>
-            <div style={{ fontSize: 11, color: 'var(--accent-color)', fontWeight: 600, marginTop: 2 }}>
+            <div style={{ fontSize: 11, color: 'var(--sage-text)', fontWeight: 600, marginTop: 2 }}>
               📅 {currentDate} · 🇪🇹 {formatEthiopianDate(currentDate)}
             </div>
           </div>
@@ -408,8 +406,6 @@ export function TaskFormModal({
                 style={{
                   padding: '6px 12px',
                   fontSize: 12,
-                  color: 'rgba(239,68,68,0.8)',
-                  borderColor: 'rgba(239,68,68,0.2)',
                   opacity: isDeleting ? 0.5 : 1,
                   cursor: isDeleting ? 'wait' : 'pointer',
                 }}
@@ -437,7 +433,7 @@ export function TaskFormModal({
           style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 18, flex: 1, overflowY: 'auto' }}
         >
           {mustDoWarning && (
-            <div style={{ padding: '10px 14px', background: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.25)', borderRadius: 12, fontSize: 12, color: 'rgba(234,179,8,0.9)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ padding: '10px 14px', background: 'var(--action-primary-soft)', border: '1px solid var(--action-primary-border)', borderRadius: 12, fontSize: 12, fontWeight: 600, color: 'var(--action-primary-text)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <AlertCircle size={15} style={{ flexShrink: 0 }} />
               <span>{mustDoWarning}</span>
             </div>
@@ -487,7 +483,7 @@ export function TaskFormModal({
                 className="g-input"
               >
                 {sections.map(s => (
-                  <option key={s.id} value={s.id} style={{ background: 'var(--v-app-bg)', color: 'var(--text-primary)' }}>
+                  <option key={s.id} value={s.id} style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>
                     {s.icon} {s.name}
                   </option>
                 ))}
@@ -508,14 +504,14 @@ export function TaskFormModal({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   borderRadius: 12,
-                  borderColor: mustDo ? 'var(--accent)' : 'var(--surface-border)',
-                  background: mustDo ? 'var(--accent-glow)' : 'var(--glass-bg-light)',
-                  color: mustDo ? 'var(--text-primary)' : 'var(--text-muted)',
+                  borderColor: mustDo ? 'var(--action-primary)' : 'var(--surface-border)',
+                  background: mustDo ? 'var(--action-primary-soft)' : 'var(--surface-elevated)',
+                  color: mustDo ? 'var(--action-primary-text)' : 'var(--text-muted)',
                 }}
                 aria-pressed={mustDo}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                  <Star size={14} style={{ color: mustDo ? 'var(--accent)' : 'currentColor', fill: mustDo ? 'var(--accent)' : 'none' }} />
+                  <Star size={14} style={{ color: mustDo ? 'var(--action-primary)' : 'currentColor', fill: mustDo ? 'var(--action-primary)' : 'none' }} />
                   <span>{mustDo ? 'Must-Do' : 'Normal'}</span>
                 </div>
                 <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Max 3</span>
@@ -582,7 +578,7 @@ export function TaskFormModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => executeCommand('hiliteColor', '#52525b')}
+                  onClick={() => executeCommand('hiliteColor', 'rgba(197, 213, 193, 0.6)')}
                   className="g-icon-btn"
                   style={{ width: 24, height: 24, border: 'none', background: 'transparent' }}
                   title="Highlight"
@@ -701,20 +697,16 @@ export function TaskFormModal({
                       gap: 6,
                       background: isSelected
                         ? lvl === 'High'
-                          ? 'rgba(239,68,68,0.16)'
-                          : lvl === 'Medium'
-                          ? 'rgba(234,179,8,0.16)'
-                          : 'rgba(34,197,94,0.16)'
-                        : 'var(--glass-bg-light)',
+                          ? 'var(--action-primary)'
+                          : 'var(--sage-accent)'
+                        : 'var(--surface-elevated)',
                       borderColor: isSelected
                         ? lvl === 'High'
-                          ? 'rgba(220,38,38,0.65)'
-                          : lvl === 'Medium'
-                          ? 'rgba(202,138,4,0.65)'
-                          : 'rgba(22,163,74,0.65)'
+                          ? 'var(--action-primary)'
+                          : 'var(--sage-accent)'
                         : 'var(--surface-border)',
                       color: isSelected
-                        ? 'var(--text-primary)'
+                        ? '#FFFFFF'
                         : 'var(--text-secondary)',
                     }}
                   >
@@ -790,7 +782,7 @@ export function TaskFormModal({
                 <button
                   type="button"
                   onClick={() => setImage(null)}
-                  style={{ background: 'none', border: 'none', color: '#dc2626', fontSize: 11, cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--action-primary-text)', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}
                 >
                   Remove
                 </button>
@@ -855,11 +847,11 @@ export function TaskFormModal({
         <div
           style={{
             padding: '16px 20px',
-            borderTop: '1px solid var(--v-glass-border-subtle)',
+            borderTop: '1px solid var(--sage-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'var(--v-glass-bg)',
+            background: 'var(--sage-bg)',
           }}
         >
           <button

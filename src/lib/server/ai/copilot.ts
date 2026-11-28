@@ -475,7 +475,7 @@ export function handleFallbackNaturalLanguage(
           type: 'create_section',
           params: {
             name: catName,
-            color: '#ffffff',
+            color: '#3E593B',
             icon: '🎨',
           },
         },

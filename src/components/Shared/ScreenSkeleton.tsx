@@ -68,7 +68,7 @@ export function ScreenSkeleton({ rows = 4, showHeader = true }: ScreenSkeletonPr
             padding: '14px 16px',
             borderRadius: 16,
             border: '1px solid var(--surface-border)',
-            background: 'var(--v-glass-bg-subtle)',
+            background: 'var(--surface)',
             display: 'flex', flexDirection: 'column', gap: 10,
           }}
         >

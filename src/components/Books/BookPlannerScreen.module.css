@@ -19,21 +19,23 @@
   height: 40px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--surface-border);
-  color: var(--text-primary);
-  background: var(--surface-elevated);
+  border: 1px solid var(--action-primary-border);
+  color: var(--action-primary-text);
+  background: var(--action-primary-soft);
   border-radius: 10px;
   cursor: pointer;
-  transition: background 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .addBookToggle:hover {
-  background: var(--surface-hover);
+  background: var(--action-primary-soft-hover);
+  border-color: var(--action-primary);
+  color: var(--action-primary-active);
 }
 
 .addBookToggle:focus-visible,
 .bookDisclosure:focus-visible {
-  outline: 2px solid var(--accent-color);
+  outline: 2px solid var(--action-primary);
   outline-offset: 2px;
 }
 
@@ -52,16 +54,16 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--sage-border);
   border-radius: 11px;
-  color: var(--accent-color);
-  background: var(--surface-elevated);
+  color: var(--sage-text);
+  background: var(--sage-surface);
 }
 
 .addBookIcon {
   width: 36px;
   height: 36px;
-  background: var(--accent-glow);
+  background: var(--sage-surface);
 }
 
 .addBookForm {
@@ -86,7 +88,7 @@
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: var(--accent-glow);
+  background: var(--sage-surface);
 }
 
 .savedBookText {
@@ -115,7 +117,7 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  color: var(--accent-color);
+  color: var(--action-primary-text);
 }
 
 .bookDetails {

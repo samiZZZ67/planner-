@@ -46,8 +46,8 @@ export function LoginModal({ isOpen = true, onClose }: LoginModalProps) {
       <div className="v-modal-dialog" style={{ width: '100%', maxWidth: 360, padding: 32 }}>
         {/* Icon */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <div style={{ width: 44, height: 44, borderRadius: 14, background: 'var(--accent-glow)', border: '1.5px solid var(--accent-color)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Shield size={20} style={{ color: 'var(--accent-color)' }} />
+          <div style={{ width: 44, height: 44, borderRadius: 14, background: 'var(--sage-surface)', border: '1.5px solid var(--sage-border-strong)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Shield size={20} style={{ color: 'var(--sage-text)' }} />
           </div>
           <div>
             <div className="font-bloody" style={{ fontSize: 20, color: 'var(--text-primary)', lineHeight: 1 }}>Cloud Sync</div>
@@ -76,7 +76,7 @@ export function LoginModal({ isOpen = true, onClose }: LoginModalProps) {
           </div>
 
           {error && (
-            <div style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, marginBottom: 16, fontSize: 12, color: 'rgba(239,68,68,0.85)' }}>
+            <div style={{ padding: '10px 14px', background: 'var(--action-primary-soft)', border: '1px solid var(--action-primary-border)', borderRadius: 10, marginBottom: 16, fontSize: 12, fontWeight: 600, color: 'var(--action-primary-text)' }}>
               {error}
             </div>
           )}

@@ -263,12 +263,9 @@ function SingleBookDeliveryCard({
     const isCompleted = scheduleInfo.status === 'completed';
     return (
       <div
-        className="v-card"
+        className="v-card sage-section-card"
         style={{
           padding: '16px 20px',
-          borderRadius: 14,
-          background: 'rgba(30, 41, 59, 0.35)',
-          border: '1px solid var(--v-glass-border)',
           display: 'grid',
           gap: 10,
         }}
@@ -341,45 +338,45 @@ function SingleBookDeliveryCard({
   const statusConfig = {
     scheduled: {
       label: countdown.isZero ? (countdown.isOverdue ? 'Overdue' : 'Due Now') : 'Scheduled',
-      bg: 'var(--v-glass-bg-hover)',
-      color: 'var(--text-primary)',
-      border: 'var(--v-glass-border)',
+      bg: 'var(--sage-surface)',
+      color: 'var(--sage-text)',
+      border: 'var(--sage-border)',
     },
     sending: {
       label: 'Sending Now…',
-      bg: 'var(--v-glass-bg-hover)',
-      color: 'var(--text-primary)',
-      border: 'var(--v-glass-border-bright)',
+      bg: 'var(--sage-surface-strong)',
+      color: 'var(--sage-text)',
+      border: 'var(--sage-border-strong)',
     },
     sent: {
       label: 'Sent to Telegram',
-      bg: 'var(--v-glass-bg-hover)',
-      color: 'var(--text-primary)',
-      border: 'var(--v-glass-border)',
+      bg: 'var(--sage-surface)',
+      color: 'var(--sage-text)',
+      border: 'var(--sage-border)',
     },
     failed: {
       label: 'Delivery Failed',
-      bg: 'var(--v-glass-bg-subtle)',
-      color: 'var(--text-secondary)',
-      border: 'var(--v-glass-border)',
+      bg: 'var(--action-primary-soft)',
+      color: 'var(--action-primary-text)',
+      border: 'var(--action-primary-border)',
     },
     cancelled: {
       label: 'Cancelled',
-      bg: 'var(--v-glass-bg-subtle)',
+      bg: 'var(--surface-elevated)',
       color: 'var(--text-muted)',
-      border: 'var(--v-glass-border-subtle)',
+      border: 'var(--surface-border)',
     },
     overdue: {
       label: 'Overdue · Awaiting Dispatch',
-      bg: 'var(--v-glass-bg-hover)',
-      color: 'var(--text-primary)',
-      border: 'var(--v-glass-border-bright)',
+      bg: 'var(--action-primary-soft)',
+      color: 'var(--action-primary-text)',
+      border: 'var(--action-primary-border-strong)',
     },
     draft: {
       label: 'Draft · Not Queued',
-      bg: 'var(--v-glass-bg-subtle)',
+      bg: 'var(--surface-elevated)',
       color: 'var(--text-muted)',
-      border: 'var(--v-glass-border-subtle)',
+      border: 'var(--surface-border)',
     },
   }[nextDelivery.status];
 
@@ -389,9 +386,9 @@ function SingleBookDeliveryCard({
       style={{
         padding: '18px 20px',
         borderRadius: 16,
-        background: 'var(--v-glass-bg-subtle)',
-        border: `1px solid ${isSubMinute ? 'var(--accent)' : isUrgent ? 'var(--surface-border-bright)' : 'var(--v-glass-border)'}`,
-        boxShadow: isSubMinute ? '0 0 20px var(--accent-glow)' : 'none',
+        background: 'var(--sage-bg)',
+        border: `1px solid ${isSubMinute ? 'var(--action-primary)' : isUrgent ? 'var(--sage-border-strong)' : 'var(--sage-border)'}`,
+        boxShadow: isSubMinute ? '0 0 20px var(--action-primary-glow)' : 'none',
         display: 'grid',
         gap: 14,
         position: 'relative',
@@ -633,7 +630,7 @@ function SingleBookDeliveryCard({
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 10,
-          borderTop: '1px solid var(--v-glass-border-subtle)',
+          borderTop: '1px solid var(--sage-border)',
           paddingTop: 12,
         }}
       >
@@ -749,7 +746,7 @@ function SingleBookDeliveryCard({
             padding: 14,
             borderRadius: 12,
             background: 'var(--surface-elevated)',
-            border: '1px solid var(--v-glass-border)',
+            border: '1px solid var(--surface-border)',
             display: 'grid',
             gap: 12,
             marginTop: 4,
@@ -779,8 +776,8 @@ function SingleBookDeliveryCard({
                 style={{
                   padding: '7px 10px',
                   borderRadius: 8,
-                  border: '1px solid var(--v-glass-border)',
-                  background: 'var(--v-glass-bg-subtle)',
+                  border: '1px solid var(--surface-border)',
+                  background: 'var(--surface)',
                   color: 'var(--text-primary)',
                   fontSize: 13,
                 }}
@@ -796,8 +793,8 @@ function SingleBookDeliveryCard({
                 style={{
                   padding: '7px 10px',
                   borderRadius: 8,
-                  border: '1px solid var(--v-glass-border)',
-                  background: 'var(--v-glass-bg-subtle)',
+                  border: '1px solid var(--surface-border)',
+                  background: 'var(--surface)',
                   color: 'var(--text-primary)',
                   fontSize: 13,
                 }}
@@ -811,8 +808,8 @@ function SingleBookDeliveryCard({
                 fontSize: 12,
                 padding: '6px 12px',
                 borderRadius: 8,
-                background: 'var(--v-glass-bg-subtle)',
-                border: '1px solid var(--v-glass-border)',
+                background: 'var(--sage-surface)',
+                border: '1px solid var(--sage-border)',
                 color: 'var(--text-primary)',
                 display: 'flex',
                 alignItems: 'center',
@@ -905,8 +902,8 @@ export function LiveBookDeliveryCountdown({
         style={{
           padding: '16px 20px',
           borderRadius: 16,
-          background: 'var(--v-glass-bg-subtle)',
-          border: '1px solid var(--v-glass-border)',
+          background: 'var(--sage-bg)',
+          border: '1px solid var(--sage-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -972,9 +969,9 @@ export function LiveBookDeliveryCountdown({
           style={{
             padding: '8px 12px',
             borderRadius: 8,
-            background: 'var(--v-glass-bg-subtle)',
-            border: '1px solid var(--v-glass-border)',
-            color: 'var(--text-primary)',
+            background: 'var(--sage-bg)',
+            border: '1px solid var(--sage-border)',
+            color: 'var(--sage-text)',
             fontSize: 12,
             display: 'flex',
             alignItems: 'center',
@@ -992,9 +989,9 @@ export function LiveBookDeliveryCountdown({
           style={{
             padding: '8px 12px',
             borderRadius: 8,
-            background: 'var(--v-glass-bg-subtle)',
-            border: '1px solid var(--v-glass-border)',
-            color: 'var(--text-secondary)',
+            background: 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: 'var(--action-primary-text)',
             fontSize: 12,
             display: 'flex',
             alignItems: 'center',

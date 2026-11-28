@@ -23,7 +23,6 @@ interface AIChatPanelProps {
   onClose: () => void;
   currentDate: string;
   isPhone: boolean;
-  theme?: 'dark' | 'light';
   isMaximized?: boolean;
   onToggleMaximize?: () => void;
   pendingSelectedText?: { id: number; text: string } | null;
@@ -114,36 +113,11 @@ export function AIChatPanel({
   onClose,
   currentDate,
   isPhone,
-  theme,
   isMaximized: controlledMaximized,
   onToggleMaximize,
   pendingSelectedText,
   onConsumeSelectedText,
 }: AIChatPanelProps) {
-  // ── Theme State ──
-  const [activeTheme, setActiveTheme] = useState<'dark' | 'light'>(theme || 'dark');
-
-  useEffect(() => {
-    if (theme) {
-      setActiveTheme(theme);
-    } else if (typeof document !== 'undefined') {
-      const current = document.documentElement.getAttribute('data-theme') as 'dark' | 'light';
-      if (current) setActiveTheme(current);
-    }
-  }, [theme]);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const observer = new MutationObserver(() => {
-      const current = document.documentElement.getAttribute('data-theme') as 'dark' | 'light';
-      if (current) setActiveTheme(current);
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
-
-  const isDark = activeTheme !== 'light';
-
   // ── Conversation & History States ──
   const [conversations, setConversations] = useState<AIConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -2222,8 +2196,8 @@ export function AIChatPanel({
                   style={{
                     width: 34,
                     height: 34,
-                    background: effectiveMobileDrawerOpen ? 'var(--accent-glow)' : 'transparent',
-                    borderColor: effectiveMobileDrawerOpen ? 'var(--surface-border-bright)' : 'var(--v-glass-border)',
+                    background: effectiveMobileDrawerOpen ? 'var(--action-primary-soft)' : 'var(--surface)',
+                    borderColor: effectiveMobileDrawerOpen ? 'var(--action-primary-border-strong)' : 'var(--surface-border)',
                   }}
                   title={effectiveMobileDrawerOpen ? 'Close chat menu' : 'Open chat menu'}
                   aria-label={effectiveMobileDrawerOpen ? 'Close chat menu' : 'Open chat menu'}
@@ -2241,9 +2215,8 @@ export function AIChatPanel({
                   height: 36,
                   borderRadius: '50%',
                   overflow: 'hidden',
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1.5px solid var(--v-glass-border)',
-                  boxShadow: '0 0 14px var(--accent-glow)',
+                  border: '1.5px solid var(--sage-border-strong)',
+                  background: 'var(--sage-surface)',
                   flexShrink: 0,
                   display: 'flex',
                   alignItems: 'center',
@@ -2263,7 +2236,7 @@ export function AIChatPanel({
                   <span className="font-bloody chat-panel-header__title" style={{ fontSize: 16, fontWeight: 700, letterSpacing: '0.02em' }}>
                     Sam’s AI
                   </span>
-                  <span style={{ fontSize: 9.5, padding: '1px 6px', borderRadius: 4, background: 'var(--accent-glow)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', fontWeight: 600 }}>
+                  <span style={{ fontSize: 9.5, padding: '1px 6px', borderRadius: 4, background: 'var(--sage-surface)', border: '1px solid var(--sage-border-strong)', color: 'var(--sage-text)', fontWeight: 700 }}>
                     AI
                   </span>
                 </div>
@@ -2336,10 +2309,8 @@ export function AIChatPanel({
               id="voice-settings-drawer"
               style={{
                 padding: '12px 16px',
-                background: isDark ? 'rgba(20, 20, 35, 0.95)' : 'rgba(245, 247, 250, 0.97)',
-                backdropFilter: 'blur(16px)',
-                WebkitBackdropFilter: 'blur(16px)',
-                borderBottom: '1px solid var(--v-glass-border-subtle)',
+                background: 'var(--surface-elevated)',
+                borderBottom: '1px solid var(--surface-border)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 10,
@@ -2390,7 +2361,7 @@ export function AIChatPanel({
                     }}
                     style={{
                       width: '100%',
-                      background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
+                      background: 'var(--surface)',
                       border: '1px solid var(--surface-border)',
                       color: 'var(--text-primary)',
                       borderRadius: 6,
@@ -2416,7 +2387,7 @@ export function AIChatPanel({
                     onChange={e => saveVoiceSettings(selectedVoiceProvider, e.target.value, voiceSpeed)}
                     style={{
                       width: '100%',
-                      background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
+                      background: 'var(--surface)',
                       border: '1px solid var(--surface-border)',
                       color: 'var(--text-primary)',
                       borderRadius: 6,
@@ -2457,7 +2428,7 @@ export function AIChatPanel({
                         id="sams-custom-voice-id-input"
                         style={{
                           flex: 1,
-                          background: isDark ? 'rgba(0, 0, 0, 0.45)' : '#ffffff',
+                          background: 'var(--surface)',
                           border: '1px solid var(--surface-border)',
                           color: 'var(--text-primary)',
                           borderRadius: 6,
@@ -2477,15 +2448,12 @@ export function AIChatPanel({
                             inputEl.value = '';
                           }
                         }}
+                        className="g-btn"
                         style={{
-                          background: 'var(--accent-glow)',
-                          border: '1px solid var(--surface-border-bright)',
                           borderRadius: 6,
                           padding: '3px 8px',
-                          color: 'var(--text-primary)',
                           fontSize: 10.5,
-                          fontWeight: 500,
-                          cursor: 'pointer',
+                          minHeight: 30,
                           whiteSpace: 'nowrap',
                         }}
                       >
@@ -2707,10 +2675,8 @@ export function AIChatPanel({
             <div
               style={{
                 padding: '16px 20px',
-                background: isDark
-                  ? 'linear-gradient(180deg, rgba(20, 20, 20, 0.96), rgba(12, 12, 12, 0.98))'
-                  : 'linear-gradient(180deg, rgba(245, 245, 245, 0.96), rgba(235, 235, 235, 0.98))',
-                borderBottom: '1px solid ' + (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.15)'),
+                background: 'var(--sage-bg)',
+                borderBottom: '1px solid var(--sage-border)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -2914,9 +2880,9 @@ export function AIChatPanel({
                     padding: '10px 14px',
                     borderRadius: msg.role === 'user' ? '14px 14px 2px 14px' : '14px 14px 14px 2px',
                     background: msg.role === 'user'
-                      ? (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)')
-                      : 'var(--v-glass-bg-card)',
-                    border: `1.5px solid ${msg.role === 'user' ? (isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.25)') : 'var(--v-glass-border)'}`,
+                      ? 'var(--surface-elevated)'
+                      : 'var(--sage-bg)',
+                    border: `1px solid ${msg.role === 'user' ? 'var(--surface-border-bright)' : 'var(--sage-border)'}`,
                     fontSize: 13,
                     lineHeight: 1.6,
                     color: 'var(--text-primary)',
@@ -2933,13 +2899,14 @@ export function AIChatPanel({
                           key={i}
                           style={{
                             padding: '4px 8px',
-                            background: isDark ? 'rgba(0, 0, 0, 0.3)' : 'rgba(15, 23, 42, 0.06)',
+                            background: 'var(--sage-surface)',
+                            border: '1px solid var(--sage-border)',
                             borderRadius: 6,
                             fontSize: 11,
                             display: 'flex',
                             alignItems: 'center',
                             gap: 4,
-                            color: isDark ? '#ffffff' : '#000000',
+                            color: 'var(--text-primary)',
                           }}
                         >
                           {att.dataUrl ? (
@@ -3034,8 +3001,8 @@ export function AIChatPanel({
                               style={{
                                 padding: '8px 12px',
                                 borderRadius: 8,
-                                background: 'var(--v-glass-bg-subtle)',
-                                border: '1px solid var(--v-glass-border-subtle)',
+                                background: 'var(--surface-elevated)',
+                                border: '1px solid var(--surface-border)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 8,
@@ -3272,8 +3239,8 @@ export function AIChatPanel({
                             }}
                             title="Edit original prompt"
                             style={{
-                              background: 'var(--v-glass-bg-subtle)',
-                              border: '1px solid var(--v-glass-border-subtle)',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--surface-border)',
                               color: 'var(--text-secondary)',
                               fontSize: 11,
                               cursor: 'pointer',
@@ -3382,17 +3349,15 @@ export function AIChatPanel({
                   alignItems: 'center',
                   gap: 10,
                   padding: '8px 14px',
-                  borderRadius: 16,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1.5px solid var(--v-glass-border)',
-                  backdropFilter: 'blur(16px)',
-                  WebkitBackdropFilter: 'blur(16px)',
+                  borderRadius: 14,
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   alignSelf: 'flex-start',
                   color: 'var(--text-primary)',
                   fontSize: 12,
                   marginTop: 4,
                   marginBottom: 4,
-                  boxShadow: 'var(--v-shadow-glass)',
+                  boxShadow: 'var(--shadow-card)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -3455,11 +3420,11 @@ export function AIChatPanel({
             }}
             style={{
               padding: '12px 18px',
-              borderTop: '1.5px solid var(--v-glass-border-subtle)',
+              borderTop: '1px solid var(--surface-border)',
               display: 'flex',
               alignItems: 'flex-end',
               gap: 8,
-              background: 'var(--v-glass-bg-subtle)',
+              background: 'var(--surface)',
             }}
           >
             {/* Hidden File Input */}
@@ -3556,9 +3521,9 @@ export function AIChatPanel({
                 style={{
                   width: 38,
                   height: 38,
-                  background: (input.trim() || attachedFiles.length > 0) ? 'var(--accent-glow)' : 'transparent',
-                  borderColor: (input.trim() || attachedFiles.length > 0) ? 'var(--accent-color)' : 'var(--v-glass-border)',
-                  color: (input.trim() || attachedFiles.length > 0) ? 'var(--accent-color)' : 'var(--text-muted)',
+                  background: (input.trim() || attachedFiles.length > 0) ? 'var(--action-primary)' : 'var(--action-primary-soft)',
+                  borderColor: (input.trim() || attachedFiles.length > 0) ? 'var(--action-primary)' : 'var(--action-primary-border)',
+                  color: (input.trim() || attachedFiles.length > 0) ? 'var(--action-ink)' : 'var(--action-primary-text)',
                   flexShrink: 0,
                 }}
                 aria-label="Send message (Enter)"

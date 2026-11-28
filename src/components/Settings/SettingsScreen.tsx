@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { exportAllDataToJson, importDataFromJson } from '@/lib/data/sampleData';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import {
-  Sun, Moon, Download, Upload, Shield, LogOut, Sparkles, Check, Bell, BellOff, Volume2, Clock, Send
+  Download, Upload, Shield, LogOut, Sparkles, Check, Bell, BellOff, Volume2, Clock, Send
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
@@ -19,16 +19,12 @@ import { formatEthiopianDate, formatEthiopianDateAmharic } from '@/lib/date/ethi
 import { getEthiopianClock } from '@/lib/date/ethiopianTime';
 
 interface SettingsScreenProps {
-  theme: 'dark' | 'light';
-  onToggleTheme: () => void;
   onOpenLogin?: () => void;
   onLogout?: () => void;
   isPhone?: boolean;
 }
 
 export function SettingsScreen({
-  theme,
-  onToggleTheme,
   onOpenLogin,
   onLogout,
   isPhone,
@@ -99,11 +95,9 @@ export function SettingsScreen({
 
       {message && (
         <div
-          className="v-card"
+          className="v-card sage-section-card"
           style={{
             padding: '12px 18px',
-            background: 'var(--v-glass-bg-subtle)',
-            borderColor: 'var(--v-glass-border)',
             color: 'var(--text-primary)',
             fontSize: 13,
             fontWeight: 600,
@@ -136,57 +130,43 @@ export function SettingsScreen({
           SETTINGS
         </h1>
         <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-          Theme customization, cloud database sync, and data backup
+          Visual system, cloud database sync, and data backup
         </p>
       </div>
 
-      {/* ── 1. APPEARANCE (Glass Effect Mode) ── */}
+      {/* ── 1. VISUAL DESIGN SYSTEM ── */}
       <div
         className="v-card"
         style={{
           padding: isPhone ? '18px 16px' : '22px 28px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 16,
+          gap: 14,
         }}
       >
         <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
-          APPEARANCE & GLASS EFFECT
+          VISUAL DESIGN SYSTEM
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>
-              {theme === 'dark' ? 'Obsidian Dark Glass' : 'High-Contrast White Glass'}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              {theme === 'dark'
-                ? 'Deep dark frosted glass with specular edge reflections'
-                : 'Proper white frosted glass with visible borders and shadows'}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="v-pill-btn"
-            style={{
-              padding: '8px 20px',
-              fontSize: 13,
-            }}
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun size={15} style={{ color: 'currentColor' }} aria-hidden="true" />
-                <span>Switch to White Glass</span>
-              </>
-            ) : (
-              <>
-                <Moon size={15} style={{ color: 'currentColor' }} aria-hidden="true" />
-                <span>Switch to Dark Glass</span>
-              </>
-            )}
-          </button>
+        <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>
+          Sage Green, Off-White &amp; Tomato Red
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+          Off-white canvas and surfaces, calm sage green reading sections and long navigation tabs, and tomato red action buttons across desktop and mobile.
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 11px', borderRadius: 9, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>
+            <span style={{ width: 12, height: 12, borderRadius: 4, background: 'var(--bg-void)', border: '1px solid var(--surface-border-bright)' }} aria-hidden="true" />
+            Off-White Surfaces
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 11px', borderRadius: 9, background: 'var(--sage-bg)', border: '1px solid var(--sage-border)', fontSize: 12, fontWeight: 600, color: 'var(--sage-text)' }}>
+            <span style={{ width: 12, height: 12, borderRadius: 4, background: 'var(--sage-accent)' }} aria-hidden="true" />
+            Sage Reading &amp; Tabs
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 11px', borderRadius: 9, background: 'var(--action-primary-soft)', border: '1px solid var(--action-primary-border)', fontSize: 12, fontWeight: 600, color: 'var(--action-primary-text)' }}>
+            <span style={{ width: 12, height: 12, borderRadius: 4, background: 'var(--action-primary)' }} aria-hidden="true" />
+            Tomato Red Actions
+          </span>
         </div>
       </div>
 
@@ -213,11 +193,12 @@ export function SettingsScreen({
               borderRadius: 6,
               background:
                 notifStatus === 'granted'
-                  ? 'var(--v-glass-bg-hover)'
-                  : 'var(--v-glass-bg-subtle)',
+                  ? 'var(--sage-surface)'
+                  : 'var(--surface-elevated)',
+              border: `1px solid ${notifStatus === 'granted' ? 'var(--sage-border)' : 'var(--surface-border)'}`,
               color:
                 notifStatus === 'granted'
-                  ? 'var(--text-primary)'
+                  ? 'var(--sage-text)'
                   : 'var(--text-muted)',
             }}
           >
@@ -338,9 +319,9 @@ export function SettingsScreen({
         <div
           style={{
             padding: '12px 16px',
-            background: 'var(--v-glass-bg-subtle)',
+            background: 'var(--surface-elevated)',
             borderRadius: 12,
-            border: '1px solid var(--v-glass-border)',
+            border: '1px solid var(--surface-border)',
             display: 'flex',
             flexDirection: 'column',
             gap: 6,
@@ -600,8 +581,8 @@ function AIProviderSettingsSection({ showMsg, isPhone }: { showMsg: (msg: string
             style={{
               padding: '12px 14px',
               borderRadius: 12,
-              background: 'var(--v-glass-bg-subtle)',
-              border: `1.5px solid ${p.configured ? 'rgba(34, 197, 94, 0.3)' : 'var(--v-glass-border-subtle)'}`,
+              background: p.configured ? 'var(--sage-bg)' : 'var(--surface-elevated)',
+              border: `1.5px solid ${p.configured ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
               display: 'flex',
               flexDirection: 'column',
               gap: 6,

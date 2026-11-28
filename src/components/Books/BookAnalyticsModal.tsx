@@ -442,11 +442,11 @@ export function BookAnalyticsModal({
         <div
           style={{
             padding: '18px 22px',
-            borderBottom: '1px solid var(--v-glass-border-subtle)',
+            borderBottom: '1px solid var(--sage-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'var(--v-glass-bg-subtle)',
+            background: 'var(--sage-bg)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -455,13 +455,12 @@ export function BookAnalyticsModal({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'var(--accent-glow)',
-                border: '1.5px solid var(--accent-color)',
+                background: 'var(--sage-surface)',
+                border: '1px solid var(--sage-border-strong)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: 'var(--accent-color)',
-                boxShadow: '0 0 14px var(--accent-glow)',
+                color: 'var(--sage-text)',
               }}
             >
               <BarChart3 size={20} />
@@ -501,15 +500,15 @@ export function BookAnalyticsModal({
           </button>
         </div>
 
-        {/* Tab Navigation */}
+        {/* Tab Navigation (Sage Green Long Tab Bar) */}
         <div
+          className="v-tabs"
           style={{
-            display: 'flex',
-            borderBottom: '1px solid var(--v-glass-border)',
+            background: 'var(--sage-surface)',
+            borderBottom: '1px solid var(--sage-border)',
             padding: '0 20px',
-            background: 'var(--v-glass-bg-subtle)',
+            borderRadius: 0,
             gap: 6,
-            overflowX: 'auto',
           }}
         >
           {[
@@ -525,22 +524,13 @@ export function BookAnalyticsModal({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
+                className={`v-tab-btn${active ? ' active' : ''}`}
                 style={{
-                  padding: '12px 16px',
+                  padding: '12px 14px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,
-                  fontSize: 13,
-                  fontWeight: active ? 600 : 400,
-                  color: active ? 'var(--accent-color, #ffffff)' : 'var(--text-secondary)',
-                  borderBottom: active ? '2px solid var(--accent-color, #ffffff)' : '2px solid transparent',
-                  background: 'none',
-                  borderTop: 'none',
-                  borderLeft: 'none',
-                  borderRight: 'none',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  whiteSpace: 'nowrap',
+                  color: active ? 'var(--sage-text)' : 'var(--text-secondary)',
                 }}
               >
                 <Icon size={15} />
@@ -612,8 +602,8 @@ export function BookAnalyticsModal({
                   style={{
                     padding: 14,
                     borderRadius: 14,
-                    background: 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border)',
+                    background: 'var(--sage-bg)',
+                    border: '1px solid var(--sage-border)',
                   }}
                 >
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -632,8 +622,8 @@ export function BookAnalyticsModal({
                   style={{
                     padding: 14,
                     borderRadius: 14,
-                    background: 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border)',
+                    background: 'var(--sage-bg)',
+                    border: '1px solid var(--sage-border)',
                   }}
                 >
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -652,8 +642,8 @@ export function BookAnalyticsModal({
                   style={{
                     padding: 14,
                     borderRadius: 14,
-                    background: 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border)',
+                    background: 'var(--sage-bg)',
+                    border: '1px solid var(--sage-border)',
                   }}
                 >
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -675,8 +665,8 @@ export function BookAnalyticsModal({
                   style={{
                     padding: 14,
                     borderRadius: 14,
-                    background: 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border)',
+                    background: 'var(--sage-bg)',
+                    border: '1px solid var(--sage-border)',
                   }}
                 >
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -700,8 +690,8 @@ export function BookAnalyticsModal({
                   borderRadius: 14,
                   display: 'grid',
                   gap: 8,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
@@ -736,12 +726,9 @@ export function BookAnalyticsModal({
 
               {/* Current & Next Pending Section Card */}
               <div
-                className="v-card"
+                className="v-card sage-section-card"
                 style={{
                   padding: 16,
-                  borderRadius: 14,
-                  border: '1px solid rgba(59, 130, 246, 0.35)',
-                  background: 'var(--v-glass-bg-subtle)',
                   display: 'grid',
                   gap: 12,
                 }}
@@ -889,8 +876,8 @@ export function BookAnalyticsModal({
                 style={{
                   padding: 16,
                   borderRadius: 14,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   display: 'grid',
                   gap: 10,
                 }}
@@ -938,7 +925,8 @@ export function BookAnalyticsModal({
                     style={{
                       padding: '8px 12px',
                       borderRadius: 10,
-                      background: 'var(--v-glass-bg-subtle)',
+                      background: 'var(--surface)',
+                      border: '1px solid var(--sage-border)',
                       color: 'var(--text-secondary)',
                       fontSize: 12,
                       display: 'flex',
@@ -977,7 +965,7 @@ export function BookAnalyticsModal({
                   alignItems: 'center',
                   flexWrap: 'wrap',
                   gap: 10,
-                  borderBottom: '1px solid var(--v-glass-border-subtle)',
+                  borderBottom: '1px solid var(--sage-border)',
                   paddingBottom: 12,
                 }}
               >
@@ -1009,8 +997,8 @@ export function BookAnalyticsModal({
                       style={{
                         padding: '5px 10px',
                         borderRadius: 8,
-                        border: '1px solid var(--v-glass-border-subtle)',
-                        background: 'var(--v-glass-bg-subtle)',
+                        border: '1px solid var(--sage-border)',
+                        background: 'var(--surface)',
                         color: 'var(--text-primary)',
                         fontSize: 12,
                         maxWidth: 220,
@@ -1083,14 +1071,14 @@ export function BookAnalyticsModal({
                 style={{
                   padding: 16,
                   borderRadius: 14,
-                  background: 'var(--v-glass-bg-subtle)',
-                  border: '1px solid var(--v-glass-border)',
+                  background: 'var(--sage-bg)',
+                  border: '1px solid var(--sage-border)',
                   display: 'grid',
                   gap: 12,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Layers size={16} color="var(--accent-color, #ffffff)" />
+                  <Layers size={16} color="var(--sage-text)" />
                   <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
                     Flexible Daily Reading Plan Configuration
                   </strong>
@@ -1138,8 +1126,8 @@ export function BookAnalyticsModal({
                           style={{
                             padding: '6px 8px',
                             borderRadius: 8,
-                            border: '1px solid var(--v-glass-border)',
-                            background: 'var(--v-glass-bg-subtle)',
+                            border: '1px solid var(--surface-border)',
+                            background: 'var(--surface)',
                             color: 'var(--text-primary)',
                             fontSize: 12,
                           }}
@@ -1232,8 +1220,8 @@ export function BookAnalyticsModal({
                         style={{
                           padding: 14,
                           borderRadius: 12,
-                          border: '1px solid var(--v-glass-border)',
-                          background: isDelivered ? 'var(--v-glass-bg-subtle)' : 'var(--surface-elevated)',
+                          border: `1px solid ${isDelivered ? 'var(--sage-border)' : 'var(--surface-border)'}`,
+                          background: isDelivered ? 'var(--sage-bg)' : 'var(--surface-elevated)',
                           display: 'grid',
                           gap: 10,
                         }}
@@ -1339,8 +1327,8 @@ export function BookAnalyticsModal({
                                   style={{
                                     padding: '5px 8px',
                                     borderRadius: 6,
-                                    border: '1px solid var(--v-glass-border)',
-                                    background: 'var(--v-glass-bg-subtle)',
+                                    border: '1px solid var(--surface-border)',
+                                    background: 'var(--surface)',
                                     color: 'var(--text-primary)',
                                     fontSize: 12,
                                   }}
@@ -1356,8 +1344,8 @@ export function BookAnalyticsModal({
                                   style={{
                                     padding: '5px 8px',
                                     borderRadius: 6,
-                                    border: '1px solid var(--v-glass-border)',
-                                    background: 'var(--v-glass-bg-subtle)',
+                                    border: '1px solid var(--surface-border)',
+                                    background: 'var(--surface)',
                                     color: 'var(--text-primary)',
                                     fontSize: 12,
                                   }}
@@ -1375,8 +1363,8 @@ export function BookAnalyticsModal({
                                   style={{
                                     padding: '5px 8px',
                                     borderRadius: 6,
-                                    border: '1px solid var(--v-glass-border)',
-                                    background: 'var(--v-glass-bg-subtle)',
+                                    border: '1px solid var(--surface-border)',
+                                    background: 'var(--surface)',
                                     color: 'var(--text-primary)',
                                     fontSize: 12,
                                   }}
@@ -1394,8 +1382,8 @@ export function BookAnalyticsModal({
                                   style={{
                                     padding: '5px 8px',
                                     borderRadius: 6,
-                                    border: '1px solid var(--v-glass-border)',
-                                    background: 'var(--v-glass-bg-subtle)',
+                                    border: '1px solid var(--surface-border)',
+                                    background: 'var(--surface)',
                                     color: 'var(--text-primary)',
                                     fontSize: 12,
                                   }}
@@ -1479,8 +1467,8 @@ export function BookAnalyticsModal({
                 style={{
                   padding: 16,
                   borderRadius: 12,
-                  border: '1px solid var(--v-glass-border)',
-                  background: 'var(--v-glass-bg-subtle)',
+                  border: '1px solid var(--sage-border)',
+                  background: 'var(--sage-bg)',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -1554,8 +1542,8 @@ export function BookAnalyticsModal({
                       style={{
                         padding: 18,
                         borderRadius: 14,
-                        border: '1px solid var(--v-glass-border)',
-                        background: 'var(--v-glass-bg-subtle)',
+                        border: '1px solid var(--sage-border)',
+                        background: 'var(--sage-bg)',
                         display: 'grid',
                         gap: 12,
                       }}
@@ -1597,8 +1585,8 @@ export function BookAnalyticsModal({
                       style={{
                         padding: 18,
                         borderRadius: 14,
-                        border: '1px solid var(--v-glass-border)',
-                        background: 'var(--v-glass-bg-subtle)',
+                        border: '1px solid var(--sage-border)',
+                        background: 'var(--sage-bg)',
                         display: 'grid',
                         gap: 12,
                       }}
@@ -1614,8 +1602,8 @@ export function BookAnalyticsModal({
                             style={{
                               padding: 12,
                               borderRadius: 10,
-                              background: 'var(--v-glass-bg-subtle)',
-                              border: '1px solid var(--v-glass-border)',
+                              background: 'var(--surface)',
+                              border: '1px solid var(--sage-border)',
                               display: 'grid',
                               gap: 6,
                               fontSize: 13,
@@ -1630,7 +1618,7 @@ export function BookAnalyticsModal({
                                   rel="noopener noreferrer"
                                   style={{
                                     fontSize: 11,
-                                    color: 'var(--accent-color, #ffffff)',
+                                    color: 'var(--action-primary-text)',
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 3,

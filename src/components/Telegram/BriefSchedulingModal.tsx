@@ -170,9 +170,7 @@ export function BriefSchedulingModal({
         zIndex: 100,
         display: 'grid',
         placeItems: 'center',
-        background: 'rgba(5, 5, 12, 0.72)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
+        background: 'rgba(24, 32, 25, 0.36)',
         padding: 16,
       }}
       onClick={e => {
@@ -187,12 +185,12 @@ export function BriefSchedulingModal({
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
-          borderRadius: 24,
+          borderRadius: 18,
           padding: 0,
           overflow: 'hidden',
-          background: 'var(--v-glass-bg-card)',
-          border: '1.5px solid var(--v-glass-border)',
-          boxShadow: 'var(--v-shadow-spatial)',
+          background: 'var(--surface)',
+          border: '1px solid var(--surface-border-bright)',
+          boxShadow: 'var(--shadow-spatial)',
           color: 'var(--text-primary)',
         }}
       >
@@ -203,7 +201,8 @@ export function BriefSchedulingModal({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '20px 24px',
-            borderBottom: '1px solid var(--v-glass-border)',
+            background: 'var(--sage-bg)',
+            borderBottom: '1px solid var(--sage-border)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -212,10 +211,11 @@ export function BriefSchedulingModal({
                 width: 40,
                 height: 40,
                 borderRadius: 12,
-                background: 'linear-gradient(135deg, rgba(234, 179, 8, 0.25), rgba(59, 130, 246, 0.25))',
+                background: 'var(--sage-surface)',
+                border: '1px solid var(--sage-border-strong)',
                 display: 'grid',
                 placeItems: 'center',
-                color: 'var(--accent-color)',
+                color: 'var(--sage-text)',
               }}
             >
               <Clock size={20} />
@@ -285,8 +285,8 @@ export function BriefSchedulingModal({
               style={{
                 padding: '12px 16px',
                 borderRadius: 16,
-                background: 'var(--v-glass-bg-subtle)',
-                border: '1px solid var(--v-glass-border)',
+                background: 'var(--sage-bg)',
+                border: '1px solid var(--sage-border)',
                 display: 'grid',
                 gridTemplateColumns: isPhone ? '1fr' : '1fr 1fr',
                 gap: 12,
@@ -323,7 +323,7 @@ export function BriefSchedulingModal({
               padding: '10px 16px',
               borderRadius: 14,
               background: 'var(--surface-elevated)',
-              border: '1px solid var(--v-glass-border)',
+              border: '1px solid var(--surface-border)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -356,8 +356,8 @@ export function BriefSchedulingModal({
             style={{
               padding: 16,
               borderRadius: 18,
-              background: 'var(--v-glass-bg-subtle)',
-              border: '1.5px solid var(--v-glass-border)',
+              background: 'var(--surface-elevated)',
+              border: '1.5px solid var(--surface-border)',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -474,7 +474,7 @@ export function BriefSchedulingModal({
 
             {/* Inline Editor for Morning */}
             {editingType === 'morning' && (
-              <div style={{ marginTop: 8, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,0.2)', border: '1px solid var(--v-glass-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ marginTop: 8, padding: 12, borderRadius: 12, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>Temporary Override for Next Morning Brief</div>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Next Time:</label>
@@ -482,7 +482,7 @@ export function BriefSchedulingModal({
                     type="time"
                     value={editTime}
                     onChange={e => setEditTime(e.target.value)}
-                    style={{ padding: '4px 8px', borderRadius: 8, background: 'var(--v-glass-bg-card)', border: '1px solid var(--v-glass-border)', color: 'inherit', fontSize: 12 }}
+                    style={{ padding: '4px 8px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', fontSize: 12 }}
                   />
                 </div>
                 <textarea
@@ -490,7 +490,7 @@ export function BriefSchedulingModal({
                   onChange={e => setEditNote(e.target.value)}
                   placeholder="Attach a temporary custom note to tomorrow's brief..."
                   rows={2}
-                  style={{ width: '100%', padding: '6px 10px', borderRadius: 8, background: 'var(--v-glass-bg-card)', border: '1px solid var(--v-glass-border)', color: 'inherit', fontSize: 11, resize: 'vertical' }}
+                  style={{ width: '100%', padding: '6px 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', fontSize: 11, resize: 'vertical' }}
                 />
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                   <button type="button" onClick={() => setEditingType(null)} className="v-pill-btn" style={{ fontSize: 11, padding: '4px 10px' }}>Cancel</button>
@@ -503,7 +503,7 @@ export function BriefSchedulingModal({
 
             {/* Preview Box for Morning */}
             {showPreview === 'morning' && previews.morning && (
-              <div style={{ marginTop: 6, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,0.3)', border: '1px solid var(--v-glass-border)', fontSize: 11, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }}>
+              <div style={{ marginTop: 6, padding: 12, borderRadius: 12, background: 'var(--sage-bg)', border: '1px solid var(--sage-border)', color: 'var(--text-primary)', fontSize: 11, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }}>
                 <div>
                   <SafeRichText text={previews.morning} />
                 </div>
@@ -516,8 +516,8 @@ export function BriefSchedulingModal({
             style={{
               padding: 16,
               borderRadius: 18,
-              background: 'var(--v-glass-bg-subtle)',
-              border: '1.5px solid var(--v-glass-border)',
+              background: 'var(--surface-elevated)',
+              border: '1.5px solid var(--surface-border)',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -634,7 +634,7 @@ export function BriefSchedulingModal({
 
             {/* Inline Editor for Evening */}
             {editingType === 'evening' && (
-              <div style={{ marginTop: 8, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,0.2)', border: '1px solid var(--v-glass-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ marginTop: 8, padding: 12, borderRadius: 12, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>Temporary Override for Next Evening Review</div>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Next Time:</label>
@@ -642,7 +642,7 @@ export function BriefSchedulingModal({
                     type="time"
                     value={editTime}
                     onChange={e => setEditTime(e.target.value)}
-                    style={{ padding: '4px 8px', borderRadius: 8, background: 'var(--v-glass-bg-card)', border: '1px solid var(--v-glass-border)', color: 'inherit', fontSize: 12 }}
+                    style={{ padding: '4px 8px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', fontSize: 12 }}
                   />
                 </div>
                 <textarea
@@ -650,7 +650,7 @@ export function BriefSchedulingModal({
                   onChange={e => setEditNote(e.target.value)}
                   placeholder="Attach a temporary custom note to tonight's review..."
                   rows={2}
-                  style={{ width: '100%', padding: '6px 10px', borderRadius: 8, background: 'var(--v-glass-bg-card)', border: '1px solid var(--v-glass-border)', color: 'inherit', fontSize: 11, resize: 'vertical' }}
+                  style={{ width: '100%', padding: '6px 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', fontSize: 11, resize: 'vertical' }}
                 />
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                   <button type="button" onClick={() => setEditingType(null)} className="v-pill-btn" style={{ fontSize: 11, padding: '4px 10px' }}>Cancel</button>
@@ -663,7 +663,7 @@ export function BriefSchedulingModal({
 
             {/* Preview Box for Evening */}
             {showPreview === 'evening' && previews.evening && (
-              <div style={{ marginTop: 6, padding: 12, borderRadius: 12, background: 'rgba(0,0,0,0.3)', border: '1px solid var(--v-glass-border)', fontSize: 11, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }}>
+              <div style={{ marginTop: 6, padding: 12, borderRadius: 12, background: 'var(--sage-bg)', border: '1px solid var(--sage-border)', color: 'var(--text-primary)', fontSize: 11, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }}>
                 <div>
                   <SafeRichText text={previews.evening} />
                 </div>
@@ -693,7 +693,7 @@ export function BriefSchedulingModal({
                         padding: '8px 12px',
                         borderRadius: 10,
                         background: 'var(--surface-elevated)',
-                        border: '1px solid var(--v-glass-border)',
+                        border: '1px solid var(--surface-border)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -744,8 +744,8 @@ export function BriefSchedulingModal({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '14px 24px',
-            borderTop: '1px solid var(--v-glass-border)',
-            background: 'var(--v-glass-bg-subtle)',
+            borderTop: '1px solid var(--sage-border)',
+            background: 'var(--sage-bg)',
           }}
         >
           <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>

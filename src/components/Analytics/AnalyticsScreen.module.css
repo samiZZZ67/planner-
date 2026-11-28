@@ -52,7 +52,7 @@
 
 .viewButton:focus-visible,
 .iconButton:focus-visible {
-  outline: 2px solid var(--accent-color);
+  outline: 2px solid var(--action-primary);
   outline-offset: 2px;
 }
 
@@ -72,7 +72,7 @@
 }
 
 .dayToggle:focus-visible {
-  outline: 2px solid var(--accent-color);
+  outline: 2px solid var(--action-primary);
   outline-offset: -2px;
 }
 

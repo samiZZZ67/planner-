@@ -37,9 +37,10 @@ export function ActionFeedbackHost() {
         style={{
           position: 'fixed', top: 16, right: 16, zIndex: 2000, display: 'flex', alignItems: 'center', gap: 10,
           maxWidth: 'min(420px, calc(100vw - 32px))', padding: '11px 14px', borderRadius: 14,
-          color: 'var(--text-primary)', background: 'var(--v-glass-bg-card, rgba(18,16,30,.96))',
-          border: '1px solid var(--v-glass-border)',
-          boxShadow: '0 12px 36px rgba(0,0,0,.28)', backdropFilter: 'blur(16px)', fontSize: 13,
+          color: error ? 'var(--action-primary-text)' : 'var(--text-primary)',
+          background: error ? 'var(--action-primary-soft)' : 'var(--sage-bg)',
+          border: `1px solid ${error ? 'var(--action-primary-border-strong)' : 'var(--sage-border-strong)'}`,
+          boxShadow: 'var(--shadow-spatial)', fontSize: 13, fontWeight: 500,
         }}
       >
         {pending ? <LoaderCircle size={17} style={{ flexShrink: 0, animation: 'sams-action-spin .8s linear infinite' }} />

@@ -48,12 +48,11 @@ const GlassTooltip = ({ active, payload, label }: any) => {
   return (
     <div
       style={{
-        background: 'var(--v-glass-bg-card)',
-        backdropFilter: 'blur(20px)',
-        border: '1.5px solid var(--v-glass-border-bright)',
+        background: 'var(--surface)',
+        border: '1.5px solid var(--sage-border-strong)',
         borderRadius: 12,
         padding: '12px 16px',
-        boxShadow: 'var(--v-shadow-spatial)',
+        boxShadow: 'var(--shadow-spatial)',
         color: 'var(--text-primary)',
         minWidth: 150,
       }}
@@ -717,8 +716,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                     gap: 10,
                     padding: '12px 16px',
                     borderRadius: 12,
-                    background: 'var(--v-glass-bg-subtle)',
-                    border: '1px solid var(--v-glass-border-subtle)',
+                    background: 'var(--sage-bg)',
+                    border: '1px solid var(--sage-border)',
                   }}
                 >
                   {/* Left: Scope Selector */}
@@ -766,7 +765,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                         style={{
                           padding: '5px 10px',
                           borderRadius: 8,
-                          background: 'var(--v-glass-bg-card)',
+                          background: 'var(--surface)',
                           color: 'var(--text-primary)',
                           border: '1.5px solid var(--surface-border-bright)',
                           fontSize: 12,
@@ -775,7 +774,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                         }}
                       >
                         {availableWeeks.map(w => (
-                          <option key={w.startDate} value={w.startDate} style={{ background: 'var(--v-app-bg)', color: 'var(--text-primary)' }}>
+                          <option key={w.startDate} value={w.startDate} style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>
                             {w.isCurrentWeek ? `⭐ Current: ${w.weekLabel}` : w.weekLabel}
                           </option>
                         ))}
@@ -811,8 +810,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                         style={{
                           padding: '14px 18px',
                           borderRadius: 14,
-                          background: isTop3 ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
-                          border: `1.5px solid ${isTop3 ? 'var(--accent)' : 'var(--v-glass-border-subtle)'}`,
+                          background: isTop3 ? 'var(--sage-bg)' : 'var(--surface-elevated)',
+                          border: `1.5px solid ${isTop3 ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
@@ -871,7 +870,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                             padding: '24px',
                             textAlign: 'center',
                             color: 'var(--text-muted)',
-                            background: 'var(--v-glass-bg-subtle)',
+                            background: 'var(--sage-bg)',
+                            border: '1px solid var(--sage-border)',
                             borderRadius: 12,
                           }}
                         >
@@ -898,8 +898,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                           style={{
                             padding: '14px 18px',
                             borderRadius: 14,
-                            background: isTop3 ? 'var(--accent-glow)' : 'var(--v-glass-bg-subtle)',
-                            border: `1.5px solid ${isTop3 ? 'var(--accent)' : 'var(--v-glass-border-subtle)'}`,
+                            background: isTop3 ? 'var(--sage-bg)' : 'var(--surface-elevated)',
+                            border: `1.5px solid ${isTop3 ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
@@ -1015,9 +1015,9 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                     style={{
                       padding: '6px 12px',
                       borderRadius: 8,
-                      background: 'var(--v-glass-bg-card)',
+                      background: 'var(--surface)',
                       color: 'var(--text-primary)',
-                      border: '1.5px solid var(--accent-color)',
+                      border: '1.5px solid var(--sage-border-strong)',
                       fontSize: 12,
                       fontWeight: 700,
                       outline: 'none',
@@ -1025,7 +1025,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                     }}
                   >
                     {availableWeeks.map(w => (
-                      <option key={w.startDate} value={w.startDate} style={{ background: 'var(--v-app-bg)', color: 'var(--text-primary)' }}>
+                      <option key={w.startDate} value={w.startDate} style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>
                         {w.isCurrentWeek ? `⭐ Current: ${w.weekLabel}` : w.weekLabel}
                       </option>
                     ))}
@@ -1067,8 +1067,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                       key={day.date}
                       style={{
                         borderRadius: 14,
-                        background: isDayExpanded ? 'var(--v-glass-bg-hover)' : 'var(--v-glass-bg-subtle)',
-                        border: `1.5px solid ${isDayExpanded ? 'var(--accent-color)' : 'var(--v-glass-border-subtle)'}`,
+                        background: isDayExpanded ? 'var(--sage-bg)' : 'var(--surface-elevated)',
+                        border: `1.5px solid ${isDayExpanded ? 'var(--sage-border-strong)' : 'var(--surface-border)'}`,
                         overflow: 'hidden',
                         transition: 'all 0.2s ease',
                       }}
@@ -1095,8 +1095,8 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                                 fontWeight: 700,
                                 padding: '2px 8px',
                                 borderRadius: 6,
-                                background: 'var(--v-glass-bg-subtle)',
-                                color: 'var(--text-primary)',
+                                background: 'var(--sage-surface)',
+                                color: 'var(--sage-text)',
                               }}
                             >
                               {day.hours}h focus
@@ -1131,15 +1131,15 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                           id={`analytics-day-${day.date}`}
                           style={{
                             padding: isPhone ? '14px' : '16px 20px',
-                            borderTop: '1px solid var(--v-glass-border-subtle)',
-                            background: 'var(--v-glass-bg-subtle)',
+                            borderTop: '1px solid var(--sage-border)',
+                            background: 'var(--sage-bg)',
                             display: 'grid',
                             gridTemplateColumns: isPhone ? '1fr' : 'repeat(4, 1fr)',
                             gap: 12,
                           }}
                         >
                           {/* 1. Hours Taken */}
-                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--v-glass-bg-subtle)' }}>
+                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--sage-border)' }}>
                             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>HOURS TAKEN</div>
                             <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, fontFamily: 'monospace' }}>
                               {day.hours} hours
@@ -1150,7 +1150,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                           </div>
 
                           {/* 2. Tasks Completed */}
-                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--v-glass-bg-subtle)' }}>
+                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--sage-border)' }}>
                             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>TASKS COMPLETED</div>
                             <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, fontFamily: 'monospace', color: 'var(--text-primary)' }}>
                               {day.completedTasks} of {day.totalTasks}
@@ -1161,7 +1161,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                           </div>
 
                           {/* 3. Pomodoro Sessions */}
-                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--v-glass-bg-subtle)' }}>
+                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--sage-border)' }}>
                             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>POMODORO SESSIONS</div>
                             <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, fontFamily: 'monospace', color: 'var(--text-primary)' }}>
                               {day.pomodoros} blocks
@@ -1172,7 +1172,7 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                           </div>
 
                           {/* 4. Peak Focus */}
-                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--v-glass-bg-subtle)' }}>
+                          <div style={{ padding: '12px', borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--sage-border)' }}>
                             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>PEAK FOCUS TASK</div>
                             <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4, color: 'var(--text-primary)' }}>
                               {day.peakTaskName}
@@ -1247,12 +1247,12 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
                   <XAxis
                     dataKey="label"
                     tick={{ fill: 'var(--text-muted)', fontSize: 12, fontWeight: 600 }}
-                    stroke="var(--v-glass-border-subtle)"
+                    stroke="var(--divider)"
                   />
                   <YAxis
                     yAxisId="hours"
                     tick={{ fill: 'var(--text-muted)', fontSize: 12, fontWeight: 600 }}
-                    stroke="var(--v-glass-border-subtle)"
+                    stroke="var(--divider)"
                     unit="h"
                   />
                   <YAxis yAxisId="tasks" orientation="right" hide />
@@ -1325,15 +1325,15 @@ export function AnalyticsScreen({ isPhone }: AnalyticsScreenProps) {
             <div style={{ width: '100%', height: chartHeightSecondary }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--v-glass-border-subtle)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--divider)" vertical={false} />
                   <XAxis
                     dataKey="label"
                     tick={{ fill: 'var(--text-muted)', fontSize: 12, fontWeight: 600 }}
-                    stroke="var(--v-glass-border-subtle)"
+                    stroke="var(--divider)"
                   />
                   <YAxis
                     tick={{ fill: 'var(--text-muted)', fontSize: 12, fontWeight: 600 }}
-                    stroke="var(--v-glass-border-subtle)"
+                    stroke="var(--divider)"
                     allowDecimals={false}
                   />
                   <Tooltip content={<GlassTooltip />} />

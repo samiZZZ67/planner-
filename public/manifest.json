@@ -4,8 +4,8 @@
   "description": "A private, offline-first workspace for daily plans, tasks, notes, and reading.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#11120f",
-  "theme_color": "#11120f",
+  "background_color": "#F8F6F0",
+  "theme_color": "#F8F6F0",
   "orientation": "any",
   "icons": [
     {

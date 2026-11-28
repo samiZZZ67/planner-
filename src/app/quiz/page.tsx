@@ -317,13 +317,13 @@ function QuizContent() {
 
   if (loading) {
     return (
-      <div className="quiz-page min-h-screen bg-black text-white flex flex-col items-center justify-center p-6">
-        <div className="w-16 h-16 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mb-4 animate-pulse">
-          <BookOpen className="w-8 h-8 text-white" />
+      <div className="quiz-page min-h-screen flex flex-col items-center justify-center p-6">
+        <div className="w-16 h-16 rounded-2xl sage-section-card flex items-center justify-center mb-4 animate-pulse">
+          <BookOpen className="w-8 h-8" style={{ color: 'var(--sage-text)' }} />
         </div>
         <h2 className="text-xl font-bold mb-2">Preparing Question Set...</h2>
-        <p className="text-sm text-gray-400 flex items-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-white" />
+        <p className="text-sm flex items-center gap-2" style={{ color: 'var(--text-muted)' }}>
+          <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--sage-accent)' }} />
           Building multi-format questions across all 8 dimensions
         </p>
       </div>
@@ -332,26 +332,26 @@ function QuizContent() {
 
   if (error || !book || !assignment || questions.length === 0) {
     return (
-      <div className="quiz-page min-h-screen bg-black text-white flex flex-col items-center justify-center p-6">
-        <div className="max-w-md w-full bg-neutral-900 border border-neutral-700 rounded-2xl p-6 text-center shadow-xl">
-          <div className="w-14 h-14 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mx-auto mb-4">
-            <AlertCircle className="w-7 h-7 text-neutral-300" />
+      <div className="quiz-page min-h-screen flex flex-col items-center justify-center p-6">
+        <div className="quiz-card max-w-md w-full p-6 text-center">
+          <div className="w-14 h-14 rounded-full sage-media-frame flex items-center justify-center mx-auto mb-4">
+            <AlertCircle className="w-7 h-7" style={{ color: 'var(--action-primary)' }} />
           </div>
-          <h2 className="text-lg font-bold text-white mb-2">Quiz Unavailable</h2>
-          <p className="text-sm text-gray-300 mb-6">
+          <h2 className="text-lg font-bold mb-2">Quiz Unavailable</h2>
+          <p className="text-sm mb-6" style={{ color: 'var(--text-secondary)' }}>
             {error || 'No practice questions are available for this section yet.'}
           </p>
           <div className="flex flex-col gap-3">
             <button
               onClick={() => window.location.reload()}
-              className="w-full py-2.5 px-4 bg-white hover:bg-neutral-200 text-black rounded-xl font-medium transition"
+              className="v-pill-btn v-pill-btn-primary w-full"
             >
               Try Reloading
             </button>
             <button
               type="button"
               onClick={handleExitQuiz}
-              className="w-full py-2.5 px-4 bg-neutral-800 hover:bg-neutral-700 text-gray-300 rounded-xl font-medium transition text-center"
+              className="v-pill-btn w-full"
             >
               Back to Book Planner
             </button>
@@ -365,31 +365,33 @@ function QuizContent() {
   const resultByQuestionId = new Map((submissionResult?.results || []).map(r => [r.questionId, r]));
 
   return (
-    <div className="quiz-page min-h-screen bg-black text-gray-100 selection:bg-white selection:text-black pb-28">
+    <div className="quiz-page min-h-screen pb-28">
       {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-neutral-900/90 backdrop-blur-md border-b border-neutral-800 px-4 py-3">
-        <div className="max-w-3xl mx-auto flex items-center justify-between">
+      <header className="quiz-header px-4 py-3">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 flex-wrap">
           <button
             type="button"
             onClick={handleExitQuiz}
-            className="flex items-center gap-2 text-xs font-semibold text-gray-400 hover:text-white transition py-1 px-2 rounded-lg hover:bg-neutral-800/60"
+            className="v-pill-btn"
+            style={{ minHeight: 36, padding: '6px 12px', fontSize: 12 }}
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Sam&apos;Space</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-neutral-200 font-medium">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="quiz-badge">
               Day {assignment.dayNumber} Practice
             </span>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-neutral-200 font-medium">
+            <span className="quiz-badge">
               PDF pp. {assignment.startPdfPage}–{assignment.endPdfPage}
             </span>
             <button
               type="button"
               onClick={handleRegenerateQuestions}
               disabled={regenerating || submitting}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neutral-800/80 hover:bg-neutral-700 text-gray-300 hover:text-white text-xs font-medium transition"
+              className="v-pill-btn"
+              style={{ minHeight: 36, padding: '6px 11px', fontSize: 12 }}
               title="Generate a fresh question set"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
@@ -398,7 +400,8 @@ function QuizContent() {
             <button
               type="button"
               onClick={handleExitQuiz}
-              className="flex items-center justify-center w-8 h-8 rounded-lg bg-neutral-800/80 hover:bg-neutral-700 text-gray-400 hover:text-white transition ml-1"
+              className="v-circle-btn"
+              style={{ width: 34, height: 34, minHeight: 34 }}
               title="Close Quiz (X)"
               aria-label="Close Quiz"
             >
@@ -411,32 +414,29 @@ function QuizContent() {
       {/* Main Container */}
       <main className="max-w-3xl mx-auto px-4 pt-6">
         {/* Book & Assignment Overview Card */}
-        <div className="bg-gradient-to-br from-neutral-900 to-neutral-950 border border-white/15 rounded-2xl p-5 mb-6 shadow-xl">
+        <div className="quiz-reading-card p-5 mb-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-neutral-300 mb-1">
+              <div className="flex items-center gap-2 text-xs font-semibold mb-1" style={{ color: 'var(--sage-text)' }}>
                 <BookMarked className="w-3.5 h-3.5" />
                 <span>Self-Improvement Reading Comprehension</span>
-                <span className="text-gray-500">·</span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
                 <span>{assignment.scheduledDate}</span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight leading-snug">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight leading-snug">
                 {book.title}
               </h1>
               {book.author && (
-                <p className="text-sm text-gray-400 mt-0.5">by {book.author}</p>
+                <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>by {book.author}</p>
               )}
             </div>
           </div>
 
           {assignment.concepts && assignment.concepts.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-neutral-800 flex flex-wrap gap-2">
-              <span className="text-xs font-semibold text-gray-400 self-center mr-1">Focus Areas:</span>
+            <div className="mt-4 pt-4 flex flex-wrap gap-2" style={{ borderTop: '1px solid var(--sage-border)' }}>
+              <span className="text-xs font-semibold self-center mr-1" style={{ color: 'var(--text-muted)' }}>Focus Areas:</span>
               {assignment.concepts.map((c, i) => (
-                <span
-                  key={i}
-                  className="text-xs px-2.5 py-1 rounded-md bg-neutral-800 border border-neutral-700 text-gray-200"
-                >
+                <span key={i} className="quiz-badge">
                   {c.title}
                 </span>
               ))}
@@ -444,8 +444,8 @@ function QuizContent() {
           )}
 
           {previousConnection?.previousTitle && (
-            <div className="mt-3 pt-3 border-t border-neutral-800 text-xs text-gray-300">
-              <span className="font-semibold text-white">Prior Lesson Context:</span>{' '}
+            <div className="mt-3 pt-3 text-xs" style={{ borderTop: '1px solid var(--sage-border)', color: 'var(--text-secondary)' }}>
+              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>Prior Lesson Context:</span>{' '}
               {previousConnection.previousTitle}
             </div>
           )}
@@ -453,15 +453,15 @@ function QuizContent() {
 
         {/* Score Hero Banner (when submitted) */}
         {submitted && submissionResult && (
-          <div className="bg-gradient-to-br from-neutral-900 via-neutral-900 to-neutral-950 border-2 border-white/30 rounded-2xl p-6 mb-8 shadow-2xl text-center">
-            <div className="w-16 h-16 rounded-full bg-white/10 border-2 border-white flex items-center justify-center mx-auto mb-3 shadow-inner">
-              <Award className="w-8 h-8 text-white" />
+          <div className="quiz-reading-card p-6 mb-8 text-center">
+            <div className="w-16 h-16 rounded-full sage-media-frame flex items-center justify-center mx-auto mb-3">
+              <Award className="w-8 h-8" style={{ color: 'var(--sage-text)' }} />
             </div>
 
-            <div className="text-4xl sm:text-5xl font-black text-white tracking-tight mb-1">
+            <div className="text-4xl sm:text-5xl font-black tracking-tight mb-1" style={{ color: 'var(--sage-text)' }}>
               {submissionResult.score}%
             </div>
-            <p className="text-sm font-medium text-neutral-300 mb-2">
+            <p className="text-sm font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
               {(submissionResult.objectiveTotal ?? 0) > 0
                 ? `${submissionResult.correctCount} of ${submissionResult.objectiveTotal} Choice Questions Correct`
                 : `${submissionResult.writtenCompletedCount ?? 0} of ${submissionResult.totalQuestions} Prompts Completed`}
@@ -470,7 +470,7 @@ function QuizContent() {
                 : ''}
             </p>
 
-            <div className="inline-block px-3 py-1 rounded-full text-xs font-semibold mb-4 bg-white/10 border border-white/20 text-white">
+            <div className="quiz-badge mb-4">
               {submissionResult.score >= 80
                 ? 'Strong Mastery — Review the Separate Answer Key Below'
                 : submissionResult.score >= 60
@@ -481,21 +481,23 @@ function QuizContent() {
             <div className="flex items-center justify-center gap-3 mt-2 flex-wrap">
               <a
                 href="#separate-answer-key"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-sm font-medium text-gray-200 transition"
+                className="v-pill-btn"
+                style={{ textDecoration: 'none' }}
               >
-                <KeyRound className="w-4 h-4 text-white" />
+                <KeyRound className="w-4 h-4" />
                 <span>Jump to Answer Key</span>
               </a>
               <button
                 onClick={handleRetake}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-sm font-medium text-gray-200 transition"
+                className="v-pill-btn"
               >
-                <RotateCcw className="w-4 h-4 text-white" />
+                <RotateCcw className="w-4 h-4" />
                 <span>Retake</span>
               </button>
               <Link
                 href="/"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-neutral-200 text-sm font-semibold text-black transition shadow-lg shadow-black/50"
+                className="v-pill-btn v-pill-btn-primary"
+                style={{ textDecoration: 'none' }}
               >
                 <span>Done</span>
                 <ChevronRight className="w-4 h-4" />
@@ -506,16 +508,16 @@ function QuizContent() {
 
         {/* Progress Tracker (when not submitted) */}
         {!submitted && (
-          <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-4 mb-6">
-            <div className="flex items-center justify-between text-xs font-medium text-gray-400 mb-2">
+          <div className="quiz-reading-card p-4 mb-6">
+            <div className="flex items-center justify-between text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
               <span>Progress Across {categoryGroups.length} Categories · Answer Key Hidden Until Finished</span>
               <span>
                 {answeredCount} of {totalCount} Answered ({progressPercent}%)
               </span>
             </div>
-            <div className="w-full bg-neutral-800 rounded-full h-2.5 overflow-hidden">
+            <div className="v-budget-bar h-2.5">
               <div
-                className="bg-gradient-to-r from-neutral-400 to-white h-full rounded-full transition-all duration-300"
+                className="v-budget-bar-fill"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -526,14 +528,14 @@ function QuizContent() {
         <div className="space-y-8">
           {categoryGroups.map(({ meta, items }) => (
             <section key={meta.id} aria-labelledby={`cat-${meta.id}`} className="space-y-4">
-              <div className="flex items-baseline justify-between gap-2 border-b border-neutral-800 pb-2">
+              <div className="flex items-baseline justify-between gap-2 pb-2" style={{ borderBottom: '1px solid var(--sage-border)' }}>
                 <div>
-                  <h2 id={`cat-${meta.id}`} className="text-base font-bold text-white">
+                  <h2 id={`cat-${meta.id}`} className="text-base font-bold">
                     {meta.order}. {meta.label}
                   </h2>
-                  <p className="text-xs text-gray-400 mt-0.5">{meta.description}</p>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{meta.description}</p>
                 </div>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-neutral-800 border border-neutral-700 text-gray-300 shrink-0">
+                <span className="quiz-badge shrink-0">
                   {items.length} {items.length === 1 ? 'Question' : 'Questions'}
                 </span>
               </div>
@@ -550,40 +552,42 @@ function QuizContent() {
                   return (
                     <div
                       key={q.id}
-                      className={`bg-neutral-900/80 rounded-2xl p-5 sm:p-6 border transition-all ${
-                        submitted && !resultItem?.isWritten
-                          ? resultItem?.isCorrect
-                            ? 'border-white/40 bg-white/5'
-                            : 'border-neutral-700 bg-neutral-900/60'
+                      className="quiz-card p-5 sm:p-6 transition-all"
+                      style={{
+                        background: submitted && !resultItem?.isWritten && resultItem?.isCorrect
+                          ? 'var(--sage-bg)'
                           : isAnswered
-                          ? 'border-white/30 bg-neutral-900'
-                          : 'border-neutral-800 hover:border-neutral-700'
-                      }`}
+                          ? 'var(--sage-bg)'
+                          : 'var(--surface)',
+                        borderColor: isAnswered || (submitted && resultItem?.isCorrect)
+                          ? 'var(--sage-border-strong)'
+                          : 'var(--surface-border)',
+                      }}
                     >
                       {/* Labels: Number, Difficulty, Format, PDF Page */}
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-neutral-800 text-gray-200">
+                          <span className="quiz-badge" style={{ fontWeight: 700 }}>
                             Q{displayNumber}
                           </span>
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/10 text-neutral-200 border border-white/20">
+                          <span className="quiz-badge">
                             {QUIZ_DIFFICULTY_LABELS[diffKey]}
                           </span>
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-neutral-800 text-gray-300 border border-neutral-700">
+                          <span className="quiz-badge">
                             {QUIZ_FORMAT_LABELS[formatKey]}
                           </span>
                         </div>
 
                         {q.sourcePdfPages && q.sourcePdfPages.length > 0 && (
-                          <span className="text-[11px] font-medium text-gray-400 flex items-center gap-1 bg-neutral-800 px-2 py-0.5 rounded border border-neutral-700">
-                            <FileText className="w-3 h-3 text-white" />
+                          <span className="quiz-badge">
+                            <FileText className="w-3 h-3" />
                             <span>PDF p. {q.sourcePdfPages.join(', ')}</span>
                           </span>
                         )}
                       </div>
 
                       {/* Question Stem */}
-                      <h3 className="text-base sm:text-lg font-semibold text-white mb-4 leading-relaxed">
+                      <h3 className="text-base sm:text-lg font-semibold mb-4 leading-relaxed">
                         {q.question}
                       </h3>
 
@@ -596,22 +600,12 @@ function QuizContent() {
                             const revealedCorrectIdx = submitted ? resultItem?.correctOptionIndex : undefined;
                             const isCorrectChoice = submitted && revealedCorrectIdx === optIndex;
 
-                            let optionBorder = 'border-neutral-800 hover:border-neutral-700 bg-neutral-800/40';
-                            let badgeClass = 'bg-neutral-800 text-gray-400 border-neutral-700';
-
+                            let stateClass = '';
                             if (submitted) {
-                              if (isCorrectChoice) {
-                                optionBorder = 'border-white bg-white/15 text-white';
-                                badgeClass = 'bg-white text-black border-white';
-                              } else if (isSelected && !isCorrectChoice) {
-                                optionBorder = 'border-neutral-600 bg-neutral-900/40 text-neutral-400';
-                                badgeClass = 'bg-neutral-700 text-white border-neutral-600';
-                              } else {
-                                optionBorder = 'border-neutral-800/60 opacity-60 bg-neutral-900/30';
-                              }
+                              if (isCorrectChoice) stateClass = 'is-correct';
+                              else if (isSelected) stateClass = 'is-wrong';
                             } else if (isSelected) {
-                              optionBorder = 'border-white bg-white/10 text-white shadow-md shadow-black/50';
-                              badgeClass = 'bg-white text-black border-white';
+                              stateClass = 'is-selected';
                             }
 
                             return (
@@ -620,21 +614,19 @@ function QuizContent() {
                                 type="button"
                                 disabled={submitted}
                                 onClick={() => handleSelectOption(q.id, optIndex)}
-                                className={`w-full text-left p-3.5 rounded-xl border flex items-start gap-3 transition-all ${optionBorder}`}
+                                className={`quiz-option ${stateClass}`}
                               >
-                                <span
-                                  className={`w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 border mt-0.5 transition ${badgeClass}`}
-                                >
+                                <span className="quiz-option__letter">
                                   {letter}
                                 </span>
                                 <span className="text-sm font-medium leading-snug grow self-center">
                                   {opt}
                                 </span>
                                 {submitted && isCorrectChoice && (
-                                  <CheckCircle2 className="w-5 h-5 text-white shrink-0 self-center" />
+                                  <CheckCircle2 className="w-5 h-5 shrink-0 self-center" style={{ color: 'var(--sage-accent)' }} />
                                 )}
                                 {submitted && isSelected && !isCorrectChoice && (
-                                  <XCircle className="w-5 h-5 text-neutral-400 shrink-0 self-center" />
+                                  <XCircle className="w-5 h-5 shrink-0 self-center" style={{ color: 'var(--action-primary)' }} />
                                 )}
                               </button>
                             );
@@ -652,7 +644,7 @@ function QuizContent() {
                             value={typeof currentVal === 'string' ? currentVal : ''}
                             onChange={(e) => handleWrittenChange(q.id, e.target.value)}
                             placeholder="Write your reasoning, reflection, or decision based strictly on the reading..."
-                            className="w-full rounded-xl bg-neutral-800/60 border border-neutral-700 p-3.5 text-sm text-white placeholder:text-neutral-400 focus:outline-none focus:border-white/50 resize-y min-h-[104px]"
+                            className="v-input w-full rounded-xl p-3.5 text-sm resize-y min-h-[104px]"
                           />
                         </div>
                       )}
@@ -669,21 +661,22 @@ function QuizContent() {
           <section
             id="separate-answer-key"
             aria-label="Separate Answer Key and Explanations"
-            className="mt-10 pt-8 border-t border-neutral-800 space-y-6"
+            className="mt-10 pt-8 space-y-6"
+            style={{ borderTop: '1px solid var(--sage-border)' }}
           >
-            <div className="bg-neutral-900 border border-white/20 rounded-2xl p-5">
-              <div className="flex items-center gap-2 text-base font-bold text-white mb-1">
+            <div className="quiz-reading-card p-5">
+              <div className="flex items-center gap-2 text-base font-bold mb-1" style={{ color: 'var(--sage-text)' }}>
                 <KeyRound className="w-5 h-5" />
                 <h2>Separate Answer Key &amp; Explanations</h2>
               </div>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                 Each entry separates the author&apos;s text-grounded principles from coaching interpretations and includes exact source page citations.
               </p>
             </div>
 
             {categoryGroups.map(({ meta, items }) => (
               <div key={`key-${meta.id}`} className="space-y-4">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-300">
+                <h3 className="text-sm font-bold uppercase tracking-wider" style={{ color: 'var(--sage-text)' }}>
                   {meta.order}. {meta.label}
                 </h3>
 
@@ -701,38 +694,38 @@ function QuizContent() {
                   return (
                     <div
                       key={`answer-key-${q.id}`}
-                      className="bg-neutral-900/90 border border-neutral-800 rounded-2xl p-5 space-y-3"
+                      className="quiz-reading-card p-5 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-bold text-white">Q{displayNumber} Answer Key</span>
-                          <span className="px-2 py-0.5 rounded bg-neutral-800 border border-neutral-700 text-gray-300">
+                          <span className="font-bold">Q{displayNumber} Answer Key</span>
+                          <span className="quiz-badge">
                             {QUIZ_DIFFICULTY_LABELS[diffKey]} · {QUIZ_FORMAT_LABELS[formatKey]}
                           </span>
-                          <span className="text-gray-400">({QUIZ_CATEGORIES_LABEL(catKey)})</span>
+                          <span style={{ color: 'var(--text-muted)' }}>({QUIZ_CATEGORIES_LABEL(catKey)})</span>
                         </div>
                         {resItem.sourcePdfPages.length > 0 && (
-                          <span className="text-[11px] text-gray-400">
+                          <span className="quiz-badge">
                             PDF p. {resItem.sourcePdfPages.join(', ')}
                           </span>
                         )}
                       </div>
 
                       {correctLetter ? (
-                        <div className="text-sm text-white bg-white/10 border border-white/20 rounded-xl p-3">
+                        <div className="quiz-surface-note text-sm p-3">
                           <span className="font-semibold">Correct Answer: </span>
                           <span>Option {correctLetter}</span>
                         </div>
                       ) : (
                         <>
                           {resItem.userResponse && (
-                            <div className="text-xs text-gray-300 bg-neutral-800/60 border border-neutral-700 rounded-xl p-3">
-                              <span className="font-semibold text-white">Your Response: </span>
+                            <div className="quiz-card text-xs p-3" style={{ color: 'var(--text-secondary)' }}>
+                              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>Your Response: </span>
                               <span>{resItem.userResponse}</span>
                             </div>
                           )}
                           {resItem.sampleAnswer && (
-                            <div className="text-sm text-white bg-white/10 border border-white/20 rounded-xl p-3">
+                            <div className="quiz-surface-note text-sm p-3">
                               <span className="font-semibold">Model Answer Key: </span>
                               <span>{resItem.sampleAnswer}</span>
                             </div>
@@ -741,21 +734,21 @@ function QuizContent() {
                       )}
 
                       {resItem.authorPrinciple && (
-                        <div className="text-xs text-gray-200 bg-neutral-800/50 border border-neutral-700/70 rounded-xl p-3">
-                          <span className="font-semibold text-white">Author&apos;s Principle (From Reading): </span>
+                        <div className="quiz-card text-xs p-3" style={{ color: 'var(--text-secondary)' }}>
+                          <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>Author&apos;s Principle (From Reading): </span>
                           <span>{resItem.authorPrinciple}</span>
                         </div>
                       )}
 
                       {resItem.interpretation && (
-                        <div className="text-xs text-gray-300 bg-neutral-800/40 border border-neutral-700/60 rounded-xl p-3">
-                          <span className="font-semibold text-white">Interpretation &amp; Application: </span>
+                        <div className="quiz-card text-xs p-3" style={{ color: 'var(--text-secondary)' }}>
+                          <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>Interpretation &amp; Application: </span>
                           <span>{resItem.interpretation}</span>
                         </div>
                       )}
 
-                      <div className="text-sm text-gray-300 leading-relaxed">
-                        <span className="font-semibold text-white inline-flex items-center gap-1.5 mr-1">
+                      <div className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                        <span className="font-semibold inline-flex items-center gap-1.5 mr-1" style={{ color: 'var(--sage-text)' }}>
                           <Sparkles className="w-3.5 h-3.5" /> Explanation:
                         </span>
                         {resItem.explanation}
@@ -770,25 +763,25 @@ function QuizContent() {
 
         {/* Submit Action Bar */}
         {!submitted && (
-          <div className="sticky bottom-4 mt-8 bg-neutral-900/95 backdrop-blur-md border border-white/20 rounded-2xl p-4 shadow-2xl flex items-center justify-between gap-4">
-            <div className="text-xs text-gray-400">
-              <span className="font-semibold text-white">{answeredCount}</span> of {totalCount} completed · Answer key unlocks on submit
+          <div className="quiz-card sticky bottom-4 mt-8 p-4 flex items-center justify-between gap-4">
+            <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{answeredCount}</span> of {totalCount} completed · Answer key unlocks on submit
             </div>
 
             <button
               onClick={handleSubmit}
               disabled={submitting}
-              className="py-2.5 px-6 rounded-xl bg-white hover:bg-neutral-200 disabled:bg-neutral-800 text-black font-semibold text-sm transition shadow-lg shadow-black/50 flex items-center gap-2"
+              className="v-pill-btn v-pill-btn-primary"
             >
               {submitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-black" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Submitting...</span>
                 </>
               ) : (
                 <>
                   <span>Submit &amp; Reveal Answer Key</span>
-                  <ChevronRight className="w-4 h-4 text-black" />
+                  <ChevronRight className="w-4 h-4" />
                 </>
               )}
             </button>
@@ -816,9 +809,9 @@ export default function DedicatedQuizPage() {
   return (
     <Suspense
       fallback={
-        <div className="quiz-page min-h-screen bg-black text-white flex items-center justify-center p-6">
-          <div className="flex items-center gap-3 text-sm text-neutral-400">
-            <Loader2 className="w-5 h-5 animate-spin text-white" />
+        <div className="quiz-page min-h-screen flex items-center justify-center p-6">
+          <div className="flex items-center gap-3 text-sm" style={{ color: 'var(--text-muted)' }}>
+            <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--sage-accent)' }} />
             <span>Loading quiz interface...</span>
           </div>
         </div>

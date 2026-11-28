@@ -6,7 +6,6 @@ import { apiFetch } from '@/lib/api/apiClient';
 
 interface MasterLockScreenProps {
   onUnlock: () => void;
-  theme?: 'dark' | 'light';
 }
 
 export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
@@ -56,7 +55,6 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))',
         background: 'var(--bg-void)',
-        backgroundImage: 'radial-gradient(ellipse at 50% -20%, rgba(200,221,160,0.055), transparent 50%)',
       }}
     >
       <div className="vision-room-bg" />
@@ -77,9 +75,9 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
           <div
             style={{
               width: 76, height: 76, borderRadius: '50%', overflow: 'hidden', padding: 4,
-              background: 'var(--surface-elevated)',
-              border: '1.5px solid var(--surface-border-bright)',
-              boxShadow: '0 0 32px var(--accent-glow)',
+              background: 'var(--sage-surface)',
+              border: '2px solid var(--sage-border-strong)',
+              boxShadow: 'var(--shadow-card)',
             }}
           >
             <img
@@ -93,13 +91,13 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
             style={{
               position: 'absolute', bottom: -4, right: -4,
               width: 26, height: 26, borderRadius: '50%',
-              background: 'var(--text-primary)',
-              border: '2px solid var(--bg-void)',
+              background: 'var(--action-primary)',
+              border: '2px solid var(--surface)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.5)',
+              boxShadow: 'var(--shadow-btn)',
             }}
           >
-            <Lock size={13} style={{ color: 'var(--ink)' }} />
+            <Lock size={13} style={{ color: 'var(--action-ink)' }} />
           </div>
         </div>
 
@@ -129,9 +127,9 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
             role="alert"
             style={{
               width: '100%', padding: '10px 14px', borderRadius: 12, marginBottom: 18,
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--surface-border-bright)',
-              color: 'var(--text-primary)', fontSize: 12.5,
+              background: 'var(--action-primary-soft)',
+              border: '1px solid var(--action-primary-border)',
+              color: 'var(--action-primary-text)', fontSize: 12.5, fontWeight: 600,
               display: 'flex', alignItems: 'center', gap: 8,
             }}
           >
