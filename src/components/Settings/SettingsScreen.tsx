@@ -2,9 +2,19 @@
 
 import React, { useState, useEffect } from 'react';
 import { exportAllDataToJson, importDataFromJson } from '@/lib/data/sampleData';
+import { db } from '@/lib/db';
+import {
+  exportDiaryAsPdf,
+  exportNotesAsPdf,
+  extractChronologicalDiaryDays,
+  extractChronologicalNotesDays,
+  printDiaryChronological,
+  printNotesChronological,
+} from '@/lib/export/notesDiaryExport';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import {
-  Download, Upload, Shield, LogOut, Sparkles, Check, Bell, BellOff, Volume2, Clock, Send
+  Download, Upload, Shield, LogOut, Sparkles, Check, Bell, BellOff, Volume2, Clock, Send,
+  Printer, StickyNote, NotebookPen, LoaderCircle
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
@@ -31,6 +41,16 @@ export function SettingsScreen({
 }: SettingsScreenProps) {
   const [message, setMessage] = useState('');
   const [importError, setImportError] = useState('');
+  const [activeExport, setActiveExport] = useState<
+    'notes-pdf' | 'notes-print' | 'diary-pdf' | 'diary-print' | null
+  >(null);
+  const [exportProgress, setExportProgress] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [archiveCounts, setArchiveCounts] = useState({
+    notesDays: 0,
+    diaryDays: 0,
+    diaryPhotos: 0,
+  });
   const [notifStatus, setNotifStatus] = useState<NotificationStatus>(getNotificationStatus());
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
   const [calendarMode, setCalendarMode] = useState<'ethiopian' | 'gregorian'>('ethiopian');
@@ -40,8 +60,32 @@ export function SettingsScreen({
     const saved = (localStorage.getItem('np_calendar_mode') as 'ethiopian' | 'gregorian') || 'ethiopian';
     setCalendarMode(saved);
 
+    const refreshArchiveCounts = async () => {
+      try {
+        const [days, media] = await Promise.all([db.days.toArray(), db.offlineMedia.toArray()]);
+        const notesDays = extractChronologicalNotesDays(days);
+        const diaryDays = extractChronologicalDiaryDays(days, media);
+        const diaryPhotos = diaryDays.reduce((acc, d) => acc + d.photos.length, 0);
+        setArchiveCounts({
+          notesDays: notesDays.length,
+          diaryDays: diaryDays.length,
+          diaryPhotos,
+        });
+      } catch {
+        // Ignore IndexedDB unavailability during SSR
+      }
+    };
+
+    void refreshArchiveCounts();
+    const unsubRemote = syncEngine.subscribeRemoteChanges(() => {
+      void refreshArchiveCounts();
+    });
+
     const interval = setInterval(() => setNowDate(new Date()), 1000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      unsubRemote();
+    };
   }, []);
 
   const liveClock = getEthiopianClock(nowDate, 'Africa/Addis_Ababa');
@@ -68,6 +112,39 @@ export function SettingsScreen({
         throw error;
       }
     }, source);
+  };
+
+  const runPdfOrPrintExport = async (
+    kind: 'notes-pdf' | 'notes-print' | 'diary-pdf' | 'diary-print'
+  ) => {
+    if (activeExport) return;
+    setActiveExport(kind);
+    setExportError('');
+    setExportProgress('Preparing archive…');
+    try {
+      if (kind === 'notes-pdf') {
+        const res = await exportNotesAsPdf(p => setExportProgress(p.message));
+        showMsg(`Downloaded Notes PDF (${res.dayCount} day${res.dayCount === 1 ? '' : 's'}).`);
+      } else if (kind === 'notes-print') {
+        const res = await printNotesChronological();
+        showMsg(`Opened Print view for ${res.dayCount} Notes day${res.dayCount === 1 ? '' : 's'}.`);
+      } else if (kind === 'diary-pdf') {
+        const res = await exportDiaryAsPdf(p => setExportProgress(p.message));
+        showMsg(
+          `Downloaded Diary PDF (${res.dayCount} day${res.dayCount === 1 ? '' : 's'}, ${res.photoCount} photo${res.photoCount === 1 ? '' : 's'}).`
+        );
+      } else {
+        const res = await printDiaryChronological(p => setExportProgress(p.message));
+        showMsg(
+          `Opened Print view for ${res.dayCount} Diary day${res.dayCount === 1 ? '' : 's'} (${res.photoCount} photo${res.photoCount === 1 ? '' : 's'}).`
+        );
+      }
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'PDF export failed.');
+    } finally {
+      setActiveExport(null);
+      setExportProgress('');
+    }
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -463,6 +540,195 @@ export function SettingsScreen({
         {importError && (
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {importError}
+          </div>
+        )}
+      </div>
+
+      {/* ── 8. DOWNLOAD NOTES & DIARY (CHRONOLOGICAL PDF & PRINT) ── */}
+      <div
+        className="v-card"
+        style={{
+          padding: isPhone ? '18px 16px' : '22px 28px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}
+      >
+        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
+          DOWNLOAD NOTES &amp; DIARY (PDF &amp; PRINT)
+        </div>
+
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          Download or print your complete Notes and Diary in chronological order by day. Notes and Diary each have their own separate document and space, with all Diary photos included.
+        </p>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: isPhone ? '1fr' : 'repeat(2, minmax(0, 1fr))',
+            gap: 14,
+          }}
+        >
+          {/* Separate Notes Export Section */}
+          <div
+            style={{
+              padding: 16,
+              borderRadius: 14,
+              background: 'var(--sage-bg)',
+              border: '1.5px solid var(--sage-border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              justifyContent: 'space-between',
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  <StickyNote size={16} color="var(--sage-text)" />
+                  <span>Notes Section</span>
+                </div>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: 'var(--surface)',
+                    border: '1px solid var(--sage-border)',
+                    color: 'var(--sage-text)',
+                  }}
+                >
+                  {archiveCounts.notesDays} day{archiveCounts.notesDays === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                Chronological Quick Notes and Daily Reflections, separate from Diary entries.
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => { void runPdfOrPrintExport('notes-pdf'); }}
+                disabled={activeExport !== null}
+                className="v-pill-btn v-pill-btn-primary"
+                style={{ flex: '1 1 auto', minHeight: 38, padding: '8px 14px', fontSize: 12.5, justifyContent: 'center' }}
+              >
+                {activeExport === 'notes-pdf' ? <LoaderCircle size={14} className="animate-spin" /> : <Download size={14} />}
+                <span>Download Notes PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { void runPdfOrPrintExport('notes-print'); }}
+                disabled={activeExport !== null}
+                className="v-pill-btn"
+                style={{ minHeight: 38, padding: '8px 13px', fontSize: 12.5, justifyContent: 'center' }}
+              >
+                {activeExport === 'notes-print' ? <LoaderCircle size={14} className="animate-spin" /> : <Printer size={14} />}
+                <span>Print</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Separate Diary Export Section */}
+          <div
+            style={{
+              padding: 16,
+              borderRadius: 14,
+              background: 'var(--sage-bg)',
+              border: '1.5px solid var(--sage-border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              justifyContent: 'space-between',
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  <NotebookPen size={16} color="var(--sage-text)" />
+                  <span>Diary Section</span>
+                </div>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: 'var(--surface)',
+                    border: '1px solid var(--sage-border)',
+                    color: 'var(--sage-text)',
+                  }}
+                >
+                  {archiveCounts.diaryDays} day{archiveCounts.diaryDays === 1 ? '' : 's'} · {archiveCounts.diaryPhotos} photo{archiveCounts.diaryPhotos === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                Chronological Diary entries with all attached photos embedded, separate from Notes.
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => { void runPdfOrPrintExport('diary-pdf'); }}
+                disabled={activeExport !== null}
+                className="v-pill-btn v-pill-btn-primary"
+                style={{ flex: '1 1 auto', minHeight: 38, padding: '8px 14px', fontSize: 12.5, justifyContent: 'center' }}
+              >
+                {activeExport === 'diary-pdf' ? <LoaderCircle size={14} className="animate-spin" /> : <Download size={14} />}
+                <span>Download Diary PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { void runPdfOrPrintExport('diary-print'); }}
+                disabled={activeExport !== null}
+                className="v-pill-btn"
+                style={{ minHeight: 38, padding: '8px 13px', fontSize: 12.5, justifyContent: 'center' }}
+              >
+                {activeExport === 'diary-print' ? <LoaderCircle size={14} className="animate-spin" /> : <Printer size={14} />}
+                <span>Print</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {activeExport && exportProgress && (
+          <div
+            role="status"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '9px 12px',
+              borderRadius: 10,
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--sage-border)',
+              color: 'var(--text-primary)',
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            <LoaderCircle size={14} className="animate-spin" />
+            <span>{exportProgress}</span>
+          </div>
+        )}
+
+        {exportError && (
+          <div
+            role="alert"
+            style={{
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'var(--action-primary-soft)',
+              border: '1px solid var(--action-primary-border)',
+              color: 'var(--action-primary-text)',
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            {exportError}
           </div>
         )}
       </div>
