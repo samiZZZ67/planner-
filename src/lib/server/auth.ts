@@ -1,8 +1,15 @@
 import { cookies } from 'next/headers';
+import { isBlockedMobileUserAgent } from './clientGuard';
 
 const SESSION_COOKIE_NAME = 'np_session';
+const WEB_SESSION_CLIENT = 'web';
+const DEFAULT_SESSION_EPOCH = 'web-only-v2';
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_ATTEMPTS = 5;
+
+function getSessionEpoch(): string {
+  return process.env.SESSION_EPOCH?.trim() || DEFAULT_SESSION_EPOCH;
+}
 
 // In-memory rate limiting fallback cache
 const memoryAttempts = new Map<string, { count: number; blockedUntil: number; lastAttempt: number }>();
@@ -37,10 +44,14 @@ async function verify(signedValue: string, secret: string): Promise<string | nul
   if (lastDot === -1) return null;
   const value = signedValue.slice(0, lastDot);
   const expectedSignature = await sign(value, secret);
-  if (signedValue === expectedSignature) {
-    return value;
+  if (signedValue.length !== expectedSignature.length) {
+    return null;
   }
-  return null;
+  let diff = 0;
+  for (let i = 0; i < signedValue.length; i += 1) {
+    diff |= signedValue.charCodeAt(i) ^ expectedSignature.charCodeAt(i);
+  }
+  return diff === 0 ? value : null;
 }
 
 /**
@@ -116,6 +127,8 @@ export async function createSessionToken(
   const payload = JSON.stringify({
     authenticated: true,
     userId,
+    client: WEB_SESSION_CLIENT,
+    ver: getSessionEpoch(),
     issuedAt: now,
     expiresAt: expiresInMs > 0 ? now + expiresInMs : 0,
   });
@@ -129,15 +142,24 @@ export interface SessionUser {
   expiresAt: number;
 }
 
+export type AuthRequestLike =
+  | Request
+  | { headers?: { get?: (name: string) => string | null } }
+  | null
+  | undefined;
+
 /**
  * Retrieve verified session user from Next.js headers/request
  */
-export async function getSessionUser(req?: Request | any): Promise<SessionUser | null> {
+export async function getSessionUser(req?: AuthRequestLike): Promise<SessionUser | null> {
   try {
     let token: string | null = null;
 
-    // 1. Check Authorization header or x-session-token (essential for cross-origin and mobile PWA)
+    // 1. Reject Flutter/mobile clients & check Bearer/header token (for cross-origin web SPA/Telegram Mini App)
     if (req && typeof req.headers?.get === 'function') {
+      if (isBlockedMobileUserAgent(req.headers.get('user-agent'))) {
+        return null;
+      }
       const authHeader = req.headers.get('authorization');
       if (authHeader && authHeader.startsWith('Bearer ')) {
         token = authHeader.substring(7).trim();
@@ -164,7 +186,12 @@ export async function getSessionUser(req?: Request | any): Promise<SessionUser |
 
     const data = JSON.parse(Buffer.from(rawPayload, 'base64url').toString('utf8'));
     const isExpired = typeof data.expiresAt === 'number' && data.expiresAt > 0 && Date.now() > data.expiresAt;
-    if (!data.authenticated || isExpired) {
+    if (
+      !data.authenticated ||
+      isExpired ||
+      data.client !== WEB_SESSION_CLIENT ||
+      data.ver !== getSessionEpoch()
+    ) {
       return null;
     }
     return {
@@ -181,7 +208,7 @@ export async function getSessionUser(req?: Request | any): Promise<SessionUser |
 /**
  * Verify session cookie from Next.js headers/request
  */
-export async function verifySession(req?: Request | any): Promise<boolean> {
+export async function verifySession(req?: AuthRequestLike): Promise<boolean> {
   const user = await getSessionUser(req);
   return Boolean(user && user.authenticated);
 }

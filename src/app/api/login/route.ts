@@ -1,10 +1,25 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, recordFailedAttempt, clearRateLimit, createSessionToken, SESSION_COOKIE_NAME } from '@/lib/server/auth';
+import { isBlockedMobileUserAgent } from '@/lib/server/clientGuard';
+
+function safePasswordEquals(input: string, expected: string): boolean {
+  const a = createHash('sha256').update(input, 'utf8').digest();
+  const b = createHash('sha256').update(expected, 'utf8').digest();
+  return timingSafeEqual(a, b);
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 
-               req.headers.get('x-real-ip') || 
+    if (isBlockedMobileUserAgent(req.headers.get('user-agent'))) {
+      return NextResponse.json(
+        { error: 'Flutter and mobile clients are disabled on this service.', code: 'FLUTTER_CLIENT_BLOCKED' },
+        { status: 403 }
+      );
+    }
+
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+               req.headers.get('x-real-ip') ||
                '127.0.0.1';
 
     const rateCheck = checkRateLimit(ip);
@@ -17,8 +32,13 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { password } = body;
-    const expectedPassword = process.env.APP_PASSWORD || 'sami@0334';
+    const { password } = body || {};
+    const configuredPassword = process.env.APP_PASSWORD?.trim();
+    const expectedPassword = configuredPassword || (
+      process.env.NODE_ENV === 'production' && !process.env.VITEST
+        ? ''
+        : 'sami@0334'
+    );
 
     if (!expectedPassword) {
       return NextResponse.json(
@@ -27,9 +47,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!password || password !== expectedPassword) {
+    if (typeof password !== 'string' || !password || !safePasswordEquals(password, expectedPassword)) {
       const failInfo = recordFailedAttempt(ip);
-      const remainingMsg = failInfo.remainingAttempts > 0 
+      const remainingMsg = failInfo.remainingAttempts > 0
         ? `${failInfo.remainingAttempts} attempts remaining.`
         : 'Account locked for 15 minutes.';
       return NextResponse.json(
@@ -38,7 +58,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Success: clear rate limit & generate 90-day session cookie
     clearRateLimit(ip);
     const token = await createSessionToken();
 
@@ -56,7 +75,7 @@ export async function POST(req: NextRequest) {
       secure: process.env.NODE_ENV === 'production' || isCrossDomain,
       sameSite: isCrossDomain ? 'none' : 'lax',
       path: '/',
-      maxAge: 10 * 365 * 24 * 60 * 60, // 10 years (lifetime cookie)
+      maxAge: 10 * 365 * 24 * 60 * 60, // 10 years (lifetime web cookie)
     });
 
     return response;

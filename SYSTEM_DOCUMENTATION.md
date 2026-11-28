@@ -13,21 +13,21 @@ Mandatory rules for every AI coding agent working in this repository:
 1. **Always read `SYSTEM_DOCUMENTATION.md` before modifying the project.** Treat it as your primary index of architecture, contracts, invariants, and gotchas.
 2. **Use the [AI-Oriented File Navigation Map](#ai-oriented-file-navigation-map)** below to inspect **only** the files relevant to your requested task.
 3. **Read the documented dependencies and related implementations before making changes** (for example, check both Dexie `src/lib/db/index.ts`, `src/lib/sync/syncEngine.ts`, `src/lib/server/neon.ts`, and `src/lib/server/localDb.ts` when changing a synced entity).
-4. **Avoid scanning the entire repository unless the task genuinely requires a cross-cutting refactor.** Skip `node_modules/`, `.next/`, `.data/books/`, and `mobile_app/.dart_tool/` unless explicitly needed.
+4. **Avoid scanning the entire repository unless the task genuinely requires a cross-cutting refactor.** Skip `node_modules/`, `.next/`, and `.data/books/` unless explicitly needed.
 5. **Preserve existing architecture, naming conventions, design patterns, and functionality:**
-   - Keep core planning **offline-first** (Dexie IndexedDB on web, SQLite `sqflite` on Flutter mobile).
+   - Keep core planning **offline-first** (Dexie IndexedDB on web).
    - Keep `server_seq` monotonic delta sync, tombstones/soft-deletes, clock-epoch timers, and Ethiopia timezone (`Africa/Addis_Ababa`, optional 06:00 traditional day rollover) intact.
    - Keep UI chrome (`PCSidebar`, `AIChatPanel`, `PhoneTabBar`, modals, flat monochrome/sage theme tokens) and existing user workflows working across both desktop and phone viewports.
 6. **Never duplicate existing functionality without checking the documented implementation.** Reuse `apiFetch`, `db`, `syncEngine`, `mergeDayUpdate`, `executeAIRequestWithFallback`, `getSessionUser`/`verifySession`, and the custom window event helpers. (Note: several legacy duplicates already exist — see [Known Issues](#known-issues--technical-debt).)
 7. **Update `SYSTEM_DOCUMENTATION.md` whenever architecture, features, APIs, database schemas, environment variables, or critical workflows change.** Update the [Version & Verification Status](#version--verification-status) footer on every edit.
-8. **Verify documentation claims against the actual source code before relying on them**, especially in rapidly evolving areas (Book pipeline, Telegram scheduler, and `mobile_app/`). Never assume other docs (`ARCHITECTURE.md`, `MOBILE_MIGRATION_PLAN.md`, `README.md`) are current where they conflict with source files.
+8. **Verify documentation claims against the actual source code before relying on them**, especially in rapidly evolving areas (Book pipeline and Telegram scheduler). Never assume older docs (`ARCHITECTURE.md`, `README.md`) are current where they conflict with source files.
 
 ---
 
 ## 1. System Overview
 
 ### 1.1 Product Purpose & Major Features
-**Sam'Space** is a private, single-owner, offline-first personal productivity PWA, study companion, AI workspace, and Telegram automation platform with a companion Flutter mobile client. Major capabilities:
+**Sam'Space** is a private, single-owner, offline-first personal productivity PWA, study companion, AI workspace, and Telegram automation platform. Major capabilities:
 - **Offline-First Daily Planning:** To-Do list, 6 AM–10 PM time-blocking Day Planner with conflict detection, Automated Yesterday-Carryover Day Plan ("Auto-Plan"), Weekly Plans & AI Weekly Reports, Monthly Plans (AASTU & Video Editing priorities), Task Categories/Sections with daily targets, Rich Notes & 1-Minute Evening Review, Private Diary (text + offline photo upload queue), and Execution Analytics (`Recharts`).
 - **Ethiopian Calendar & Clock Support:** Native 13-month Ethiopian calendar math and 06:00 Dawn (`12:00` Qen / `Mata`) `Africa/Addis_Ababa` day rollover (toggleable between Ethiopian and Gregorian via `localStorage['np_calendar_mode']`).
 - **Clock-Epoch Pomodoro Timer:** Focus (`25m`) / Break (`5m`) timer anchored to wall-clock `Date.now()`, surviving reloads, screen locks, and sleep, writing `TimeLog` entries on completion.
@@ -35,7 +35,7 @@ Mandatory rules for every AI coding agent working in this repository:
 - **Sam's AI Assistant & Text-Selection Integration:** Context-aware chat (`AIChatPanel.tsx`) powered by multi-key Groq/Gemini rotation + deterministic Book/Telegram tools (`moonBookTools.ts`) + JSON `ACTIONS:` planner commands + prompt-based Planning Interview Copilot + continuous duplex voice call mode + floating circular `SelectionAIButton` to send any selected/hovered text directly into the chat composer.
 - **Telegram Ecosystem:** Channel publishing (`dayN.md` documents, quiz links, scheduled morning/evening briefs, custom scheduled messages, direct text/image/voice), private interactive Telegram bot chat (`/start`, `/model`, `/new`, `/history`, `/help`), and Telegram Mini App (`/mini-app`) verified with Telegram WebApp HMAC `initData`.
 - **Voice & Speech Synthesis:** Multi-provider TTS failover chain (`elevenlabs` -> `piper` -> `openai` -> `free_tts` Google Translate fallback) plus browser `speechSynthesis` and dictation.
-- **Companion Flutter Mobile Client (`mobile_app/`):** Native Dart/Flutter app sharing the same Next.js backend authentication, `/api/sync` delta protocol, Books, Quiz, Sam's AI, and Telegram endpoints.
+- **Web-Only API Security Guard (`clientGuard.ts`, `server.js`, `src/proxy.ts`):** Rejects Dart/Flutter/mobile HTTP clients (`403 FLUTTER_CLIENT_BLOCKED`), enforces web browser client verification (`x-samsspace-client`), strict CORS/Socket.IO origins, and scoped session epochs (`client: 'web'`, `ver`) to prevent unauthorized native/APK access.
 
 ### 1.2 Tech Stack & Runtime
 | Layer | Technologies | Notes |
@@ -46,7 +46,6 @@ Mandatory rules for every AI coding agent working in this repository:
 | **Cloud / Server Storage** | `@neondatabase/serverless 1.2.0` (Neon PostgreSQL) OR local JSON files in `.data/` / `BOOK_DATA_DIR` | Automatic fallback to `.data/server_db.json` and `.data/*.json` when `DATABASE_URL` is absent |
 | **Media & Documents** | `cloudinary 2.11.0`, Python `extract_order_pdf.py` (`pymupdf`, `pillow`), `marked 18.1.0` | Cloudinary for diary photo uploads; PDF bytes, generated Markdown (`book.md`), and extracted image assets stored on disk (`BOOK_DATA_DIR`) & replicated to Neon (`book_files`, `book_markdown`, `book_assets`) |
 | **AI & Voice** | Direct REST calls to Groq, Google Gemini, OpenAI TTS, ElevenLabs, Piper TTS, legacy FreeLLM Render gateway | Server-side key pools & cooldowns; client uses `marked 18.1.0` & `recharts 3.10.1` |
-| **Mobile App (`mobile_app/`)** | Flutter (`3.47.9`), `flutter_riverpod 3.5.0`, `go_router 18.1.4`, `dio 5.11.1`, `sqflite 2.4.6`, `flutter_secure_storage 11.2.0` | Connects to `https://planner-26cd.onrender.com` (default build define) |
 | **Testing & Linting** | `vitest 5.0.3` (`node` env), `eslint 9` (`eslint-config-next 16.4.0`) | `fileParallelism: false` in Vitest |
 
 ---
@@ -128,7 +127,6 @@ c:\Users\yosee\Documents\planner\
 │           ├── telegram.ts, telegramAiChat.ts, telegramFormatter.ts, telegramTaskAlerts.ts, telegramWebAppAuth.ts
 │           ├── scheduler/         # `index.ts`, `service.ts`, `briefs.ts`, `scheduledMessages.ts`, `types.ts`
 │           └── voice/             # `synthesizer.ts`, `textChunker.ts`, `types.ts`, `providers/{elevenlabs,piper,openaiTts,freeTts}.ts` + `voiceAssistantService.ts`
-└── mobile_app/                    # Companion Flutter client (`lib/core/{auth,database,network,sync,storage,timer,date}`, `lib/features/`, `lib/app/`)
 ```
 
 ---
@@ -137,17 +135,17 @@ c:\Users\yosee\Documents\planner\
 
 ### 3.1 High-Level Component & Service Topology
 ```text
-┌─────────────────────────────┐         ┌────────────────────────────────────────┐
-│ Browser / PWA (`src/app`)   │         │ Flutter App (`mobile_app/`)            │
-│ • Dexie `NightPlannerDB`    │         │ • SQLite (`sqflite`: `planner_records`) │
-│ • `syncEngine` + `apiFetch` │         │ • `SyncService` + `Dio` + `TokenStore` │
-└──────┬───────────────┬──────┘         └──────┬─────────────────────────────────┘
-       │ HTTPS / REST  │ Socket.IO             │ HTTPS / REST (Bearer JWT/HMAC)
-       ▼               ▼                       ▼
+┌─────────────────────────────┐
+│ Browser / PWA (`src/app`)   │
+│ • Dexie `NightPlannerDB`    │
+│ • `syncEngine` + `apiFetch` │
+└──────┬───────────────┬──────┘
+       │ HTTPS / REST  │ Socket.IO
+       ▼               ▼
 ┌────────────────────────────────────────────────────────────────────────────────┐
-│ `server.js` (HTTP `0.0.0.0:PORT` + Socket.IO `sync:push` -> `sync:remote_update`) │
-│  └── `src/proxy.ts` CORS/Preflight ──► Next.js 16 App Router (`/api/**`, pages)│
-│  └── `src/instrumentation.ts` ───────► `node-cron * * * * *` Scheduler + Bot   │
+│ `server.js` (HTTP `0.0.0.0:PORT` + Socket.IO + Web-Only Client Guard)          │
+│  └── `src/proxy.ts` Guard/CORS/Preflight ──► Next.js 16 App Router (`/api/**`) │
+│  └── `src/instrumentation.ts` ──────────────► `node-cron * * * * *` Scheduler  │
 └───────┬──────────────────────────┬────────────────────────┬────────────────────┘
         │                          │                        │
         ▼                          ▼                        ▼
@@ -191,14 +189,14 @@ c:\Users\yosee\Documents\planner\
 | **Reading Plan, Study Notes, Quiz & Enrichment** | `src/lib/server/{readingPlan,studyNotes,bookAssignments,autoBookPublishing,bookScheduler}.ts`, `src/lib/server/books/{learningContent,bookQuiz,quizShuffle,sourceCoverage}.ts`, `src/app/quiz/page.tsx`, `src/app/api/quiz/route.ts` | `src/lib/books/questionStrategy.ts`, `src/lib/server/sources/*`, `src/app/api/books/[id]/assignments/**`, `src/app/api/books/assignment-lookup/route.ts`, `src/lib/date/bookDeliverySchedule.ts`, `src/components/Books/{InteractiveQuizCard,LiveBookDeliveryCountdown}.tsx` | Check source completeness + OCR review guards, `dayN.md` + 7-part Post-Reading Analysis sanitization rules, 8-dimension quiz rules (answer key stripped on `GET /api/quiz`), and `sourceCoverage.ts`. |
 | **Telegram Bot, Mini App & Schedulers** | `src/lib/server/{telegram,telegramAiChat,telegramFormatter,telegramTaskAlerts,telegramWebAppAuth}.ts`, `src/lib/server/scheduler/{index,service,briefs,scheduledMessages,types}.ts`, `src/instrumentation.ts` | `src/app/api/telegram/**`, `src/app/api/cron/{books,briefs}/route.ts`, `src/components/Telegram/{TelegramMiniAppClient,BriefSchedulingModal}.tsx`, `src/app/mini-app/page.tsx`, `render.yaml`, `.github/workflows/books-cron.yml`, `scripts/trigger-scheduled-delivery.mjs` | Understand `* * * * *` cycle mutex, `claimDueBookPublishJobs` / `claimBriefDelivery`, `uncertain` delivery retry blocks, `[BookTitle][Day].md` Telegram attachments, webhook allowlist, and `initData` HMAC checks. |
 | **Voice / TTS & Legacy FreeLLM** | `src/lib/server/voice/{synthesizer,textChunker,types,providers/*}.ts`, `src/lib/server/voiceAssistantService.ts`, `src/lib/server/freellm/{gateway,multimodal,catalog}.ts` | `src/app/api/voice/{config,synthesize}/route.ts`, `src/app/api/ai/{voice-assistant,freellm/*}/route.ts`, `src/lib/voice/*`, `src/components/FreeLLM/*` | Separate active `/api/voice/*` & `freellm/gateway.ts` server callers from unmounted `FreeLLMAssistant.tsx` / `TelegramQuickSend.tsx` / unused `freellm/{speech,generate-*}` routes. |
-| **Flutter Mobile App** | `mobile_app/lib/main.dart`, `mobile_app/lib/app/{router,theme}.dart`, `mobile_app/lib/core/{providers,database/local_database,sync/sync_service,network/api_client,auth/auth_repository,storage/token_store,date/planner_dates}.dart` | `mobile_app/lib/core/models/planner_models.dart`, `mobile_app/lib/features/**`, `mobile_app/pubspec.yaml`, `MOBILE_MIGRATION_PLAN.md`, `MOBILE_SETUP.md`, `TESTING_REPORT.md` | Uses `sqflite` (`planner_records` + `app_meta`) + Riverpod + GoRouter + Dio Bearer auth targeting deployed Next.js backend. |
+| **Web-Only Access Guard & Auth** | `src/lib/server/{clientGuard,auth}.ts`, `server.js`, `src/proxy.ts` | `src/app/api/{login,logout,auth/verify}/route.ts`, `src/lib/api/apiClient.ts`, `src/lib/sync/socketClient.ts` | Blocks Dart/Flutter/mobile clients (`403`), enforces `x-samsspace-client` + allowed origins, and scopes session tokens to `client: 'web'` & `ver` epoch. |
 
 ---
 
 ## 5. Comprehensive Feature Documentation
 
 ### 5.1 Core Planning, Calendar & Analytics
-- **Dates & Ethiopian Rollover (`src/lib/date/ethiopianTime.ts`, `ethiopianCalendar.ts`):** By default, `getTraditionalDayDate()` in `Africa/Addis_Ababa` (UTC+3) treats `00:00–05:59` as belonging to the previous calendar day (`06:00 AM` starts the new day and `12:00 am` Habesha dawn clock). Controlled on client via `localStorage['np_calendar_mode']` (`'ethiopian'` default vs `'gregorian'`). `ethiopianCalendar.ts` converts dates accurately across 13 months via Julian Day Number (`JDN` epoch `1723856`). **Mobile parity:** `mobile_app/lib/core/date/planner_dates.dart` mirrors the same rule.
+- **Dates & Ethiopian Rollover (`src/lib/date/ethiopianTime.ts`, `ethiopianCalendar.ts`):** By default, `getTraditionalDayDate()` in `Africa/Addis_Ababa` (UTC+3) treats `00:00–05:59` as belonging to the previous calendar day (`06:00 AM` starts the new day and `12:00 am` Habesha dawn clock). Controlled on client via `localStorage['np_calendar_mode']` (`'ethiopian'` default vs `'gregorian'`). `ethiopianCalendar.ts` converts dates across 13 months via Julian Day Number (`JDN` epoch `1723856`).
 - **Tasks & Sections (`TodoListScreen.tsx`, `CategoryScreen.tsx`, `AddTaskScreen.tsx`, `TaskFormModal.tsx`):** Every task captures *what* (`title`/`description`), *how* (`strategy`), *how long* (`estimatedMinutes`, `startTime`/`endTime`, `targetMinutes`), and *done means* (`doneMeans`). Tasks mutate Dexie `db.tasks` (`synced: 0`), call `syncEngine.notifyLocalMutation()`, and broadcast `window` events (`samsspace:task-created`, etc., plus `nightplanner:*` compatibility aliases).
 - **Day Planner & Auto-Plan (`DayPlannerScreen.tsx`, `PlanScreen.tsx`, `src/lib/plan/autoPlan.ts`, `scheduleConflict.ts`, `AutoPlanReviewModal.tsx`, `ScheduleConflictModal.tsx`):**
   - Displays 6 AM–10 PM hourly slot assignments alongside Meals, Water intake, Exercise, Goals/Calls/Errands, and Notes inside `Day.sheetData`.
@@ -275,10 +273,10 @@ c:\Users\yosee\Documents\planner\
   - Verifies `x-telegram-bot-api-secret-token` against `TELEGRAM_WEBHOOK_SECRET`, restricts private chats to numeric IDs in `TELEGRAM_MINI_APP_ALLOWED_USER_IDS`, serializes per-user updates in `userLocks`, handles `/start`, `/app`, `/ai`, `/model`, `/new`, `/history`, `/help`, inline callbacks (`tgai:*`), and delegates text directly in-process to `handleSamAIChat` (`POST /api/ai/chat`) with a 1-hour `'owner'` token, persisting history in `telegram_ai_chat_state` (Neon) / `server_db.json`.
   - Mini App exchanges Telegram WebApp `initData` (HMAC-SHA256 with `WebAppData` + bot token, `timingSafeEqual`, max 24h `auth_date` age, allowlist check) for a 12-hour `'owner'` session token.
 
-### 5.6 Flutter Companion App (`mobile_app/`)
-- Architecture: Riverpod + GoRouter (`ShellRoute` + 5 bottom tabs `/today`, `/plans`, `/add`, `/books`, `/more` plus `/category`, `/analytics`, `/diary`, `/notes`, `/settings`, `/assistant`, `/telegram`, `/quiz`) + Dio (`Authorization: Bearer`, clears token on `401`, rejects non-HTTPS in release builds) + `FlutterSecureStorage` + `sqflite` (`planner_records` & `app_meta`).
-- Implements offline delta sync (`/api/sync`), tasks/sections/plans/timeLogs/clock timer, plain-text notes/review, diary text & `image_picker` photo upload (`/api/files`), full collection JSON backup export/import, Books CRUD/extraction/plan/notes/quiz/publish, Sam's AI & Moon AI text chat/history, and Telegram controls.
-- **Missing vs Web:** Rich HTML notes, full PDF viewer & OCR page inspection modal, native local push notifications/background timers, wake-word/dictation/TTS playback, image/video generation UI.
+### 5.6 Web-Only Request Guard & Session Revocation (`clientGuard.ts`, `server.js`, `src/proxy.ts`, `auth.ts`)
+- Both `server.js` (HTTP + Socket.IO `io.use`) and `src/proxy.ts` enforce `evaluateClientRequest()` before Next.js route handlers execute.
+- Explicitly blocks Dart/Flutter/mobile user-agents (`Dart/`, `Flutter/`, `okhttp`, `CFNetwork`, `Alamofire`, `Dalvik`) across all endpoints with HTTP `403 FLUTTER_CLIENT_BLOCKED`, enforces strict `CLIENT_URL` origin checks, and requires `x-samsspace-client` web verification (or browser `np_session` cookie for safe media GETs) on all protected `/api/*` endpoints while preserving `/health`, `/api/cron/*`, and `/api/telegram/webhook`.
+- `createSessionToken()` embeds `client: 'web'` and `ver: SESSION_EPOCH` (`web-only-v2`), invalidating all previously issued Flutter/legacy session tokens.
 
 ---
 
@@ -319,9 +317,6 @@ c:\Users\yosee\Documents\planner\
 | **Book Assignments & Jobs** | `book_assignments`, `book_publish_jobs`, `book_publish_settings` | `schema.sql` + `bookAssignments.ts` / `bookScheduler.ts` | `<BOOK_DATA_DIR>/book-assignments.json`, `book-publish-jobs.json`, `book-publish-settings.json` |
 | **Book Quizzes** | `book_quiz_sessions`, `book_quiz_settings`, `book_quiz_poll_map` | `src/lib/server/books/bookQuiz.ts` | `<BOOK_DATA_DIR>/book-quiz-sessions.json`, `book-quiz-settings.json`, `book-quiz-poll-map.json` |
 | **Telegram State & Briefs** | `telegram_deliveries`, `telegram_manual_sends`, `telegram_settings`, `telegram_brief_configs`, `telegram_brief_deliveries`, `scheduled_messages` | `schema.sql` (`telegram_deliveries`) + `telegram.ts`, `briefs.ts`, `scheduledMessages.ts` | `<BOOK_DATA_DIR>/telegram-deliveries.json`, `telegram-send-receipts.json`, `telegram-brief-settings.json`, `telegram-brief-deliveries.json`, `scheduled-messages.json` |
-
-### 6.3 Flutter Mobile SQLite Schema (`mobile_app/lib/core/database/local_database.dart`)
-- Uses `sqflite` (`planner_records` storing `(collection, id, date_key, updated_at, deleted, synced, data JSON)` for the 6 sync collections + `app_meta` key-value store tracking `lastServerSeq`, `apiBaseUrl`, and timer/preferences) paired with `FlutterSecureStorage` (`TokenStore`) for `np_session_token`.
 
 ---
 
@@ -562,15 +557,14 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
     - `scheduler.test.ts`, `bookAnalytics.test.ts`, and `quizApi.test.ts` write test PDFs/JSON/tombstones into workspace `.data/books/` and `.data/books.json` without isolating `BOOK_DATA_DIR` to `os.tmpdir()` (22 leaked 4-byte test PDFs + 25 test records observed).
     - `src/app/api/telegram/webhook/route.test.ts:59` still asserts legacy `'Chat with Moon here'` while `webhook/route.ts:31` sends `'Chat with Sam’s AI here'`. `offlineSyncAudit.test.ts:176` mocks `'lastSyncedAt'` instead of `'lastSyncedTime'`.
     - `.github/workflows/ci.yml` omits `npm run lint`; ~195 pre-existing ESLint issues exist across Book modules (`BookPlannerScreen.tsx`, `BookReviewModal.tsx`, `BookAnalyticsModal.tsx`, `pdfExtraction.ts`, `bookQuiz.ts`, etc.).
-    - Flutter `mobile_app/` verification (`TESTING_REPORT.md`, 2026-11-12) was blocked from `flutter analyze` / `flutter test` / APK builds by `pub.dev` network errors (`image_picker`) and missing Android SDK.
     - Note on `cacheComponents: true`: `/api/cron/books` & `/api/cron/briefs` call `initScheduler()` in `GET` handlers (which reads `Date.now()`), warranting care during `next build` route evaluation.
 
 ---
 
 ## Version & Verification Status
 
-- **Last Documentation Update:** `2026-11-25`
-- **Documented System Areas:** Full Next.js `16.4.0` App Router web application (`src/app`, `src/components`, `src/lib`, `src/types`), custom `server.js` + Socket.IO, `src/proxy.ts`, `src/instrumentation.ts`, all 51 `/api/**` route handlers plus `src/app/health/route.ts`, Neon Postgres + local JSON `.data/` persistence + Dexie `NightPlannerDB` v1–v4 + Flutter SQLite schema, AI/Voice/FreeLLM providers, Books PDF/OCR/Quiz/External Sources, Telegram Bot/Mini App/Cron schedulers, PWA assets, Render/GitHub Actions CI configs, and `mobile_app/` Flutter architecture.
+- **Last Documentation Update:** `2026-11-28`
+- **Documented System Areas:** Full Next.js `16.4.0` App Router web application (`src/app`, `src/components`, `src/lib`, `src/types`), custom `server.js` + Socket.IO + Web-Only Client Guard, `src/proxy.ts`, `src/instrumentation.ts`, all `/api/**` route handlers plus `src/app/health/route.ts`, Neon Postgres + local JSON `.data/` persistence + Dexie `NightPlannerDB` v1–v4, AI/Voice/FreeLLM providers, Books Markdown extraction (`extract_order_pdf.py`)/Quiz/External Sources, Telegram Bot/Mini App/Cron schedulers, PWA assets, and Render/GitHub Actions CI configs. (Removed `mobile_app/` Flutter client and mobile access.)
 - **Areas Not Fully Verified at Runtime in This Documentation Session:**
   - `.env` secret values were intentionally never read (security policy).
   - Live runtime behavior against Neon Postgres, Cloudinary, Telegram Bot API, Groq/Gemini/ElevenLabs, Render hosting, and Flutter `mobile_app/` runtime/Android builds was not executed in this documentation pass (sourced from inspected code and `TESTING_REPORT.md`).

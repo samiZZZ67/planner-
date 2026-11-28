@@ -1,8 +1,11 @@
 /**
  * API Client Utility
- * Automatically handles NEXT_PUBLIC_API_URL resolution and Bearer authentication
- * so the website and installed clients can communicate with the app backend.
+ * Automatically handles NEXT_PUBLIC_API_URL resolution, web-client identification,
+ * and Bearer authentication so the website can communicate with the app backend.
  */
+
+export const WEB_CLIENT_HEADER = 'x-samsspace-client';
+export const WEB_CLIENT_KEY = (process.env.NEXT_PUBLIC_WEB_CLIENT_KEY || 'samsspace-web-only').trim();
 
 export function getApiUrl(path: string): string {
   let base = (process.env.NEXT_PUBLIC_API_URL || '').trim();
@@ -23,6 +26,10 @@ export function getApiUrl(path: string): string {
 export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const url = getApiUrl(path);
   const headers = new Headers(options.headers || {});
+
+  if (!headers.has(WEB_CLIENT_HEADER)) {
+    headers.set(WEB_CLIENT_HEADER, WEB_CLIENT_KEY);
+  }
 
   // Attach session token as Bearer header if present in localStorage
   if (typeof window !== 'undefined') {

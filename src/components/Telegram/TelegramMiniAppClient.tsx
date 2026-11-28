@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Script from 'next/script';
 import { AlertTriangle, LoaderCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { AIChatPanel } from '@/components/Chat/AIChatPanel';
-import { getApiUrl } from '@/lib/api/apiClient';
+import { getApiUrl, WEB_CLIENT_HEADER, WEB_CLIENT_KEY } from '@/lib/api/apiClient';
 
 interface TelegramWebApp {
   initData: string;
@@ -80,7 +80,10 @@ export function TelegramMiniAppClient() {
       const isCrossOrigin = new URL(authUrl, window.location.href).origin !== window.location.origin;
       const response = await fetch(authUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          [WEB_CLIENT_HEADER]: WEB_CLIENT_KEY,
+        },
         // Cross-origin Mini Apps use the returned bearer token; cookies may be blocked in Telegram WebViews.
         credentials: isCrossOrigin ? 'omit' : 'include',
         cache: 'no-store',
@@ -106,7 +109,14 @@ export function TelegramMiniAppClient() {
   }, []);
 
   useEffect(() => {
-    if (sdkReady) void authenticate();
+    if (!sdkReady) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void authenticate();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [sdkReady, attempt, authenticate]);
 
   useEffect(() => {

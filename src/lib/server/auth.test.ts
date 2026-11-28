@@ -75,6 +75,52 @@ describe('Authoritative Master Password Auth System', () => {
     expect(isValid).toBe(false);
   });
 
+  it('should reject Flutter/Dart User-Agent requests even with a valid web token', async () => {
+    const token = await createSessionToken('owner');
+    const dartReq = {
+      headers: {
+        get: (name: string) => {
+          const lower = name.toLowerCase();
+          if (lower === 'authorization') return `Bearer ${token}`;
+          if (lower === 'user-agent') return 'Dart/3.4 (dart:io)';
+          return null;
+        },
+      },
+    };
+
+    expect(await getSessionUser(dartReq)).toBeNull();
+    expect(await verifySession(dartReq)).toBe(false);
+  });
+
+  it('should reject previously issued legacy tokens lacking web epoch claims', async () => {
+    const secret = process.env.SESSION_SECRET || 'default-night-planner-fallback-secret-key-32chars';
+    const legacyPayload = Buffer.from(JSON.stringify({
+      authenticated: true,
+      userId: 'owner',
+      issuedAt: Date.now() - 10000,
+      expiresAt: 0,
+    })).toString('base64url');
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const sigBytes = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(legacyPayload));
+    const sigHex = Array.from(new Uint8Array(sigBytes)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const legacyToken = `${legacyPayload}.${sigHex}`;
+
+    const req = {
+      headers: {
+        get: (name: string) => (name.toLowerCase() === 'authorization' ? `Bearer ${legacyToken}` : null),
+      },
+    };
+
+    expect(await getSessionUser(req)).toBeNull();
+    expect(await verifySession(req)).toBe(false);
+  });
+
   it('should rate limit repeated failed attempts', () => {
     const ip = '192.168.1.100';
     expect(checkRateLimit(ip).allowed).toBe(true);

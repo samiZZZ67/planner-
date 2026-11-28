@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
-// Helper to parse .env file
 function loadEnv() {
   const envPath = path.join(rootDir, '.env.local');
   if (fs.existsSync(envPath)) {
@@ -32,12 +31,14 @@ function loadEnv() {
 loadEnv();
 
 const secret = process.env.SESSION_SECRET || 'default-night-planner-fallback-secret-key-32chars';
+const sessionEpoch = (process.env.SESSION_EPOCH || 'web-only-v2').trim();
 const userId = process.argv[2] || 'owner';
 
-// 0 means no expiration / lifetime
 const payload = JSON.stringify({
   authenticated: true,
   userId,
+  client: 'web',
+  ver: sessionEpoch,
   issuedAt: Date.now(),
   expiresAt: 0,
 });
@@ -47,20 +48,16 @@ const signature = crypto.createHmac('sha256', secret).update(base64Payload).dige
 const token = `${base64Payload}.${signature}`;
 
 console.log('='.repeat(70));
-console.log('🌟 SAM\'SPACE LIFETIME SESSION TOKEN GENERATED');
+console.log("SAM'SPACE WEB-ONLY SESSION TOKEN GENERATED");
 console.log('='.repeat(70));
 console.log(`User ID:        ${userId}`);
-console.log(`Expires At:     Never (Lifetime / No expiration)`);
+console.log(`Session Epoch:  ${sessionEpoch}`);
 console.log(`Secret:         ${secret === 'default-night-planner-fallback-secret-key-32chars' ? '(Fallback secret - set SESSION_SECRET in .env.local)' : 'From SESSION_SECRET'}`);
 console.log('-'.repeat(70));
 console.log('\nToken:');
 console.log(token);
 console.log('\n' + '-'.repeat(70));
-console.log('Usage Instructions:');
-console.log('1. In Mobile App (Flutter) / TokenStore:');
-console.log('   Save in FlutterSecureStorage key: np_session_token');
-console.log('2. In API Requests / Postman / cURL:');
-console.log(`   Header: Authorization: Bearer ${token}`);
-console.log('3. In Browser Cookie:');
+console.log('Browser Storage:');
 console.log(`   Cookie: np_session=${token}`);
+console.log(`   localStorage np_session_token (with x-samsspace-client web header)`);
 console.log('='.repeat(70));

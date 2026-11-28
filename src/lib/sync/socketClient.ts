@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { WEB_CLIENT_KEY } from '@/lib/api/apiClient';
 
 let socketInstance: Socket | null = null;
 
@@ -15,6 +16,7 @@ export function getSocket(): Socket | null {
       transports: ['websocket', 'polling'],
       autoConnect: true,
       withCredentials: true,
+      auth: { client: WEB_CLIENT_KEY },
       reconnectionAttempts: 10,
       reconnectionDelay: 2000,
     });
