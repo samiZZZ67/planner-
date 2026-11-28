@@ -11,6 +11,7 @@ import {
 import type { Task, Section, PriorityLevel, TaskStatus } from '@/types';
 import { formatEthiopianDate, formatEthiopianDateAmharic } from '@/lib/date/ethiopianCalendar';
 import { getEthiopianClock, parseEthiopianTimeInput } from '@/lib/date/ethiopianTime';
+import { VisualRichEditor } from '@/components/Note/VisualRichEditor';
 
 interface AddTaskScreenProps {
   currentDate: string;
@@ -594,13 +595,11 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
                 <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 6 }}>
                   <Layers size={11} style={{ display: 'inline', marginRight: 4 }} />STRATEGY / EXECUTION STEPS
                 </label>
-                <textarea
+                <VisualRichEditor
                   value={strategy}
-                  onChange={e => setStrategy(e.target.value)}
+                  onChange={setStrategy}
                   placeholder="How will you execute this? Break it into steps."
-                  rows={3}
-                  className="v-input font-system"
-                  style={{ resize: 'vertical', fontSize: 14, lineHeight: 1.5 }}
+                  minHeight={110}
                 />
               </div>
 

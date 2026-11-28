@@ -1,50 +1,41 @@
 'use client';
 
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import {
   Bold as BoldIcon,
   Underline as UnderlineIcon,
   Strikethrough as StrikethroughIcon,
-  Palette,
-  Highlighter,
   RotateCcw
 } from 'lucide-react';
+import { WritingColorControls } from '@/components/Common/WritingColorControls';
+import {
+  STANDARD_WRITING_COLORS,
+  STANDARD_HIGHLIGHT_COLORS,
+  normalizeColorToHex,
+} from '@/lib/utils/colors';
 
 interface VisualRichEditorProps {
+  id?: string;
   value: string;
   onChange: (val: string) => void;
   placeholder?: string;
   minHeight?: number | string;
   className?: string;
+  disabled?: boolean;
 }
 
-const TEXT_COLORS = [
-  { label: 'Default', value: 'inherit' },
-  { label: 'Forest Charcoal', value: '#182019' },
-  { label: 'Sage Deep', value: '#2F472D' },
-  { label: 'Sage Slate', value: '#3A463B' },
-  { label: 'Moss Accent', value: '#466642' },
-  { label: 'Off-White', value: '#FDFBF7' },
-];
-
-const HIGHLIGHT_COLORS = [
-  { label: 'Clear', value: 'transparent' },
-  { label: 'Sage Highlight', value: 'rgba(197, 213, 193, 0.6)' },
-  { label: 'Soft Sage', value: 'rgba(213, 224, 210, 0.7)' },
-  { label: 'Off-White Warm', value: 'rgba(243, 240, 232, 0.9)' },
-  { label: 'Mint Sage', value: 'rgba(228, 236, 226, 0.85)' },
-];
-
 export function VisualRichEditor({
+  id,
   value,
   onChange,
   placeholder = 'Write here...',
   minHeight = 240,
   className = '',
+  disabled = false,
 }: VisualRichEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
-  const [showColorPicker, setShowColorPicker] = useState(false);
-  const [showHighlightPicker, setShowHighlightPicker] = useState(false);
+  const [selectedColor, setSelectedColor] = useState<string>('inherit');
+  const [selectedHighlight, setSelectedHighlight] = useState<string>('transparent');
   const [isFocused, setIsFocused] = useState(false);
 
   // Sync external value (e.g. date change or db load) into innerHTML only when not focused
@@ -56,6 +47,41 @@ export function VisualRichEditor({
       }
     }
   }, [value]);
+
+  const syncSelectionFormatting = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor || typeof window === 'undefined' || typeof document === 'undefined') return;
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    const insideEditor =
+      document.activeElement === editor || Boolean(anchor && editor.contains(anchor));
+    if (!insideEditor) return;
+
+    try {
+      const rawFore = normalizeColorToHex(document.queryCommandValue('foreColor'));
+      const matchedColor = STANDARD_WRITING_COLORS.find(
+        c => normalizeColorToHex(c.hex) === rawFore
+      );
+      setSelectedColor(matchedColor ? matchedColor.hex : 'inherit');
+
+      const rawHilite = normalizeColorToHex(
+        document.queryCommandValue('hiliteColor') || document.queryCommandValue('backColor')
+      );
+      const matchedHighlight = STANDARD_HIGHLIGHT_COLORS.find(
+        h => normalizeColorToHex(h.hex) === rawHilite
+      );
+      setSelectedHighlight(matchedHighlight ? matchedHighlight.hex : 'transparent');
+    } catch {
+      // Headless or restricted DOMs may throw on queryCommandValue
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleSelectionChange = () => syncSelectionFormatting();
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => document.removeEventListener('selectionchange', handleSelectionChange);
+  }, [syncSelectionFormatting]);
 
   const notifyChange = () => {
     if (!editorRef.current) return;
@@ -70,58 +96,78 @@ export function VisualRichEditor({
 
   const handleInput = () => {
     notifyChange();
+    syncSelectionFormatting();
+  };
+
+  const runExecCommand = (command: string, arg?: string) => {
+    if (disabled) return false;
+    if (editorRef.current && document.activeElement !== editorRef.current) {
+      editorRef.current.focus();
+    }
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+    } catch {
+      // Ignore styleWithCSS unsupported error
+    }
+    return document.execCommand(command, false, arg);
   };
 
   const applyFormat = (command: string, arg?: string) => {
-    if (editorRef.current && document.activeElement !== editorRef.current) {
-      editorRef.current.focus();
-    }
-    document.execCommand(command, false, arg);
+    if (disabled) return;
+    runExecCommand(command, arg);
     notifyChange();
   };
 
-  const applyTextColor = (color: string) => {
-    if (editorRef.current && document.activeElement !== editorRef.current) {
-      editorRef.current.focus();
-    }
+  const applyTextColor = (color: string | 'inherit') => {
+    if (disabled) return;
+    setSelectedColor(color);
     if (color === 'inherit') {
-      document.execCommand('foreColor', false, 'var(--text-primary)');
+      const fallbackColor = editorRef.current
+        ? getComputedStyle(editorRef.current).color || '#182019'
+        : '#182019';
+      runExecCommand('foreColor', fallbackColor);
     } else {
-      document.execCommand('foreColor', false, color);
+      runExecCommand('foreColor', color);
     }
-    setShowColorPicker(false);
     notifyChange();
   };
 
-  const applyHighlight = (color: string) => {
-    if (editorRef.current && document.activeElement !== editorRef.current) {
-      editorRef.current.focus();
-    }
+  const applyHighlight = (color: string | 'transparent') => {
+    if (disabled) return;
+    setSelectedHighlight(color);
     if (color === 'transparent') {
-      document.execCommand('hiliteColor', false, 'transparent');
-      document.execCommand('backColor', false, 'transparent');
+      runExecCommand('hiliteColor', 'transparent');
+      runExecCommand('backColor', 'transparent');
     } else {
-      const ok = document.execCommand('hiliteColor', false, color);
+      const ok = runExecCommand('hiliteColor', color);
       if (!ok) {
-        document.execCommand('backColor', false, color);
+        runExecCommand('backColor', color);
       }
     }
-    setShowHighlightPicker(false);
     notifyChange();
   };
 
   const clearFormatting = () => {
-    if (editorRef.current && document.activeElement !== editorRef.current) {
-      editorRef.current.focus();
-    }
-    document.execCommand('removeFormat', false);
+    if (disabled) return;
+    runExecCommand('removeFormat');
+    setSelectedColor('inherit');
+    setSelectedHighlight('transparent');
     notifyChange();
   };
 
   const isEmpty = !value || value === '<br>' || value === '<p><br></p>' || value === '<div><br></div>';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 0, position: 'relative' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 0,
+        position: 'relative',
+        opacity: disabled ? 0.65 : 1,
+        pointerEvents: disabled ? 'none' : undefined,
+      }}
+    >
       {/* ── Visual Formatting Toolbar ── */}
       <div
         style={{
@@ -181,121 +227,6 @@ export function VisualRichEditor({
 
         <div style={{ width: 1, height: 16, background: 'var(--sage-border)', margin: '0 4px' }} />
 
-        {/* Text Color Picker Toggle */}
-        <div style={{ position: 'relative' }}>
-          <button
-            type="button"
-            onMouseDown={e => { e.preventDefault(); setShowColorPicker(prev => !prev); setShowHighlightPicker(false); }}
-            className="v-pill-btn"
-            style={{ padding: '4px 8px', fontSize: 11, minHeight: 30, gap: 4 }}
-            title="Text Color"
-          >
-            <Palette size={13} color="var(--accent-color)" />
-            <span>Color</span>
-          </button>
-
-          {showColorPicker && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '100%',
-                left: 0,
-                marginTop: 6,
-                padding: '8px 10px',
-                background: 'var(--surface)',
-                border: '1.5px solid var(--surface-border-bright)',
-                borderRadius: 12,
-                boxShadow: 'var(--shadow-spatial)',
-                display: 'flex',
-                gap: 6,
-                alignItems: 'center',
-                zIndex: 50,
-              }}
-            >
-              {TEXT_COLORS.map(c => (
-                <button
-                  key={c.label}
-                  type="button"
-                  onMouseDown={e => { e.preventDefault(); applyTextColor(c.value); }}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: '50%',
-                    background: c.value === 'inherit' ? 'var(--text-primary)' : c.value,
-                    border: '1.5px solid var(--surface-border-bright)',
-                    cursor: 'pointer',
-                    transition: 'transform 0.15s ease',
-                  }}
-                  title={c.label}
-                  onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.2)')}
-                  onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Highlight Picker Toggle */}
-        <div style={{ position: 'relative' }}>
-          <button
-            type="button"
-            onMouseDown={e => { e.preventDefault(); setShowHighlightPicker(prev => !prev); setShowColorPicker(false); }}
-            className="v-pill-btn"
-            style={{ padding: '4px 8px', fontSize: 11, minHeight: 30, gap: 4 }}
-            title="Highlight Color"
-          >
-            <Highlighter size={13} color="var(--text-primary)" />
-            <span>Highlight</span>
-          </button>
-
-          {showHighlightPicker && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '100%',
-                left: 0,
-                marginTop: 6,
-                padding: '8px 10px',
-                background: 'var(--surface)',
-                border: '1.5px solid var(--surface-border-bright)',
-                borderRadius: 12,
-                boxShadow: 'var(--shadow-spatial)',
-                display: 'flex',
-                gap: 6,
-                alignItems: 'center',
-                zIndex: 50,
-              }}
-            >
-              {HIGHLIGHT_COLORS.map(h => (
-                <button
-                  key={h.label}
-                  type="button"
-                  onMouseDown={e => { e.preventDefault(); applyHighlight(h.value); }}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 6,
-                    background: h.value === 'transparent' ? 'transparent' : h.value,
-                    border: h.value === 'transparent' ? '1.5px dashed var(--surface-border-bright)' : '1.5px solid var(--surface-border-bright)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 9,
-                    color: 'var(--text-muted)',
-                    transition: 'transform 0.15s ease',
-                  }}
-                  title={h.label}
-                  onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.2)')}
-                  onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
-                >
-                  {h.value === 'transparent' ? '✕' : ''}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* Clear formatting */}
         <button
           type="button"
@@ -311,16 +242,36 @@ export function VisualRichEditor({
         <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 'auto' }}>
           Select text to format
         </span>
+
+        {/* Always-Visible Standard Writing Color & Highlight Swatches */}
+        <div style={{ flexBasis: '100%', width: '100%' }}>
+          <WritingColorControls
+            selectedColor={selectedColor}
+            onSelectColor={applyTextColor}
+            selectedHighlight={selectedHighlight}
+            onSelectHighlight={applyHighlight}
+            showReset
+            showHighlights
+            preserveFocus
+          />
+        </div>
       </div>
 
       {/* ── ContentEditable Editor Area ── */}
       <div style={{ position: 'relative' }}>
         <div
+          id={id}
           ref={editorRef}
-          contentEditable={true}
+          contentEditable={!disabled}
+          aria-disabled={disabled}
           suppressContentEditableWarning={true}
           onInput={handleInput}
-          onFocus={() => setIsFocused(true)}
+          onKeyUp={syncSelectionFormatting}
+          onMouseUp={syncSelectionFormatting}
+          onFocus={() => {
+            setIsFocused(true);
+            syncSelectionFormatting();
+          }}
           onBlur={() => {
             setIsFocused(false);
             notifyChange();

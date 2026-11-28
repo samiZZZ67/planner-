@@ -1817,3 +1817,27 @@ html[data-scroll-reveal-active="true"] [data-reveal-state="done"] {
   max-width: 100%;
   overflow-x: clip;
 }
+
+/* ── Visible Writing Color Swatches (Hover, Borders & Touch Targets) ── */
+.writing-color-swatch {
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+.writing-color-swatch:hover {
+  transform: scale(1.14);
+  border-color: #182019 !important;
+  box-shadow: 0 2px 8px rgba(24, 32, 25, 0.24) !important;
+}
+.writing-color-swatch.is-selected:hover {
+  transform: scale(1.08);
+}
+
+@media (pointer: coarse) {
+  button.writing-color-swatch {
+    min-height: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+  }
+  button.writing-color-swatch:not([aria-label*="Reset"]) {
+    width: 34px !important;
+  }
+}

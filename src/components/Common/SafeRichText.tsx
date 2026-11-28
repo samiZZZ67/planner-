@@ -3,10 +3,10 @@
 import React from 'react';
 
 const SAFE_COLOR_REGEX =
-  /^(#[0-9a-f]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\)|[a-z]{3,20})$/i;
+  /^(#[0-9a-f]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\)|transparent|[a-z]{3,20})$/i;
 
 const TOKEN_PATTERN =
-  '(<\\/?(?:b|strong|i|em|u|s|code)\\b[^>]*>|<br\\s*\\/?>|<span\\b[^>]*>|<\\/span>)';
+  '(<\\/?(?:b|strong|i|em|u|s|code|mark|font)\\b[^>]*>|<br\\s*\\/?>|<span\\b[^>]*>|<\\/span>)';
 
 function extractSafeColor(attrs: string): string | undefined {
   const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
@@ -16,18 +16,35 @@ function extractSafeColor(attrs: string): string | undefined {
   if (candidate && SAFE_COLOR_REGEX.test(candidate)) {
     return candidate;
   }
+  const attrColorMatch = /\bcolor\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+  const attrCandidate = (attrColorMatch?.[1] ?? attrColorMatch?.[2] ?? attrColorMatch?.[3])?.trim();
+  if (attrCandidate && SAFE_COLOR_REGEX.test(attrCandidate)) {
+    return attrCandidate;
+  }
+  return undefined;
+}
+
+function extractSafeBackgroundColor(attrs: string): string | undefined {
+  const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+  const styleText = styleMatch?.[1] ?? styleMatch?.[2] ?? '';
+  const bgMatch = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i.exec(styleText);
+  const candidate = bgMatch?.[1]?.trim();
+  if (candidate && SAFE_COLOR_REGEX.test(candidate)) {
+    return candidate;
+  }
   return undefined;
 }
 
 interface StackFrame {
   tag: string;
   color?: string;
+  backgroundColor?: string;
   children: React.ReactNode[];
 }
 
 /**
- * Safely converts basic inline markup (`<b>`, `<strong>`, `<i>`, `<em>`, `<u>`, `<s>`, `<code>`, `<br>`,
- * and safe `<span style="color:...">`) into React elements without using `dangerouslySetInnerHTML`.
+ * Safely converts basic inline markup (`<b>`, `<strong>`, `<i>`, `<em>`, `<u>`, `<s>`, `<code>`, `<mark>`, `<br>`,
+ * `<font color="...">`, and safe `<span style="color:...;background-color:...">`) into React elements without `dangerouslySetInnerHTML`.
  * Unknown tags or event-handler attributes render literally as plain text.
  */
 export function SafeRichText({
@@ -66,12 +83,35 @@ export function SafeRichText({
         return <s key={key}>{frame.children}</s>;
       case 'code':
         return <code key={key}>{frame.children}</code>;
-      case 'span':
+      case 'mark':
         return (
-          <span key={key} style={frame.color ? { color: frame.color } : undefined}>
+          <mark
+            key={key}
+            style={{
+              backgroundColor: frame.backgroundColor || '#FEF08A',
+              color: frame.color || 'inherit',
+              padding: '0 2px',
+              borderRadius: 3,
+            }}
+          >
+            {frame.children}
+          </mark>
+        );
+      case 'font':
+      case 'span': {
+        const spanStyle: React.CSSProperties | undefined =
+          frame.color || frame.backgroundColor
+            ? {
+                ...(frame.color ? { color: frame.color } : {}),
+                ...(frame.backgroundColor ? { backgroundColor: frame.backgroundColor, padding: '0 2px', borderRadius: 3 } : {}),
+              }
+            : undefined;
+        return (
+          <span key={key} style={spanStyle}>
             {frame.children}
           </span>
         );
+      }
       default:
         return <React.Fragment key={key}>{frame.children}</React.Fragment>;
     }
@@ -107,8 +147,13 @@ export function SafeRichText({
     if (opening) {
       const tagName = opening[1].toLowerCase();
       const attrs = opening[2] || '';
-      if (tagName === 'span') {
-        stack.push({ tag: 'span', color: extractSafeColor(attrs), children: [] });
+      if (tagName === 'span' || tagName === 'font' || tagName === 'mark') {
+        stack.push({
+          tag: tagName,
+          color: extractSafeColor(attrs),
+          backgroundColor: extractSafeBackgroundColor(attrs),
+          children: [],
+        });
       } else if (!attrs.trim()) {
         stack.push({ tag: tagName, children: [] });
       } else {

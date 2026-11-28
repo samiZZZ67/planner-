@@ -8,7 +8,7 @@ import {
   CheckCircle2, AlertTriangle, ArrowRight, RefreshCw, Clock,
   Maximize2, Minimize2, Check, CheckSquare, PlusCircle,
   Menu, Plus, Search, Edit2, Square, Mic, MicOff,
-  Volume2, VolumeX, Paperclip, FileText, Image as ImageIcon,
+  Volume2, VolumeX, Paperclip, FileText, Image as ImageIcon, Camera,
   Play, Pause, LoaderCircle, Sliders, Headphones, Radio, Copy, MoreHorizontal,
   Pin, PinOff, MessageSquare
 } from 'lucide-react';
@@ -17,6 +17,7 @@ import { apiFetch } from '@/lib/api/apiClient';
 import { FormattedMessage } from './FormattedMessage';
 import { useExpandableSidebar } from '@/components/Navigation/useExpandableSidebar';
 import { formatSelectedTextForComposer } from '@/lib/chat/selectionUtils';
+import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
 
 interface AIChatPanelProps {
   isOpen: boolean;
@@ -305,6 +306,7 @@ export function AIChatPanel({
 
   // ── Avatar Profile ──
   const [profileAvatar, setProfileAvatar] = useState<string>('/icons/icon-192.png');
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
   // ── Refs ──
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -1804,8 +1806,7 @@ export function AIChatPanel({
   };
 
   // ── File Attachments ──
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+  const processAttachedFiles = (files: File[]) => {
     if (files.length === 0) return;
 
     files.forEach(file => {
@@ -1838,7 +1839,11 @@ export function AIChatPanel({
         reader.readAsText(file);
       }
     });
+  };
 
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    processAttachedFiles(files);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -3449,6 +3454,18 @@ export function AIChatPanel({
               <Paperclip size={15} />
             </button>
 
+            {/* Camera Capture Button */}
+            <button
+              type="button"
+              onClick={() => setIsCameraOpen(true)}
+              className="v-circle-btn"
+              style={{ width: 36, height: 36, flexShrink: 0 }}
+              title="Use Camera"
+              aria-label="Use Camera"
+            >
+              <Camera size={15} />
+            </button>
+
             {/* Mic Voice Dictation Button */}
             <button
               type="button"
@@ -3536,19 +3553,28 @@ export function AIChatPanel({
       </div>
   );
 
-  if (!isPhone) {
-    return panelCard;
-  }
-
   return (
-    <div
-      className="chat-panel-mobile-backdrop"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Sam’s AI Assistant"
-    >
-      {panelCard}
-    </div>
+    <>
+      {isPhone ? (
+        <div
+          className="chat-panel-mobile-backdrop"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sam’s AI Assistant"
+        >
+          {panelCard}
+        </div>
+      ) : (
+        panelCard
+      )}
+      <CameraCaptureModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        title="Capture Photo for Sam’s AI"
+        confirmLabel="Attach Photo"
+        onCapture={file => processAttachedFiles([file])}
+      />
+    </>
   );
 }

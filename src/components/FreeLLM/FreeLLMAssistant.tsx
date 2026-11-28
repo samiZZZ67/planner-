@@ -8,10 +8,12 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
 
 
 import {
   Moon,
+  Camera,
   Sparkles,
   Send,
   X,
@@ -291,6 +293,7 @@ export function FreeLLMAssistant({
   // ── 4. Multimodal Attachments ──
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // ── 5. Voice Dictation & Text-to-Speech ──
@@ -4789,6 +4792,25 @@ export function FreeLLMAssistant({
           <Paperclip style={{ width: 12, height: 12 }} />
           Attach Files
         </button>
+        <button
+          type="button"
+          onClick={() => setIsCameraOpen(true)}
+          style={{
+            fontSize: 11,
+            padding: '4px 9px',
+            borderRadius: 10,
+            background: 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: 'var(--action-primary-text)',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+          }}
+        >
+          <Camera style={{ width: 12, height: 12 }} />
+          Use Camera
+        </button>
 
         <button
           onClick={() => {
@@ -4938,6 +4960,29 @@ export function FreeLLMAssistant({
           <Paperclip style={{ width: 16, height: 16 }} />
         </button>
 
+        {/* Webcam Capture Button */}
+        <button
+          type="button"
+          onClick={() => setIsCameraOpen(true)}
+          aria-label="Use Camera"
+          title="Take photo with camera"
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            background: 'var(--surface)',
+            border: '1px solid var(--surface-border)',
+            color: 'var(--text-secondary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            flexShrink: 0,
+          }}
+        >
+          <Camera style={{ width: 16, height: 16 }} />
+        </button>
+
         {/* Text Input Area */}
         <textarea
           ref={inputRef}
@@ -5032,6 +5077,13 @@ export function FreeLLMAssistant({
         </div>
       </div>
     </div>
+    <CameraCaptureModal
+      isOpen={isCameraOpen}
+      onClose={() => setIsCameraOpen(false)}
+      title="Take Photo for Assistant"
+      confirmLabel="Attach Photo"
+      onCapture={file => processFiles([file])}
+    />
     </>
   );
 }

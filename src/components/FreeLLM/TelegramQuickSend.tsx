@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Image as ImageIcon, Mic, Send, X, Clock } from 'lucide-react';
+import { Camera, Image as ImageIcon, Mic, Send, X, Clock } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
 import { BriefSchedulingModal } from '../Telegram/BriefSchedulingModal';
+import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
 
 export function TelegramQuickSend({
   isPhone = false,
@@ -27,6 +28,7 @@ export function TelegramQuickSend({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight;
   const panelAboveAnchor = Boolean(anchor && anchor.y > viewportHeight * 0.55);
 
@@ -194,6 +196,14 @@ export function TelegramQuickSend({
             <ImageIcon size={14} /> Add image
             <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden onChange={event => { setMedia(event.target.files?.[0] || null); setError(''); event.currentTarget.value = ''; }} />
           </label>
+          <button
+            type="button"
+            onClick={() => setIsCameraOpen(true)}
+            disabled={sending}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 11px', borderRadius: 10, border: '1px solid var(--sage-border)', background: 'var(--sage-bg)', color: 'var(--sage-text)', fontSize: 12, cursor: 'pointer' }}
+          >
+            <Camera size={14} /> Use Camera
+          </button>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 11px', borderRadius: 10, border: '1px solid var(--sage-border)', background: 'var(--sage-bg)', color: 'var(--sage-text)', fontSize: 12, cursor: 'pointer' }}>
             <Mic size={14} /> Add voice
             <input type="file" accept="audio/ogg,audio/mpeg,audio/mp4,audio/x-m4a,.ogg,.mp3,.m4a" hidden onChange={event => { setMedia(event.target.files?.[0] || null); setError(''); event.currentTarget.value = ''; }} />
@@ -242,6 +252,17 @@ export function TelegramQuickSend({
         isOpen={isBriefModalOpen}
         onClose={() => setIsBriefModalOpen(false)}
         isPhone={isPhone}
+      />
+
+      <CameraCaptureModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        title="Capture Photo for Telegram"
+        confirmLabel="Attach Photo"
+        onCapture={file => {
+          setMedia(file);
+          setError('');
+        }}
       />
     </>
   );

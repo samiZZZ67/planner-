@@ -18,7 +18,13 @@ import { db, mergeDayUpdate, enqueueSyncOperation } from '@/lib/db';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import { compressImage } from '@/lib/utils/image';
+import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
+import { VisualRichEditor } from '@/components/Note/VisualRichEditor';
 import type { Day, DayDiaryEntry, DayDiaryPhoto, OfflineMediaItem } from '@/types';
+
+function stripHtmlTags(text: string): string {
+  return text.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+}
 
 async function fileToCompressedDataUrl(file: File): Promise<string> {
   try {
@@ -60,7 +66,8 @@ function formatDiaryDate(date: string, options: Intl.DateTimeFormatOptions = {
 
 function getDiaryFromDay(day: Day): DayDiaryEntry | null {
   const diary = day.sheetData?.diary;
-  if (!diary || (!diary.text?.trim() && !diary.photos?.length)) return null;
+  const plainText = stripHtmlTags(diary?.text || '');
+  if (!diary || (!plainText && !diary.photos?.length)) return null;
   return {
     ...diary,
     date: diary.date || day.date,
@@ -82,6 +89,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
   const [isUploading, setIsUploading] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const versionRef = useRef(0);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -288,7 +296,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
     void persistEntry(currentDate, { ...entry, photos: [...entry.photos] }, true, versionRef.current);
   };
 
-  const uploadPhotos = async (files: FileList | null) => {
+  const uploadPhotos = async (files: FileList | File[] | null) => {
     if (!files?.length) return;
     const selectedFiles = Array.from(files);
     if (entry.photos.length + selectedFiles.length > MAX_DIARY_PHOTOS) {
@@ -464,13 +472,13 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           </div>
 
           <label htmlFor="diary-entry-text" style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>What do you want to remember about this day?</label>
-          <textarea
+          <VisualRichEditor
             id="diary-entry-text"
             value={entry.text}
             disabled={isLoading}
-            onChange={event => updateEntry(current => ({ ...current, text: event.target.value }))}
+            onChange={val => updateEntry(current => ({ ...current, text: val }))}
             placeholder="Write about what happened, what mattered, or how you felt…"
-            style={{ width: '100%', minHeight: isPhone ? 220 : 290, resize: 'vertical', boxSizing: 'border-box', padding: 15, borderRadius: 13, border: '1px solid var(--sage-border)', outline: 'none', background: 'var(--surface)', color: 'var(--text-primary)', fontFamily: 'var(--font-body)', fontSize: 15, lineHeight: 1.7 }}
+            minHeight={isPhone ? 220 : 290}
           />
 
           <div style={{ display: 'flex', alignItems: isPhone ? 'stretch' : 'center', justifyContent: 'space-between', gap: 10, flexDirection: isPhone ? 'column' : 'row', marginTop: 12 }}>
@@ -478,7 +486,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
               {isSaving || isUploading ? <LoaderCircle size={13} className="animate-spin" /> : lastSavedAt && !isDirty ? <Check size={13} /> : <Clock3 size={13} />}
               <span>{statusText}</span>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <input
                 ref={photoInputRef}
                 type="file"
@@ -492,17 +500,27 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
                 className="v-pill-btn"
                 onClick={() => photoInputRef.current?.click()}
                 disabled={isLoading || isUploading || entry.photos.length >= MAX_DIARY_PHOTOS}
-                style={{ minHeight: 40, padding: '0 13px', flex: isPhone ? 1 : undefined, justifyContent: 'center' }}
+                style={{ minHeight: 40, padding: '0 13px', flex: isPhone ? '1 1 auto' : undefined, justifyContent: 'center' }}
               >
-                {isUploading ? <LoaderCircle size={15} className="animate-spin" /> : isPhone ? <Camera size={15} /> : <ImagePlus size={15} />}
+                {isUploading ? <LoaderCircle size={15} className="animate-spin" /> : <ImagePlus size={15} />}
                 {isUploading ? 'Uploading…' : 'Add photos'}
+              </button>
+              <button
+                type="button"
+                className="v-pill-btn"
+                onClick={() => setIsCameraOpen(true)}
+                disabled={isLoading || isUploading || entry.photos.length >= MAX_DIARY_PHOTOS}
+                style={{ minHeight: 40, padding: '0 13px', flex: isPhone ? '1 1 auto' : undefined, justifyContent: 'center' }}
+              >
+                <Camera size={15} />
+                <span>Use Camera</span>
               </button>
               <button
                 type="button"
                 className="v-pill-btn v-pill-btn-primary"
                 onClick={saveNow}
                 disabled={!isDirty || isSaving || isLoading}
-                style={{ minHeight: 40, padding: '0 13px', flex: isPhone ? 1 : undefined, justifyContent: 'center', opacity: !isDirty || isSaving ? 0.6 : 1 }}
+                style={{ minHeight: 40, padding: '0 13px', flex: isPhone ? '1 1 auto' : undefined, justifyContent: 'center', opacity: !isDirty || isSaving ? 0.6 : 1 }}
               >
                 <Save size={14} /> Save now
               </button>
@@ -579,7 +597,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
               const saved = getDiaryFromDay(day);
               if (!saved) return null;
               const active = day.date === currentDate;
-              const preview = saved.text.trim().replace(/\s+/g, ' ').slice(0, 100);
+              const preview = stripHtmlTags(saved.text).slice(0, 100);
               return (
                 <button
                   type="button"
@@ -602,6 +620,14 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
           </div>
         )}
       </section>
+
+      <CameraCaptureModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        title="Take Diary Photo"
+        confirmLabel="Add to Diary"
+        onCapture={file => uploadPhotos([file])}
+      />
     </div>
   );
 }

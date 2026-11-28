@@ -5,7 +5,13 @@ import { db, saveTaskDraft, getTaskDraft, clearTaskDraft } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import { compressImage } from '@/lib/utils/image';
-import { STRATEGY_COLORS } from '@/lib/utils/colors';
+import {
+  STANDARD_WRITING_COLORS,
+  STANDARD_HIGHLIGHT_COLORS,
+  normalizeColorToHex,
+} from '@/lib/utils/colors';
+import { WritingColorControls } from '@/components/Common/WritingColorControls';
+import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
 import { formatEthiopianDate } from '@/lib/date/ethiopianCalendar';
 import {
   X,
@@ -13,10 +19,11 @@ import {
   Clock,
   Tag,
   Image as ImageIcon,
+  Camera,
   CheckCircle,
   Bold,
-  Highlighter,
-  Palette,
+  Underline as UnderlineIcon,
+  Strikethrough as StrikethroughIcon,
   AlertCircle,
   Sparkles,
   Shield,
@@ -63,7 +70,9 @@ export function TaskFormModal({
   const [image, setImage] = useState<string | null>(null);
   const [mustDoWarning, setMustDoWarning] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
-  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [strategyColor, setStrategyColor] = useState('inherit');
+  const [strategyHighlight, setStrategyHighlight] = useState('transparent');
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -188,16 +197,74 @@ export function TaskFormModal({
   if (!isOpen) return null;
 
   // Handle Strategy Editor inputs
+  const syncStrategySelection = () => {
+    const editor = strategyEditorRef.current;
+    if (!editor || typeof window === 'undefined' || typeof document === 'undefined') return;
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    if (document.activeElement !== editor && !(anchor && editor.contains(anchor))) return;
+    try {
+      const fore = normalizeColorToHex(document.queryCommandValue('foreColor'));
+      const matchedColor = STANDARD_WRITING_COLORS.find(c => normalizeColorToHex(c.hex) === fore);
+      setStrategyColor(matchedColor ? matchedColor.hex : 'inherit');
+
+      const hilite = normalizeColorToHex(
+        document.queryCommandValue('hiliteColor') || document.queryCommandValue('backColor')
+      );
+      const matchedHighlight = STANDARD_HIGHLIGHT_COLORS.find(
+        h => normalizeColorToHex(h.hex) === hilite
+      );
+      setStrategyHighlight(matchedHighlight ? matchedHighlight.hex : 'transparent');
+    } catch {
+      // Ignore queryCommandValue errors in non-interactive DOMs
+    }
+  };
+
   const handleStrategyInput = () => {
     if (strategyEditorRef.current) {
       setStrategy(strategyEditorRef.current.innerHTML);
     }
+    syncStrategySelection();
   };
 
   const executeCommand = (command: string, value: string | undefined = undefined) => {
-    document.execCommand(command, false, value);
+    if (strategyEditorRef.current && document.activeElement !== strategyEditorRef.current) {
+      strategyEditorRef.current.focus();
+    }
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+    } catch {
+      // Ignore unsupported styleWithCSS
+    }
+    const ok = document.execCommand(command, false, value);
     if (strategyEditorRef.current) {
       setStrategy(strategyEditorRef.current.innerHTML);
+    }
+    return ok;
+  };
+
+  const applyStrategyColor = (color: string | 'inherit') => {
+    setStrategyColor(color);
+    if (color === 'inherit') {
+      const fallback = strategyEditorRef.current
+        ? getComputedStyle(strategyEditorRef.current).color || '#182019'
+        : '#182019';
+      executeCommand('foreColor', fallback);
+    } else {
+      executeCommand('foreColor', color);
+    }
+  };
+
+  const applyStrategyHighlight = (color: string | 'transparent') => {
+    setStrategyHighlight(color);
+    if (color === 'transparent') {
+      executeCommand('hiliteColor', 'transparent');
+      executeCommand('backColor', 'transparent');
+    } else {
+      const ok = executeCommand('hiliteColor', color);
+      if (!ok) {
+        executeCommand('backColor', color);
+      }
     }
   };
 
@@ -563,87 +630,64 @@ export function TaskFormModal({
 
           {/* Strategy: How Exactly Will I Do It? (With Rich Toolbar) */}
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <label className="g-label" style={{ margin: 0 }}>Strategy: How Exactly Will I Do It?</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 3, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', borderRadius: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => executeCommand('bold')}
-                  className="g-icon-btn"
-                  style={{ width: 24, height: 24, border: 'none', background: 'transparent' }}
-                  title="Bold (Ctrl+B)"
-                  aria-label="Bold text"
-                >
-                  <Bold size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => executeCommand('hiliteColor', 'rgba(197, 213, 193, 0.6)')}
-                  className="g-icon-btn"
-                  style={{ width: 24, height: 24, border: 'none', background: 'transparent' }}
-                  title="Highlight"
-                  aria-label="Highlight text"
-                >
-                  <Highlighter size={12} />
-                </button>
-                <div style={{ position: 'relative' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                <label className="g-label" style={{ margin: 0 }}>Strategy: How Exactly Will I Do It?</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 3, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', borderRadius: 8 }}>
                   <button
                     type="button"
-                    onClick={() => setShowColorPicker(!showColorPicker)}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => executeCommand('bold')}
                     className="g-icon-btn"
                     style={{ width: 24, height: 24, border: 'none', background: 'transparent' }}
-                    title="8 High-Contrast Colors"
-                    aria-label="Text color palette"
+                    title="Bold (Ctrl+B)"
+                    aria-label="Bold text"
                   >
-                    <Palette size={12} />
+                    <Bold size={12} />
                   </button>
-                  {showColorPicker && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        right: 0,
-                        top: 30,
-                        zIndex: 30,
-                        padding: 8,
-                        background: 'var(--surface)',
-                        border: '1px solid var(--surface-border-bright)',
-                        borderRadius: 12,
-                        boxShadow: 'var(--shadow-spatial)',
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(4, 1fr)',
-                        gap: 6,
-                        width: 140,
-                      }}
-                    >
-                      {STRATEGY_COLORS.map(c => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            executeCommand('foreColor', c.darkHex);
-                            setShowColorPicker(false);
-                          }}
-                          style={{
-                            width: 24,
-                            height: 24,
-                            borderRadius: '50%',
-                            border: '1px solid var(--surface-border-bright)',
-                            backgroundColor: c.darkHex,
-                            cursor: 'pointer',
-                          }}
-                          title={c.label}
-                        />
-                      ))}
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => executeCommand('underline')}
+                    className="g-icon-btn"
+                    style={{ width: 24, height: 24, border: 'none', background: 'transparent' }}
+                    title="Underline"
+                    aria-label="Underline text"
+                  >
+                    <UnderlineIcon size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => executeCommand('strikeThrough')}
+                    className="g-icon-btn"
+                    style={{ width: 24, height: 24, border: 'none', background: 'transparent' }}
+                    title="Strikethrough"
+                    aria-label="Strikethrough text"
+                  >
+                    <StrikethroughIcon size={12} />
+                  </button>
                 </div>
               </div>
+              <WritingColorControls
+                compact
+                preserveFocus
+                selectedColor={strategyColor}
+                onSelectColor={applyStrategyColor}
+                selectedHighlight={strategyHighlight}
+                onSelectHighlight={applyStrategyHighlight}
+                showReset
+                showHighlights
+              />
             </div>
 
             <div
               ref={strategyEditorRef}
               contentEditable
               onInput={handleStrategyInput}
+              onKeyUp={syncStrategySelection}
+              onMouseUp={syncStrategySelection}
+              onFocus={syncStrategySelection}
               role="textbox"
               aria-multiline="true"
               aria-label="Strategy description"
@@ -778,16 +822,43 @@ export function TaskFormModal({
                 <ImageIcon size={12} />
                 <span>Reference Image (Max 800px / ~150KB)</span>
               </label>
-              {image && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <button
                   type="button"
-                  onClick={() => setImage(null)}
-                  style={{ background: 'none', border: 'none', color: 'var(--action-primary-text)', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}
+                  onClick={() => fileInputRef.current?.click()}
+                  style={{ background: 'none', border: 'none', color: 'var(--sage-text)', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}
                 >
-                  Remove
+                  {image ? 'Replace Photo' : 'Upload File'}
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setIsCameraOpen(true)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: 'var(--sage-text)', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}
+                >
+                  <Camera size={11} /> Use Camera
+                </button>
+                {image && (
+                  <button
+                    type="button"
+                    onClick={() => setImage(null)}
+                    style={{ background: 'none', border: 'none', color: 'var(--action-primary-text)', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
             </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={e => {
+                if (e.target.files?.[0]) handleImageFile(e.target.files[0]);
+                e.currentTarget.value = '';
+              }}
+              style={{ display: 'none' }}
+            />
 
             {image ? (
               <div
@@ -812,32 +883,39 @@ export function TaskFormModal({
               </div>
             ) : (
               <div
-                onClick={() => fileInputRef.current?.click()}
                 style={{
-                  padding: 20,
+                  padding: 18,
                   border: '1px dashed var(--surface-border-bright)',
                   borderRadius: 14,
                   textAlign: 'center',
-                  cursor: 'pointer',
                   background: 'var(--surface-elevated)',
                 }}
               >
                 <ImageIcon size={22} style={{ color: 'var(--text-muted)', margin: '0 auto 6px' }} />
                 <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Tap to upload or paste (Ctrl+V) reference screenshot
+                  Upload a file, paste (Ctrl+V), or take a webcam photo
                 </p>
-                <p style={{ margin: '4px 0 0', fontSize: 10, color: 'var(--text-muted)' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="g-btn"
+                    style={{ padding: '6px 12px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <ImageIcon size={13} /> Upload Image
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCameraOpen(true)}
+                    className="g-btn"
+                    style={{ padding: '6px 12px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Camera size={13} /> Use Camera
+                  </button>
+                </div>
+                <p style={{ margin: '8px 0 0', fontSize: 10, color: 'var(--text-muted)' }}>
                   Automatically resized & compressed to ~150KB
                 </p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={e => {
-                    if (e.target.files?.[0]) handleImageFile(e.target.files[0]);
-                  }}
-                  style={{ display: 'none' }}
-                />
               </div>
             )}
           </div>
@@ -892,6 +970,14 @@ export function TaskFormModal({
           </button>
         </div>
       </div>
+
+      <CameraCaptureModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        title="Take Task Reference Photo"
+        confirmLabel="Attach Photo"
+        onCapture={file => handleImageFile(file)}
+      />
     </div>
   );
 }

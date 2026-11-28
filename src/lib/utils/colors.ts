@@ -47,7 +47,7 @@ export function passesContrastRatio(foreground: string, background: string, mini
   return getContrastRatio(foreground, background) >= minimum;
 }
 
-// 8 Verified High-Contrast Strategy Text Colors on Off-White (#F8F6F0 / #FDFBF7) & Sage (#E4ECE2)
+// 8 Standard Recognizable Writing Colors with Strong Contrast Swatch Borders
 export interface StrategyColor {
   id: string;
   label: string;
@@ -55,16 +55,62 @@ export interface StrategyColor {
   lightHex: string;
 }
 
-export const STRATEGY_COLORS: StrategyColor[] = [
-  { id: 'ink', label: 'Forest Ink', darkHex: '#182019', lightHex: '#182019' },
-  { id: 'sage-deep', label: 'Deep Sage', darkHex: '#2F472D', lightHex: '#2F472D' },
-  { id: 'sage', label: 'Sage Accent', darkHex: '#3E593B', lightHex: '#3E593B' },
-  { id: 'sage-moss', label: 'Moss Green', darkHex: '#4F6B4B', lightHex: '#4F6B4B' },
-  { id: 'slate', label: 'Botanical Slate', darkHex: '#3A463B', lightHex: '#3A463B' },
-  { id: 'olive', label: 'Muted Sage', darkHex: '#525E53', lightHex: '#525E53' },
-  { id: 'sage-forest', label: 'Forest Moss', darkHex: '#263B24', lightHex: '#263B24' },
-  { id: 'moss', label: 'Moss Stone', darkHex: '#4B5B4A', lightHex: '#4B5B4A' },
+export interface WritingColorOption {
+  id: string;
+  label: string;
+  hex: string;
+  checkColor: string;
+  borderColor: string;
+  ring: string;
+}
+
+export const STANDARD_WRITING_COLORS: WritingColorOption[] = [
+  { id: 'red', label: 'Red', hex: '#DC2626', checkColor: '#FFFFFF', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(220, 38, 38, 0.32)' },
+  { id: 'orange', label: 'Orange', hex: '#EA580C', checkColor: '#FFFFFF', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(234, 88, 12, 0.32)' },
+  { id: 'yellow', label: 'Yellow', hex: '#EAB308', checkColor: '#182019', borderColor: 'rgba(24, 32, 25, 0.48)', ring: 'rgba(234, 179, 8, 0.35)' },
+  { id: 'green', label: 'Green', hex: '#16A34A', checkColor: '#FFFFFF', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(22, 163, 74, 0.32)' },
+  { id: 'blue', label: 'Blue', hex: '#2563EB', checkColor: '#FFFFFF', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(37, 99, 235, 0.32)' },
+  { id: 'purple', label: 'Purple', hex: '#9333EA', checkColor: '#FFFFFF', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(147, 51, 234, 0.32)' },
+  { id: 'black', label: 'Black', hex: '#000000', checkColor: '#FFFFFF', borderColor: 'rgba(24, 32, 25, 0.5)', ring: 'rgba(17, 24, 39, 0.28)' },
+  { id: 'white', label: 'White', hex: '#FFFFFF', checkColor: '#182019', borderColor: '#4B5563', ring: 'rgba(75, 85, 99, 0.32)' },
 ];
+
+export const STANDARD_HIGHLIGHT_COLORS: WritingColorOption[] = [
+  { id: 'yellow', label: 'Yellow Highlight', hex: '#FEF08A', checkColor: '#182019', borderColor: 'rgba(24, 32, 25, 0.4)', ring: 'rgba(234, 179, 8, 0.35)' },
+  { id: 'red', label: 'Red Highlight', hex: '#FECACA', checkColor: '#182019', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(220, 38, 38, 0.28)' },
+  { id: 'orange', label: 'Orange Highlight', hex: '#FED7AA', checkColor: '#182019', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(234, 88, 12, 0.28)' },
+  { id: 'green', label: 'Green Highlight', hex: '#BBF7D0', checkColor: '#182019', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(22, 163, 74, 0.28)' },
+  { id: 'blue', label: 'Blue Highlight', hex: '#BFDBFE', checkColor: '#182019', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(37, 99, 235, 0.28)' },
+  { id: 'purple', label: 'Purple Highlight', hex: '#E9D5FF', checkColor: '#182019', borderColor: 'rgba(24, 32, 25, 0.38)', ring: 'rgba(147, 51, 234, 0.28)' },
+];
+
+export function normalizeColorToHex(value: string | null | undefined): string {
+  if (!value) return '';
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === 'transparent' || trimmed === 'rgba(0, 0, 0, 0)') return '';
+  if (trimmed.startsWith('#')) {
+    const clean = trimmed.slice(1).toUpperCase();
+    if (clean.length === 3) {
+      return `#${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`;
+    }
+    if (clean.length >= 6) {
+      return `#${clean.slice(0, 6)}`;
+    }
+  }
+  const rgbMatch = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i.exec(trimmed);
+  if (rgbMatch) {
+    const toHex = (n: string) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0').toUpperCase();
+    return `#${toHex(rgbMatch[1])}${toHex(rgbMatch[2])}${toHex(rgbMatch[3])}`;
+  }
+  return trimmed.toUpperCase();
+}
+
+export const STRATEGY_COLORS: StrategyColor[] = STANDARD_WRITING_COLORS.map(c => ({
+  id: c.id,
+  label: c.label,
+  darkHex: c.hex,
+  lightHex: c.hex,
+}));
 
 // Presets for section colors (Sage Green & Forest palette)
 export const PRESET_SECTION_COLORS = [

@@ -19,6 +19,8 @@ import type { Task, TimeLog, Day, DayReview } from '@/types';
 import { formatEthiopianDate, formatEthiopianDateAmharic } from '@/lib/date/ethiopianCalendar';
 import { getEthiopianClock } from '@/lib/date/ethiopianTime';
 import { SafeRichText } from '@/components/Common/SafeRichText';
+import { WritingColorControls } from '@/components/Common/WritingColorControls';
+import { STANDARD_WRITING_COLORS } from '@/lib/utils/colors';
 
 interface TodoScreenProps {
   currentDate: string;
@@ -26,13 +28,7 @@ interface TodoScreenProps {
   isPhone: boolean;
 }
 
-const COLOR_OPTIONS = [
-  { label: 'Forest', value: '#2F472D', ring: 'rgba(62, 89, 59, 0.35)' },
-  { label: 'Sage', value: '#3E593B', ring: 'rgba(62, 89, 59, 0.28)' },
-  { label: 'Moss', value: '#4F6B4B', ring: 'rgba(79, 107, 75, 0.35)' },
-  { label: 'Slate', value: '#525E53', ring: 'rgba(82, 94, 83, 0.35)' },
-  { label: 'Default', value: '', ring: 'rgba(62, 89, 59, 0.25)' },
-];
+const COLOR_VALUES = STANDARD_WRITING_COLORS.map(c => c.hex);
 
 /**
  * Safely render text that may contain HTML formatting tags (<b>, <u>, <s>, <span style="...">)
@@ -198,7 +194,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
    */
   const handleApplyFormattingToSelection = (
     formatType: 'bold' | 'underline' | 'strikethrough' | 'color',
-    colorValue = '#2F472D'
+    colorValue = '#DC2626'
   ) => {
     const active = activeInputRef.current;
     if (!active || !active.element) {
@@ -206,7 +202,7 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
       if (formatType === 'bold') setIsBold(prev => !prev);
       if (formatType === 'underline') setIsUnderline(prev => !prev);
       if (formatType === 'strikethrough') setIsStrikethrough(prev => !prev);
-      if (formatType === 'color') setTextColor(colorValue);
+      if (formatType === 'color') setTextColor(colorValue === 'inherit' ? '' : colorValue);
       return;
     }
 
@@ -229,7 +225,8 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
       prefix = '<s>';
       suffix = '</s>';
     } else if (formatType === 'color') {
-      prefix = `<span style="color:${colorValue}">`;
+      const resolvedColor = colorValue === 'inherit' || !colorValue ? '#182019' : colorValue;
+      prefix = `<span style="color:${resolvedColor}">`;
       suffix = '</span>';
     }
 
@@ -370,14 +367,13 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
     } else if (type === 'strikethrough') {
       updates.isStrikethrough = !task.isStrikethrough;
     } else if (type === 'color') {
+      const currentIdx = COLOR_VALUES.indexOf(task.textColor || '');
       const nextColor =
-        task.textColor === '#2F472D'
-          ? '#3E593B'
-          : task.textColor === '#3E593B'
-          ? '#4F6B4B'
-          : task.textColor === '#4F6B4B'
+        currentIdx === -1
+          ? COLOR_VALUES[0]
+          : currentIdx === COLOR_VALUES.length - 1
           ? ''
-          : '#2F472D';
+          : COLOR_VALUES[currentIdx + 1];
       updates.textColor = nextColor || undefined;
     } else if (type === 'preset_exercise') {
       // Fulfill exercise requirement: Make title bold, strikethrough, and Forest Charcoal
@@ -923,26 +919,14 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                   <StrikethroughIcon size={12} />
                 </button>
 
-                <div style={{ display: 'flex', gap: 6, marginLeft: 6 }}>
-                  {COLOR_OPTIONS.filter(c => c.value).map(c => (
-                    <button
-                      key={c.label}
-                      type="button"
-                      onMouseDown={e => {
-                        e.preventDefault();
-                        handleApplyFormattingToSelection('color', c.value);
-                      }}
-                      style={{
-                        width: 18,
-                        height: 18,
-                        borderRadius: '50%',
-                        background: c.value,
-                        border: '1px solid var(--surface-border-bright)',
-                        cursor: 'pointer',
-                      }}
-                      title={`Color Selected Text: ${c.label}`}
-                    />
-                  ))}
+                <div style={{ marginLeft: 6 }}>
+                  <WritingColorControls
+                    compact
+                    showReset={false}
+                    showHighlights={false}
+                    preserveFocus
+                    onSelectColor={hex => handleApplyFormattingToSelection('color', hex)}
+                  />
                 </div>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -1298,32 +1282,21 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
             </button>
 
             {/* Color Palette */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 8 }}>
-              {COLOR_OPTIONS.map(c => (
-                <button
-                  key={c.label}
-                  type="button"
-                  onMouseDown={e => {
-                    e.preventDefault();
-                    if (c.value) {
-                      handleApplyFormattingToSelection('color', c.value);
-                    } else {
-                      setTextColor('');
-                    }
-                  }}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: '50%',
-                    background: c.value || 'var(--text-primary)',
-                    border: textColor === c.value ? '2px solid var(--action-primary)' : '1px solid var(--surface-border-bright)',
-                    boxShadow: textColor === c.value ? `0 0 8px ${c.ring}` : 'none',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                  title={`Color: ${c.label}`}
-                />
-              ))}
+            <div style={{ marginLeft: 8 }}>
+              <WritingColorControls
+                compact
+                showHighlights={false}
+                showReset
+                preserveFocus
+                selectedColor={textColor || 'inherit'}
+                onSelectColor={hex => {
+                  if (hex === 'inherit') {
+                    setTextColor('');
+                  } else {
+                    handleApplyFormattingToSelection('color', hex);
+                  }
+                }}
+              />
             </div>
           </div>
 
@@ -1458,22 +1431,15 @@ export function TodoScreen({ currentDate, onChangeDate, isPhone }: TodoScreenPro
                         <StrikethroughIcon size={13} />
                       </button>
 
-                      <div style={{ display: 'flex', gap: 6, marginLeft: 6 }}>
-                        {COLOR_OPTIONS.map(c => (
-                          <button
-                            key={c.label}
-                            type="button"
-                            onClick={() => setEditColor(c.value)}
-                            style={{
-                              width: 20,
-                              height: 20,
-                              borderRadius: '50%',
-                              background: c.value || 'var(--text-primary)',
-                              border: editColor === c.value ? '2px solid var(--action-primary)' : '1px solid var(--surface-border-bright)',
-                              cursor: 'pointer',
-                            }}
-                          />
-                        ))}
+                      <div style={{ marginLeft: 6 }}>
+                        <WritingColorControls
+                          compact
+                          showHighlights={false}
+                          showReset
+                          preserveFocus={false}
+                          selectedColor={editColor || 'inherit'}
+                          onSelectColor={hex => setEditColor(hex === 'inherit' ? '' : hex)}
+                        />
                       </div>
 
                       <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
