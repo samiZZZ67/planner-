@@ -95,7 +95,7 @@ export function TelegramMiniAppClient() {
       }
 
       try {
-        localStorage.setItem('np_session_token', result.token);
+        sessionStorage.setItem('np_session_token', result.token);
       } catch {
         // The secure same-origin cookie remains available when WebView storage is restricted.
       }

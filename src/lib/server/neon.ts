@@ -31,13 +31,24 @@ export async function checkDbConnection(): Promise<{ ok: boolean; message?: stri
 }
 
 
-let schemaInitialized = false;
+let schemaInitPromise: Promise<void> | null = null;
+
+const SYNC_SEQUENCE_LOCK_ID = 913741615;
 
 /**
  * Automatically creates tables and sequence if they do not exist
  */
 export async function ensureSchema(sql: any): Promise<void> {
-  if (schemaInitialized) return;
+  if (!schemaInitPromise) {
+    schemaInitPromise = initializeSchema(sql).catch((error: unknown) => {
+      schemaInitPromise = null;
+      throw error;
+    });
+  }
+  return schemaInitPromise;
+}
+
+async function initializeSchema(sql: any): Promise<void> {
   try {
     await sql`CREATE SEQUENCE IF NOT EXISTS server_seq START WITH 1 INCREMENT BY 1`;
     await sql`
@@ -238,9 +249,53 @@ export async function ensureSchema(sql: any): Promise<void> {
     await sql`ALTER TABLE monthly_plans ADD COLUMN IF NOT EXISTS deliverables TEXT DEFAULT ''`;
     await sql`ALTER TABLE monthly_plans ADD COLUMN IF NOT EXISTS completion_percentage NUMERIC(5,2) DEFAULT 0`;
 
-    schemaInitialized = true;
+    await sql`ALTER TABLE sections ADD COLUMN IF NOT EXISTS server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')`;
+    await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')`;
+    await sql`ALTER TABLE time_logs ADD COLUMN IF NOT EXISTS server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')`;
+    await sql`ALTER TABLE days ADD COLUMN IF NOT EXISTS server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')`;
+    await sql`ALTER TABLE weekly_plans ADD COLUMN IF NOT EXISTS server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')`;
+    await sql`ALTER TABLE monthly_plans ADD COLUMN IF NOT EXISTS server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')`;
+
+    // Sequence allocation is serialized with transaction commits so a sync cursor
+    // cannot advance past a row that is still waiting to commit.
+    await sql`ALTER TABLE sections ALTER COLUMN server_seq DROP DEFAULT`;
+    await sql`ALTER TABLE tasks ALTER COLUMN server_seq DROP DEFAULT`;
+    await sql`ALTER TABLE time_logs ALTER COLUMN server_seq DROP DEFAULT`;
+    await sql`ALTER TABLE days ALTER COLUMN server_seq DROP DEFAULT`;
+    await sql`ALTER TABLE weekly_plans ALTER COLUMN server_seq DROP DEFAULT`;
+    await sql`ALTER TABLE monthly_plans ALTER COLUMN server_seq DROP DEFAULT`;
+
+    await sql`CREATE OR REPLACE FUNCTION assign_server_seq_with_lock() RETURNS TRIGGER AS $$
+      BEGIN
+        PERFORM pg_advisory_xact_lock(913741615);
+        NEW.server_seq := nextval('server_seq');
+        RETURN NEW;
+      END;
+    $$ LANGUAGE plpgsql`;
+
+    await sql`DO $$
+      DECLARE table_name TEXT;
+      BEGIN
+        PERFORM pg_advisory_xact_lock(913741615);
+        FOREACH table_name IN ARRAY ARRAY['sections', 'tasks', 'time_logs', 'days', 'weekly_plans', 'monthly_plans'] LOOP
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_trigger
+            WHERE tgrelid = to_regclass(table_name)
+              AND tgname = table_name || '_server_seq_guard'
+              AND NOT tgisinternal
+          ) THEN
+            EXECUTE format(
+              'CREATE TRIGGER %I BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION assign_server_seq_with_lock()',
+              table_name || '_server_seq_guard',
+              table_name
+            );
+          END IF;
+        END LOOP;
+      END;
+    $$`;
   } catch (err: any) {
     console.warn('ensureSchema warning:', err.message);
+    throw err;
   }
 }
 
@@ -274,7 +329,7 @@ export async function syncBatch(
   for (const s of incoming.sections) {
     await sql`
       INSERT INTO sections (id, name, color, icon, "order", daily_target_minutes, target_type, updated_at, deleted, is_sample, server_seq)
-      VALUES (${s.id}, ${s.name}, ${s.color}, ${s.icon}, ${s.order}, ${s.dailyTargetMinutes ?? null}, ${s.targetType}, ${s.updatedAt}, ${s.deleted}, ${s.isSample}, nextval('server_seq'))
+      VALUES (${s.id}, ${s.name}, ${s.color}, ${s.icon}, ${s.order}, ${s.dailyTargetMinutes ?? null}, ${s.targetType}, ${s.updatedAt}, ${s.deleted}, ${s.isSample}, 0)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         color = EXCLUDED.color,
@@ -285,7 +340,7 @@ export async function syncBatch(
         updated_at = EXCLUDED.updated_at,
         deleted = EXCLUDED.deleted,
         is_sample = EXCLUDED.is_sample,
-        server_seq = nextval('server_seq')
+        server_seq = 0
       WHERE EXCLUDED.updated_at >= sections.updated_at
     `;
     ack.sections.push(s.id);
@@ -312,7 +367,7 @@ export async function syncBatch(
         ${t.status || 'not_started'}, ${t.deadline ?? null}, ${t.result ?? null},
         ${t.isBold ?? false}, ${t.isUnderline ?? false}, ${t.isStrikethrough ?? false},
         ${t.targetMinutes ?? null}, ${t.expectedCompletionTime ?? null},
-        nextval('server_seq')
+        0
       )
       ON CONFLICT (id) DO UPDATE SET
         date = EXCLUDED.date,
@@ -346,7 +401,7 @@ export async function syncBatch(
         is_strikethrough = EXCLUDED.is_strikethrough,
         target_minutes = EXCLUDED.target_minutes,
         expected_completion_time = EXCLUDED.expected_completion_time,
-        server_seq = nextval('server_seq')
+        server_seq = 0
       WHERE EXCLUDED.updated_at >= tasks.updated_at
     `;
     ack.tasks.push(t.id);
@@ -356,14 +411,14 @@ export async function syncBatch(
   for (const tl of incoming.timeLogs) {
     await sql`
       INSERT INTO time_logs (id, task_id, date, minutes, source, created_at, updated_at, deleted, is_sample, server_seq)
-      VALUES (${tl.id}, ${tl.taskId}, ${tl.date}, ${tl.minutes}, ${tl.source}, ${tl.createdAt}, ${tl.updatedAt}, ${tl.deleted}, ${tl.isSample}, nextval('server_seq'))
+      VALUES (${tl.id}, ${tl.taskId}, ${tl.date}, ${tl.minutes}, ${tl.source}, ${tl.createdAt}, ${tl.updatedAt}, ${tl.deleted}, ${tl.isSample}, 0)
       ON CONFLICT (id) DO UPDATE SET
         minutes = EXCLUDED.minutes,
         source = EXCLUDED.source,
         updated_at = EXCLUDED.updated_at,
         deleted = EXCLUDED.deleted,
         is_sample = EXCLUDED.is_sample,
-        server_seq = nextval('server_seq')
+        server_seq = 0
       WHERE EXCLUDED.updated_at >= time_logs.updated_at
     `;
     ack.timeLogs.push(tl.id);
@@ -398,7 +453,7 @@ export async function syncBatch(
 
     await sql`
       INSERT INTO days (id, date, free_hours, review, sheet_data, updated_at, deleted, is_sample, server_seq)
-      VALUES (${mergedDay.id}, ${mergedDay.date}, ${mergedDay.freeHours}, ${reviewJson}::jsonb, ${sheetDataJson}::jsonb, ${mergedDay.updatedAt}, ${mergedDay.deleted}, ${mergedDay.isSample}, nextval('server_seq'))
+      VALUES (${mergedDay.id}, ${mergedDay.date}, ${mergedDay.freeHours}, ${reviewJson}::jsonb, ${sheetDataJson}::jsonb, ${mergedDay.updatedAt}, ${mergedDay.deleted}, ${mergedDay.isSample}, 0)
       ON CONFLICT (id) DO UPDATE SET
         free_hours = EXCLUDED.free_hours,
         review = EXCLUDED.review,
@@ -406,7 +461,7 @@ export async function syncBatch(
         updated_at = GREATEST(days.updated_at, EXCLUDED.updated_at),
         deleted = EXCLUDED.deleted,
         is_sample = EXCLUDED.is_sample,
-        server_seq = nextval('server_seq')
+        server_seq = 0
     `;
     ack.days.push(d.id);
   }
@@ -424,7 +479,7 @@ export async function syncBatch(
           ${w.id}, ${w.startDate}, ${w.endDate}, ${w.monthId}, ${w.prompt}, ${w.wordCount || 0}, ${w.goals || ''},
           ${w.aastuCommitments || ''}, ${w.deepWorkTargets || ''}, ${w.constraints || ''}, ${w.outcomes || ''},
           ${w.aiWeeklyReport || null}, ${w.status || 'active'}, ${w.completionPercentage || 0},
-          ${w.createdAt}, ${w.updatedAt}, ${w.deleted}, nextval('server_seq')
+          ${w.createdAt}, ${w.updatedAt}, ${w.deleted}, 0
         )
         ON CONFLICT (id) DO UPDATE SET
           prompt = EXCLUDED.prompt,
@@ -439,7 +494,7 @@ export async function syncBatch(
           completion_percentage = EXCLUDED.completion_percentage,
           updated_at = EXCLUDED.updated_at,
           deleted = EXCLUDED.deleted,
-          server_seq = nextval('server_seq')
+          server_seq = 0
         WHERE EXCLUDED.updated_at >= weekly_plans.updated_at
       `;
       ack.weeklyPlans.push(w.id);
@@ -459,7 +514,7 @@ export async function syncBatch(
           ${m.id}, ${m.month}, ${m.title}, ${m.prompt || ''}, ${m.academicPriorities || ''},
           ${m.editingTargets || ''}, ${m.commitments || ''}, ${goalsJson}::jsonb,
           ${m.completionPercentage || 0}, ${m.status || 'active'},
-          ${m.createdAt}, ${m.updatedAt}, ${m.deleted}, nextval('server_seq')
+          ${m.createdAt}, ${m.updatedAt}, ${m.deleted}, 0
         )
         ON CONFLICT (id) DO UPDATE SET
           title = EXCLUDED.title,
@@ -472,7 +527,7 @@ export async function syncBatch(
           status = EXCLUDED.status,
           updated_at = EXCLUDED.updated_at,
           deleted = EXCLUDED.deleted,
-          server_seq = nextval('server_seq')
+          server_seq = 0
         WHERE EXCLUDED.updated_at >= monthly_plans.updated_at
       `;
       ack.monthlyPlans.push(m.id);
@@ -482,17 +537,29 @@ export async function syncBatch(
   // Fetch changes newer than client's lastServerSeq
   const clientSeq = incoming.lastServerSeq || 0;
 
-  const [changedSections, changedTasks, changedTimeLogs, changedDays, changedWeekly, changedMonthly, seqRow] = (await Promise.all([
+  const [
+    , changedSections, changedTasks, changedTimeLogs, changedDays, changedWeekly, changedMonthly, seqRow,
+  ] = await sql.transaction([
+    sql`SELECT pg_advisory_xact_lock(${SYNC_SEQUENCE_LOCK_ID})`,
     sql`SELECT * FROM sections WHERE server_seq > ${clientSeq}`,
     sql`SELECT * FROM tasks WHERE server_seq > ${clientSeq}`,
     sql`SELECT * FROM time_logs WHERE server_seq > ${clientSeq}`,
     sql`SELECT * FROM days WHERE server_seq > ${clientSeq}`,
     sql`SELECT * FROM weekly_plans WHERE server_seq > ${clientSeq}`,
     sql`SELECT * FROM monthly_plans WHERE server_seq > ${clientSeq}`,
-    sql`SELECT last_value FROM server_seq`,
-  ])) as [any[], any[], any[], any[], any[], any[], any[]];
+    sql`SELECT GREATEST(
+      COALESCE((SELECT MAX(server_seq) FROM sections), 0),
+      COALESCE((SELECT MAX(server_seq) FROM tasks), 0),
+      COALESCE((SELECT MAX(server_seq) FROM time_logs), 0),
+      COALESCE((SELECT MAX(server_seq) FROM days), 0),
+      COALESCE((SELECT MAX(server_seq) FROM weekly_plans), 0),
+      COALESCE((SELECT MAX(server_seq) FROM monthly_plans), 0)
+    ) AS current_server_seq`,
+  ]);
 
-  const currentServerSeq = seqRow && seqRow.length > 0 ? Number(seqRow[0].last_value) : clientSeq;
+  const currentServerSeq = seqRow && seqRow.length > 0
+    ? Number(seqRow[0].current_server_seq)
+    : clientSeq;
 
   // Map server rows back to client model
   const serverSections: Section[] = (changedSections || []).map((r: any) => ({

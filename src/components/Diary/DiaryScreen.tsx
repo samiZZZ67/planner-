@@ -366,7 +366,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
       setEntry(nextDraft);
 
       const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-      const hasSession = typeof window !== 'undefined' && Boolean(localStorage.getItem('np_session_token'));
+      const hasSession = typeof window !== 'undefined' && Boolean(sessionStorage.getItem('np_session_token'));
 
       // Persist immediately in IndexedDB, and upload immediately if online & authenticated
       await persistEntry(currentDate, nextDraft, isOnline && hasSession, versionRef.current);

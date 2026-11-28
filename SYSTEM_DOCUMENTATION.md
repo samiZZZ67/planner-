@@ -164,7 +164,7 @@ c:\Users\yosee\Documents\planner\
 2. **Web Client Startup (`src/app/layout.tsx` -> `src/app/page.tsx`)**:
    - `layout.tsx` sets `data-theme="dark"` and mounts `<SmoothScrollProvider />` + `<ScrollRevealController />`.
    - `page.tsx` hydrates `isMounted = true`, computes today's planning date via `getTodayDate()` (06:00 `Africa/Addis_Ababa` traditional boundary unless `localStorage['np_calendar_mode'] === 'gregorian'`), handles `?quiz=<id>` redirect to `/quiz` or `?tab=...` deep-link state, calls `registerServiceWorker()`, `requestPersistentStorage()`, and `seedDefaultSectionsIfEmpty()`, restores UI preferences from `localStorage`, and binds custom `window` navigation/timer events.
-   - **Auth Gate:** Checks `localStorage['np_session_token']`, `sessionStorage['np_active_tab_session'] === '1'`, and `np_session_last_activity` (`<= 1 hour` idle window), then verifies via `GET /api/auth/verify`. Offline network errors keep existing non-expired sessions unlocked for local-first usage; otherwise `<MasterLockScreen />` prompts for `APP_PASSWORD` (`POST /api/login`).
+   - **Auth Gate:** Checks tab-scoped `sessionStorage['np_session_token']`, `sessionStorage['np_active_tab_session'] === '1'`, and `np_session_last_activity` (`<= 1 hour` idle window), then verifies via `GET /api/auth/verify`. Offline network errors keep existing non-expired sessions unlocked for local-first usage; otherwise `<MasterLockScreen />` prompts for `APP_PASSWORD` (`POST /api/login`). The signed session and HttpOnly cookie expire after 30 days by default.
    - **Post-Auth Activation:** `<Header />` mounts and invokes `useSync()` -> `syncEngine.init()` (connects Socket.IO, schedules 30s/60s sync loops, runs an initial delta sync after 300ms). Active tab screen lazy-loads via `React.lazy` under `<ErrorBoundary>` + `<Suspense fallback={<ScreenSkeleton />}>`. `<SelectionAIButton />` mounts globally alongside the optional draggable AI launcher button and `<AIChatPanel />`.
 3. **Standalone Sub-Routes:**
    - `/books` (`src/app/books/page.tsx`): Redirects immediately to `/?tab=books&...` preserving `bookId` / `assignmentId`.
@@ -327,7 +327,7 @@ c:\Users\yosee\Documents\planner\
 |---|---|---|---|
 | `/health` (`server.js` / `src/app/health/route.ts`) | `GET` | None | `server.js` intercepts in prod for fast Render probes (`{ status: 'ok', service: 'night-planner-backend', scheduler, uptime, port }`); `src/app/health/route.ts` checks Neon/local DB. |
 | `/api/health` | `GET` | None | Next.js health check (`{ status: 'ok', service: 'sams-space-backend', database: 'neon_postgres'\|'server_shared_db', uptime, port }`). |
-| `/api/login` | `POST` | Password + Rate limit (5/15m) | Validates `{ password }` against `APP_PASSWORD`. Returns `{ ok: true, token }` (100-yr HMAC token) & sets HttpOnly `np_session` cookie (`maxAge: 10y`). |
+| `/api/login` | `POST` | Password + Rate limit (5/15m) | Validates `{ password }` against `APP_PASSWORD`. Returns a 30-day HMAC token for cross-origin API calls and sets the HttpOnly `np_session` cookie for 30 days. The bearer token is kept in tab-scoped `sessionStorage`. |
 | `/api/logout` | `POST` | None | Clears `np_session` cookie (`maxAge: 0`). |
 | `/api/auth/verify` | `GET` | Session | Validates Bearer / `x-session-token` / `np_session`. Returns `{ authenticated: true, userId }` or `401`. |
 | `/api/sync` | `POST` | Session (`401`) | Delta sync: receives `{ lastServerSeq, sections, tasks, timeLogs, days, weeklyPlans, monthlyPlans }`, merges server writes (`updatedAt >=`), returns `{ ok, currentServerSeq, acknowledgedIds, serverChanges, storageEngine }`. |
@@ -486,7 +486,7 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
 - **Single-Owner Session Mechanism (`src/lib/server/auth.ts`):**
   - Password checked in `POST /api/login` (`APP_PASSWORD`). Produces `<base64url({ authenticated: true, userId: 'owner', issuedAt, expiresAt })>.<hex(HMAC-SHA256)>` signed with `SESSION_SECRET`.
   - `getSessionUser(req)` inspects: (1) `Authorization: Bearer`, (2) `x-session-token`, (3) `np_session` HttpOnly cookie.
-  - **Lifetimes:** Login token `100 years` (`np_session` cookie `maxAge: 10 years`); Telegram Mini App `12 hours`; Telegram webhook internal token `1 hour`; client UI `sessionStorage` + `1 hour` idle timeout (`SESSION_IDLE_LIMIT_MS`); CLI lifetime script `expiresAt: 0`.
+  - **Lifetimes:** Login token and `np_session` cookie `30 days`; Telegram Mini App `12 hours`; Telegram webhook internal token `1 hour`; client UI uses tab-scoped `sessionStorage` plus a `1 hour` idle timeout (`SESSION_IDLE_LIMIT_MS`); CLI lifetime script `expiresAt: 0`.
 - **XSS / Content Sanitization:** `FormattedMessage.tsx` runs `marked.lexer`, strips `<script>`/`<style>`/raw HTML tags, and restricts link schemes to `http:`, `https:`, `mailto:`, `#`. Book PDF downloads set `X-Content-Type-Options: nosniff`. Context injected into AI prompts marks source text as untrusted data.
 - **Telegram Verification:** Webhook requires `x-telegram-bot-api-secret-token` (`TELEGRAM_WEBHOOK_SECRET`); Mini App verifies `initData` HMAC-SHA256 via `crypto.timingSafeEqual` (`<= 24h`); both enforce numeric user ID allowlists (`TELEGRAM_MINI_APP_ALLOWED_USER_IDS`).
 
@@ -516,26 +516,18 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
 ## 13. Known Issues & Technical Debt
 
 ### A. Security & Auth Weaknesses (Verified)
-1. **Unauthenticated / Weakly Protected Endpoints:**
-   - `POST /api/ai/voice-assistant` calls `getSessionUser` but defaults `userId = session?.userId || 'owner'` instead of rejecting unauthenticated callers (`401`), exposing owner tasks, books, and Telegram triggers.
-   - `POST /api/ai/freellm/{transcribe,generate-image,generate-video}` have **zero auth checks**, exposing Groq Whisper and upstream proxy quotas publicly.
-   - `POST /api/voice/synthesize` and `POST /api/ai/freellm/speech` execute `const _session = await getSessionUser(...)` **without blocking unauthenticated callers** (exposing ElevenLabs/OpenAI TTS quotas).
-   - `GET /api/ai/freellm/status` and `GET /api/voice/config` are unauthenticated (`POST /api/ai/freellm/status` is protected).
-   - `POST /api/cron/briefs` runs `initScheduler()` before checking auth, skips authentication entirely when both `BOOKS_CRON_SECRET` and `BRIEFS_CRON_SECRET` are unset, uses `!==` instead of `timingSafeEqual`, and always returns HTTP `200` even on failures (unlike `POST /api/cron/books` which enforces `BOOKS_CRON_SECRET`, `timingSafeEqual`, and `503`).
+1. **Endpoint auth review:** The previously listed voice, FreeLLM, and briefs-cron endpoints now require a valid session or cron secret. `/api/cron/books` is POST-only and requires `BOOKS_CRON_SECRET`; its former unauthenticated GET status endpoint has been removed. Keep auth checks in place when adding new handlers.
 2. **Hardcoded Fallback Credentials in Source Code (Do not rely on defaults in prod):**
-   - `src/lib/server/auth.ts` and `scripts/generate-lifetime-token.mjs` hardcode fallback dev signing secrets (`SESSION_SECRET` fallback makes env checks non-fatal).
-   - `src/app/api/login/route.ts` hardcodes a fallback password when `APP_PASSWORD` is unset (making its `!expectedPassword` guard unreachable dead code).
    - `src/lib/server/freellm/gateway.ts` exports a hardcoded fallback `DEFAULT_FREELLM_API_KEY`.
    - `src/lib/server/telegram.ts` defines fallback `DEFAULT_TELEGRAM_BOT_TOKEN` & `DEFAULT_TELEGRAM_CHAT_ID` outside Vitest whenever env/DB settings are empty.
-3. **Non-Constant-Time Checks & Ephemeral Rate Limit:** `auth.ts` signature compare and `login/route.ts` password check use `===`/`!==` rather than `crypto.timingSafeEqual`. Rate limiting lives solely in volatile process memory (`memoryAttempts`, trusting `x-forwarded-for`), while `schema.sql`'s `auth_rate_limit` table is uncreated and unqueried.
-4. **Bearer Token in `localStorage`:** `np_session_token` is stored in XSS-readable `localStorage` alongside the HttpOnly `np_session` cookie.
+3. **Session bearer exposure:** Cross-origin clients need a bearer token in tab-scoped `sessionStorage`; this limits persistence across browser restarts and tabs but remains readable to same-origin JavaScript. Continue to treat XSS prevention as a security requirement.
 
 ### B. Data, Sync & Concurrency Bugs
-5. **Socket.IO Sync Echo Loop:** `syncEngine.triggerSync()` calls `notifySyncUpdate()` (`socket.emit('sync:push')`) unconditionally at the end of every sync—even when triggered by receiving `sync:remote_update`. Two open tabs/devices can ping-pong sync cycles continuously. Also `socketClient.ts` ignores `localStorage['np_custom_api_url']`, and `server.js` Socket.IO CORS ignores `isOriginAllowed() === false` and allows anyway.
-6. **`tasks.ts` Misses `server_seq` Bump:** `updateTaskInDb`, `deleteTaskInDb`, and `deleteAllTasksInDb` in `src/lib/server/tasks.ts` mutate Neon `tasks` without updating `server_seq = nextval('server_seq')`. Clients syncing incrementally via `POST /api/sync` (`server_seq > lastServerSeq`) miss task edits/deletes performed through `/api/tasks`, Telegram bot tools, or AI chat server actions! Also `getTasksFromDb` omits rich-style columns (`isBold`, `isUnderline`, `isStrikethrough`, `targetMinutes`, `expectedCompletionTime`).
+5. **Realtime sync:** Socket.IO now requires a signed web session in production, uses the configured custom API URL, and only announces sync after local changes are pushed. Delta reads and writes to the six synchronized Neon tables share a transaction advisory lock so the server cursor cannot pass an uncommitted update. Runtime behavior still needs verification against a live Neon database.
+6. **Task server cursor:** `tasks.ts` writes now pass through a `server_seq` trigger, and `getTasksFromDb` maps rich-style columns. These changes depend on `ensureSchema()` successfully installing the trigger.
 7. **Dead Neon `ai_conversations`/`ai_messages` Tables & `localDb.ts` Volatility:** `neon.ts` creates `ai_conversations` and `ai_messages`, yet `/api/ai/history` reads/writes **only** `.data/server_db.json` via `localDb.ts` (ephemeral on Render free tier unless persistent disk is used—plus `localDb.ts`, `ai/providers.ts`, and `freellm/gateway.ts` hardcode `process.cwd()/.data`, ignoring `BOOK_DATA_DIR`). Similarly, `telegramTaskAlerts.ts` reads `days` only from `getLocalDb()`, missing Neon-synced `day` records!
-8. **Schema Divergence & Cold-Start DDL Race:** `schema.sql` omits `files`, 13 `tasks` columns, `book_files`, `book_previews`, `book_tombstones`, and `book_pages.visual_preview` added in code; `neon.ts` `ensureSchema()` omits `auth_rate_limit` and `schema.sql` indexes and guards cold-start DDL with a plain boolean rather than an in-flight Promise. `syncBatch()` runs non-transactional per-row SQL queries. `localDb.ts` `saveDb()` writes `server_db.json` without temp-file atomic rename.
-9. **Sync Edge Cases:** `seedDefaultSectionsIfEmpty()` creates `default-sec-1..6` on first mount with `synced: 0` and fresh `updatedAt: Date.now()` *before* initial pull completes, risking overwriting older default section customizations on Neon. `sampleData.ts` export/import only exports 4 tables (`sections`, `tasks`, `timeLogs`, `days`) and omits `weeklyPlans` & `monthlyPlans`. `syncEngine.init()` intervals are never torn down; `calculateBackoffDelay()` comment promises jitter but returns exact exponential backoff.
+8. **Schema and local persistence:** `schema.sql` still does not fully describe runtime-added book/file/task columns. Runtime schema initialization now shares an in-flight promise per server process and fails closed on DDL errors, but `syncBatch()` still issues per-row SQL queries and `localDb.ts` `saveDb()` does not use an atomic temp-file rename.
+9. **Sync edge cases:** `seedDefaultSectionsIfEmpty()` can still create fresh local defaults before the initial pull. JSON backup now includes all six planner collections in cloud delta sync (`sections`, `tasks`, `timeLogs`, `days`, `weeklyPlans`, `monthlyPlans`); it does not include every app store. `syncEngine.init()` intervals are not torn down, and `calculateBackoffDelay()` returns exact exponential backoff despite its jitter comment.
 
 ### C. UI, Feature, AI & Book Bugs
 10. **Attachment Drop & Split AI Pools:** `AIChatPanel.tsx` (`handleSendMessage`) builds `fullPromptText` with `attachedFiles` but then sends plain `content` without attachments to `POST /api/ai/chat`. `providers.ts` rotates only `_1.._3` (ignoring `_4.._8`) and `streamAIRequestWithFallback` never records `429` cooldowns, while `gateway.ts` checks `_1.._8` / `FREE_LLM_API_KEY_1..16`.
@@ -563,11 +555,11 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
 
 ## Version & Verification Status
 
-- **Last Documentation Update:** `2026-11-28`
+- **Last Documentation Update:** `2026-11-29`
 - **Documented System Areas:** Full Next.js `16.4.0` App Router web application (`src/app`, `src/components`, `src/lib`, `src/types`), custom `server.js` + Socket.IO + Web-Only Client Guard, `src/proxy.ts`, `src/instrumentation.ts`, all `/api/**` route handlers plus `src/app/health/route.ts`, Neon Postgres + local JSON `.data/` persistence + Dexie `NightPlannerDB` v1–v4, AI/Voice/FreeLLM providers, Books Markdown extraction (`extract_order_pdf.py`)/Quiz/External Sources, Telegram Bot/Mini App/Cron schedulers, PWA assets, and Render/GitHub Actions CI configs. (Removed `mobile_app/` Flutter client and mobile access.)
 - **Areas Not Fully Verified at Runtime in This Documentation Session:**
   - `.env` secret values were intentionally never read (security policy).
   - Live runtime behavior against Neon Postgres, Cloudinary, Telegram Bot API, Groq/Gemini/ElevenLabs, Render hosting, and Flutter `mobile_app/` runtime/Android builds was not executed in this documentation pass (sourced from inspected code and `TESTING_REPORT.md`).
   - Line-by-line internals of secondary UI screen components (`AnalyticsScreen.tsx`, `CategoryScreen.tsx`, `NoteScreen.tsx`, `MonthlyPlanScreen.tsx`, `SettingsScreen.tsx`) and full Vitest execution of `webhook/route.test.ts` were summarized from static inspection rather than full runtime execution in this pass.
 - **Important Changes Made to Documentation:**
-  - Created `SYSTEM_DOCUMENTATION.md` as the consolidated, authoritative codebase reference, superseding fragmented and partially stale documentation in `ARCHITECTURE.md`, `MOBILE_MIGRATION_PLAN.md`, and `README.md` without modifying any application source files.
+  - Updated auth/session, cron, backup, Neon sync-cursor, and task-field descriptions to match the current implementation. Full runtime verification against Neon and external providers was not performed.

@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { createSessionToken, getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/server/auth';
+import { createSessionToken, getSessionCookieOptions, SESSION_COOKIE_NAME, WEB_SESSION_TTL_MS } from '@/lib/server/auth';
 import {
   checkPersistentRateLimit,
   clearPersistentRateLimit,
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
       secure,
       sameSite,
       path: '/',
-      maxAge: 10 * 365 * 24 * 60 * 60, // 10 years (lifetime web cookie)
+      maxAge: Math.floor(WEB_SESSION_TTL_MS / 1000),
     });
 
     return response;

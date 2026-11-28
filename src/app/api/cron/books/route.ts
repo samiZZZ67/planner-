@@ -1,16 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { runScheduledDeliveryCycle, getSchedulerStatus, initScheduler } from '@/lib/server/scheduler';
-
-export async function GET(request: Request) {
-  // Ensure scheduler is active
-  initScheduler();
-  const status = getSchedulerStatus();
-  return NextResponse.json({
-    ok: true,
-    scheduler: status,
-  });
-}
+import { runScheduledDeliveryCycle, initScheduler } from '@/lib/server/scheduler';
 
 export async function POST(request: Request) {
   const secret = process.env.BOOKS_CRON_SECRET?.trim();

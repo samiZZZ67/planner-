@@ -103,6 +103,11 @@ export async function getTasksFromDb(date?: string): Promise<Task[]> {
           status: (r.status as TaskStatus) || (r.is_completed ? 'completed' : 'not_started'),
           deadline: r.deadline || undefined,
           result: r.result || undefined,
+          isBold: Boolean(r.is_bold),
+          isUnderline: Boolean(r.is_underline),
+          isStrikethrough: Boolean(r.is_strikethrough),
+          targetMinutes: r.target_minutes !== null ? Number(r.target_minutes) : undefined,
+          expectedCompletionTime: r.expected_completion_time || undefined,
         }));
       }
     } catch (err: any) {
@@ -117,8 +122,6 @@ export async function getTasksFromDb(date?: string): Promise<Task[]> {
  */
 export async function createTaskInDb(input: CreateTaskInput): Promise<TaskOperationResult> {
   try {
-    console.log('[Task Service] Received create task request:', JSON.stringify(input));
-
     // 1. Validate title
     const trimmedTitle = (input.title || '').trim();
     if (!trimmedTitle) {

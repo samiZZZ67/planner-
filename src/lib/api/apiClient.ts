@@ -10,6 +10,32 @@ function cleanBaseUrl(raw: string): string {
 
 export const WEB_CLIENT_HEADER = 'x-samsspace-client';
 export const WEB_CLIENT_KEY = (process.env.NEXT_PUBLIC_WEB_CLIENT_KEY || 'samsspace-web-only').trim();
+export const SESSION_TOKEN_KEY = 'np_session_token';
+
+export function getStoredSessionToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    // Remove bearer tokens left by versions that persisted them in localStorage.
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch { /* Storage may be restricted. */ }
+  try { return sessionStorage.getItem(SESSION_TOKEN_KEY); } catch { return null; }
+}
+
+export function storeSessionToken(token: string): void {
+  if (typeof window === 'undefined') return;
+  try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch { /* Storage may be restricted. */ }
+  try {
+    sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+  } catch {
+    // Same-origin requests can still use the HttpOnly session cookie.
+  }
+}
+
+export function clearStoredSessionToken(): void {
+  if (typeof window === 'undefined') return;
+  try { sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch { /* Ignore storage restrictions. */ }
+  try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch { /* Ignore storage restrictions. */ }
+}
 
 export function getApiUrl(path: string): string {
   let base = cleanBaseUrl(process.env.NEXT_PUBLIC_API_URL || '');
@@ -38,10 +64,10 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     headers.set(WEB_CLIENT_HEADER, WEB_CLIENT_KEY);
   }
 
-  // Attach session token as Bearer header if present in localStorage
+  // Attach the tab-scoped bearer token when a cross-origin backend needs it.
   if (typeof window !== 'undefined') {
     try {
-      const token = localStorage.getItem('np_session_token');
+      const token = getStoredSessionToken();
       if (token && !headers.has('Authorization')) {
         headers.set('Authorization', `Bearer ${token}`);
       }

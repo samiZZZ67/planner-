@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertTriangle } from 'lucide-react';
-import { apiFetch } from '@/lib/api/apiClient';
+import { apiFetch, storeSessionToken } from '@/lib/api/apiClient';
 
 interface MasterLockScreenProps {
   onUnlock: () => void;
@@ -34,7 +34,7 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.token) {
-        localStorage.setItem('np_session_token', data.token);
+        storeSessionToken(data.token);
         onUnlock();
       } else {
         setError(data?.error || 'Invalid master password.');

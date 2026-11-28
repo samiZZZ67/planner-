@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { WEB_CLIENT_KEY } from '@/lib/api/apiClient';
+import { getStoredSessionToken, WEB_CLIENT_KEY } from '@/lib/api/apiClient';
 
 let socketInstance: Socket | null = null;
 
@@ -32,7 +32,7 @@ export function getSocket(): Socket | null {
       transports: ['websocket', 'polling'],
       autoConnect: true,
       withCredentials: !isCrossOrigin,
-      auth: { client: WEB_CLIENT_KEY },
+      auth: { client: WEB_CLIENT_KEY, token: getStoredSessionToken() },
       reconnectionAttempts: 10,
       reconnectionDelay: 2000,
     });
@@ -49,6 +49,19 @@ export function getSocket(): Socket | null {
   }
 
   return socketInstance;
+}
+
+export function refreshSocketAuthorization(): void {
+  const socket = getSocket();
+  if (!socket) return;
+  socket.auth = { client: WEB_CLIENT_KEY, token: getStoredSessionToken() };
+  if (!socket.connected) socket.connect();
+}
+
+export function disconnectSocket(): void {
+  if (!socketInstance) return;
+  socketInstance.auth = { client: WEB_CLIENT_KEY, token: null };
+  socketInstance.disconnect();
 }
 
 export function notifySyncUpdate() {

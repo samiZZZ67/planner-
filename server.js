@@ -3,6 +3,7 @@
 
 const { createServer } = require('http');
 const { parse } = require('url');
+const { createHmac, timingSafeEqual } = require('crypto');
 const next = require('next');
 const { Server: SocketIOServer } = require('socket.io');
 
@@ -151,6 +152,40 @@ function isSafeBrowserMediaGet(pathname, method, cookieHeader) {
   );
 }
 
+function getSessionTokenFromCookie(cookieHeader) {
+  const match = /(?:^|;\s*)np_session=([^;]+)/.exec(String(cookieHeader || ''));
+  return match ? match[1] : '';
+}
+
+function getWebSessionExpiry(token) {
+  const secret = process.env.SESSION_SECRET?.trim();
+  if (!secret || !token) return null;
+
+  const lastDot = token.lastIndexOf('.');
+  if (lastDot <= 0) return null;
+  const payloadPart = token.slice(0, lastDot);
+  const providedHex = token.slice(lastDot + 1);
+  if (!/^[a-f0-9]{64}$/i.test(providedHex)) return null;
+
+  const expected = createHmac('sha256', secret).update(payloadPart).digest();
+  const provided = Buffer.from(providedHex, 'hex');
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
+
+  try {
+    const payload = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8'));
+    const isValid = Boolean(
+      payload?.authenticated === true &&
+      payload?.client === 'web' &&
+      payload?.ver === (process.env.SESSION_EPOCH?.trim() || 'web-only-v2') &&
+      typeof payload.expiresAt === 'number' &&
+      payload.expiresAt > Date.now()
+    );
+    return isValid ? payload.expiresAt : null;
+  } catch {
+    return null;
+  }
+}
+
 function checkEdgeClientGuard(req, pathname) {
   const ua = String(req.headers['user-agent'] || '');
   const hint = [
@@ -286,7 +321,8 @@ io.use((socket, nextMiddleware) => {
   const origin = socket.handshake.headers.origin;
   const host = socket.handshake.headers['x-forwarded-host'] || socket.handshake.headers.host;
   const clientAuth = String(socket.handshake.auth?.client || '').trim();
-  const hasCookie = /\bnp_session=/.test(String(socket.handshake.headers.cookie || ''));
+  const bearerToken = String(socket.handshake.auth?.token || '');
+  const cookieToken = getSessionTokenFromCookie(socket.handshake.headers.cookie);
 
   if (BLOCKED_MOBILE_UA.test(ua) || !BROWSER_UA.test(ua)) {
     return nextMiddleware(new Error('Mobile/Flutter clients are disabled.'));
@@ -294,13 +330,32 @@ io.use((socket, nextMiddleware) => {
   if (!isOriginAllowed(origin, host)) {
     return nextMiddleware(new Error('Origin not allowed.'));
   }
-  if (clientAuth !== EXPECTED_WEB_CLIENT_KEY && !hasCookie) {
-    return nextMiddleware(new Error('Web client verification failed.'));
+  const sessionExpiresAt = getWebSessionExpiry(bearerToken || cookieToken);
+  const hasValidSession = sessionExpiresAt !== null;
+  const localDevelopmentFallback = dev && !process.env.SESSION_SECRET?.trim() && clientAuth === EXPECTED_WEB_CLIENT_KEY;
+  if (!hasValidSession && !localDevelopmentFallback) {
+    return nextMiddleware(new Error('A valid web session is required.'));
   }
+  socket.data.sessionExpiresAt = sessionExpiresAt;
   return nextMiddleware();
 });
 
 io.on('connection', (socket) => {
+  const sessionExpiresAt = Number(socket.data.sessionExpiresAt);
+  if (Number.isFinite(sessionExpiresAt) && sessionExpiresAt > 0) {
+    let expiryTimer;
+    const disconnectAtExpiry = () => {
+      const remainingMs = sessionExpiresAt - Date.now();
+      if (remainingMs <= 0) {
+        socket.disconnect(true);
+        return;
+      }
+      expiryTimer = setTimeout(disconnectAtExpiry, Math.min(remainingMs, 2_147_000_000));
+    };
+    disconnectAtExpiry();
+    socket.once('disconnect', () => clearTimeout(expiryTimer));
+  }
+
   // When a device pushes updates, broadcast to other connected web clients
   socket.on('sync:push', (data) => {
     socket.broadcast.emit('sync:remote_update', data);

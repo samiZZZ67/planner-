@@ -201,7 +201,7 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
     }
     if (!headers.has('Authorization') && typeof window !== 'undefined') {
       try {
-        const token = localStorage.getItem('np_session_token');
+        const token = sessionStorage.getItem('np_session_token');
         if (token) headers.set('Authorization', `Bearer ${token}`);
       } catch {
         // Ignore blocked WebView storage.
@@ -665,7 +665,7 @@ export function FreeLLMAssistant({
     try {
       const settingsHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       try {
-        const sessionToken = localStorage.getItem('np_session_token');
+        const sessionToken = sessionStorage.getItem('np_session_token');
         if (sessionToken) settingsHeaders.Authorization = `Bearer ${sessionToken}`;
       } catch {
         // The same-origin session cookie is still sent when browser storage is unavailable.
@@ -1787,7 +1787,7 @@ export function FreeLLMAssistant({
     try {
       const chatHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       try {
-        const sessionToken = localStorage.getItem('np_session_token');
+        const sessionToken = sessionStorage.getItem('np_session_token');
         if (sessionToken) chatHeaders.Authorization = `Bearer ${sessionToken}`;
       } catch {
         // The same-origin session cookie remains available when browser storage is restricted.

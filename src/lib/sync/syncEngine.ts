@@ -11,7 +11,7 @@ import { resolveRecordConflict, calculateBackoffDelay } from './syncLogic';
 import type { Day, SyncStatus, SyncPayload, SyncResponse } from '@/types';
 import type { BookRecord } from '@/lib/books/types';
 import { apiFetch } from '@/lib/api/apiClient';
-import { getSocket, notifySyncUpdate } from './socketClient';
+import { getSocket, notifySyncUpdate, refreshSocketAuthorization } from './socketClient';
 
 type SyncListener = (state: SyncEngineState) => void;
 type RemoteChangeListener = () => void;
@@ -75,6 +75,7 @@ class SyncEngine {
   private listeners = new Set<SyncListener>();
   private remoteListeners = new Set<RemoteChangeListener>();
   private isSyncing = false;
+  private syncRequestedWhileBusy = false;
   private retryCount = 0;
   private retryTimer: NodeJS.Timeout | null = null;
   private debounceTimer: NodeJS.Timeout | null = null;
@@ -110,7 +111,7 @@ class SyncEngine {
     const socket = getSocket();
     if (socket) {
       socket.on('sync:remote_update', () => {
-        if (navigator.onLine && !this.isSyncing) {
+        if (navigator.onLine) {
           this.triggerSync();
         }
       });
@@ -572,8 +573,12 @@ class SyncEngine {
   }
 
   public async triggerSync(): Promise<void> {
-    if (this.isSyncing) return;
+    if (this.isSyncing) {
+      this.syncRequestedWhileBusy = true;
+      return;
+    }
     if (typeof window === 'undefined') return;
+    refreshSocketAuthorization();
 
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
@@ -796,7 +801,16 @@ class SyncEngine {
       const now = Date.now();
       await setLastSyncedTime(now);
 
-      notifySyncUpdate();
+      const pushedChanges =
+        unsynced.sections.length > 0 ||
+        unsynced.tasks.length > 0 ||
+        unsynced.timeLogs.length > 0 ||
+        unsynced.days.length > 0 ||
+        (unsynced.weeklyPlans?.length || 0) > 0 ||
+        (unsynced.monthlyPlans?.length || 0) > 0 ||
+        opsResult.appliedBookChange ||
+        mediaResult.uploadedCount > 0;
+      if (pushedChanges) notifySyncUpdate();
 
       if (appliedRemoteChanges > 0 || booksChanged || opsResult.appliedBookChange || mediaResult.uploadedCount > 0) {
         this.notifyRemoteListeners();
@@ -838,6 +852,10 @@ class SyncEngine {
       }, retryDelay);
     } finally {
       this.isSyncing = false;
+      if (this.syncRequestedWhileBusy) {
+        this.syncRequestedWhileBusy = false;
+        setTimeout(() => this.triggerSync(), 0);
+      }
     }
   }
 }

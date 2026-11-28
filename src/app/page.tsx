@@ -10,6 +10,7 @@ import { useKeyboardShortcuts } from '@/lib/hooks/useKeyboardShortcuts';
 import { useTimer } from '@/lib/timer/useTimer';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { apiFetch } from '@/lib/api/apiClient';
+import { disconnectSocket } from '@/lib/sync/socketClient';
 
 /* ── Navigation (eager — tiny, needed immediately) ── */
 import { X } from 'lucide-react';
@@ -64,6 +65,7 @@ const TABS_WITH_SCREEN_HEADING = new Set<TabType>(['diary', 'analytics', 'settin
 const SESSION_TOKEN_KEY = 'np_session_token';
 const ACTIVE_TAB_SESSION_KEY = 'np_active_tab_session';
 const LAST_ACTIVITY_KEY = 'np_session_last_activity';
+const SESSION_LOGOUT_SIGNAL_KEY = 'np_session_logout_signal';
 const SESSION_IDLE_LIMIT_MS = 60 * 60 * 1000;
 
 /* Spinner shown while a lazy chunk loads */
@@ -103,12 +105,15 @@ export default function SamsSpaceApp() {
 
   const clearAuthSession = useCallback((revokeSharedCredentials: boolean) => {
     sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY);
+    disconnectSocket();
     setIsAuthenticated(false);
     if (!revokeSharedCredentials) return;
 
-    const token = localStorage.getItem(SESSION_TOKEN_KEY);
+    const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    sessionStorage.removeItem(SESSION_TOKEN_KEY);
     localStorage.removeItem(SESSION_TOKEN_KEY);
     localStorage.removeItem(LAST_ACTIVITY_KEY);
+    localStorage.setItem(SESSION_LOGOUT_SIGNAL_KEY, String(Date.now()));
     void apiFetch('/api/logout', {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -246,7 +251,9 @@ export default function SamsSpaceApp() {
 
     /* Auth check */
     (async () => {
-      const token = localStorage.getItem(SESSION_TOKEN_KEY);
+      const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      // Discard any long-lived bearer token left in localStorage by an older release.
+      localStorage.removeItem(SESSION_TOKEN_KEY);
       const hasActiveTabSession = sessionStorage.getItem(ACTIVE_TAB_SESSION_KEY) === '1';
       if (!token || !hasActiveTabSession) {
         if (!token) sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY);
@@ -319,7 +326,8 @@ export default function SamsSpaceApp() {
       if (!document.hidden) checkSessionActivity(true);
     };
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === SESSION_TOKEN_KEY && !event.newValue) {
+      if (event.key === SESSION_LOGOUT_SIGNAL_KEY && event.newValue) {
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
         clearAuthSession(false);
       }
     };

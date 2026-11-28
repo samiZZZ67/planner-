@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS sections (
     updated_at BIGINT NOT NULL,
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
     is_sample BOOLEAN NOT NULL DEFAULT FALSE,
-    server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')
+    server_seq BIGINT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_sections_server_seq ON sections (server_seq);
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at BIGINT NOT NULL,
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
     is_sample BOOLEAN NOT NULL DEFAULT FALSE,
-    server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')
+    server_seq BIGINT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_tasks_server_seq ON tasks (server_seq);
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS time_logs (
     updated_at BIGINT NOT NULL,
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
     is_sample BOOLEAN NOT NULL DEFAULT FALSE,
-    server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')
+    server_seq BIGINT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_time_logs_server_seq ON time_logs (server_seq);
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS days (
     updated_at BIGINT NOT NULL,
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
     is_sample BOOLEAN NOT NULL DEFAULT FALSE,
-    server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')
+    server_seq BIGINT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_days_server_seq ON days (server_seq);
@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS weekly_plans (
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL,
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
-    server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')
+    server_seq BIGINT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_weekly_plans_server_seq ON weekly_plans (server_seq);
@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS monthly_plans (
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL,
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
-    server_seq BIGINT NOT NULL DEFAULT nextval('server_seq')
+    server_seq BIGINT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_monthly_plans_server_seq ON monthly_plans (server_seq);
@@ -241,3 +241,40 @@ CREATE TABLE IF NOT EXISTS book_publish_settings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id);
+
+-- Assign sync cursors under a transaction lock so sequence order matches commit order.
+ALTER TABLE sections ALTER COLUMN server_seq DROP DEFAULT;
+ALTER TABLE tasks ALTER COLUMN server_seq DROP DEFAULT;
+ALTER TABLE time_logs ALTER COLUMN server_seq DROP DEFAULT;
+ALTER TABLE days ALTER COLUMN server_seq DROP DEFAULT;
+ALTER TABLE weekly_plans ALTER COLUMN server_seq DROP DEFAULT;
+ALTER TABLE monthly_plans ALTER COLUMN server_seq DROP DEFAULT;
+
+CREATE OR REPLACE FUNCTION assign_server_seq_with_lock() RETURNS TRIGGER AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(913741615);
+  NEW.server_seq := nextval('server_seq');
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$
+DECLARE table_name TEXT;
+BEGIN
+  PERFORM pg_advisory_xact_lock(913741615);
+  FOREACH table_name IN ARRAY ARRAY['sections', 'tasks', 'time_logs', 'days', 'weekly_plans', 'monthly_plans'] LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_trigger
+      WHERE tgrelid = to_regclass(table_name)
+        AND tgname = table_name || '_server_seq_guard'
+        AND NOT tgisinternal
+    ) THEN
+      EXECUTE format(
+        'CREATE TRIGGER %I BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION assign_server_seq_with_lock()',
+        table_name || '_server_seq_guard',
+        table_name
+      );
+    END IF;
+  END LOOP;
+END;
+$$;

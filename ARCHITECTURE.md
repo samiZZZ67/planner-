@@ -44,7 +44,7 @@ src/
 │   ├── AddTask/             # Full task creation form
 │   ├── Category/            # Section-grouped task view
 │   ├── Note/                # Rich-text notes
-│   ├── Diary/               # Private encrypted diary
+│   ├── Diary/               # Private diary (stored without client-side encryption)
 │   ├── Books/               # Book tracker + AI quiz generator
 │   ├── Analytics/           # Charts, streaks, time logs
 │   ├── Settings/            # Preferences, sync, Telegram, voice

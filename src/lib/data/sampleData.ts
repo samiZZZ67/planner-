@@ -204,21 +204,23 @@ export async function removeSampleData(): Promise<void> {
 }
 
 /**
- * Export complete database state to downloadable JSON file
+ * Export the planner collections that participate in cloud delta sync.
  */
 export async function exportAllDataToJson(): Promise<void> {
-  const [sections, tasks, timeLogs, days] = await Promise.all([
+  const [sections, tasks, timeLogs, days, weeklyPlans, monthlyPlans] = await Promise.all([
     db.sections.toArray(),
     db.tasks.toArray(),
     db.timeLogs.toArray(),
     db.days.toArray(),
+    db.weeklyPlans.toArray(),
+    db.monthlyPlans.toArray(),
   ]);
 
   const payload = {
     appName: "Sam'Space",
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
-    data: { sections, tasks, timeLogs, days },
+    data: { sections, tasks, timeLogs, days, weeklyPlans, monthlyPlans },
   };
 
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -238,36 +240,56 @@ export async function importDataFromJson(jsonString: string): Promise<{ success:
     const parsed = JSON.parse(jsonString);
     if (!parsed?.data) throw new Error('Invalid backup file format');
 
-    const { sections, tasks, timeLogs, days } = parsed.data;
+    const { sections, tasks, timeLogs, days, weeklyPlans, monthlyPlans } = parsed.data;
     const now = Date.now();
 
-    await db.transaction('rw', [db.sections, db.tasks, db.timeLogs, db.days], async () => {
-      if (Array.isArray(sections)) {
-        for (const s of sections) {
-          await db.sections.put({ ...s, updatedAt: now, synced: 0 });
+    await db.transaction(
+      'rw',
+      [db.sections, db.tasks, db.timeLogs, db.days, db.weeklyPlans, db.monthlyPlans],
+      async () => {
+        if (Array.isArray(sections)) {
+          for (const s of sections) {
+            await db.sections.put({ ...s, updatedAt: now, synced: 0 });
+          }
         }
-      }
-      if (Array.isArray(tasks)) {
-        for (const t of tasks) {
-          await db.tasks.put({ ...t, updatedAt: now, synced: 0 });
+        if (Array.isArray(tasks)) {
+          for (const t of tasks) {
+            await db.tasks.put({ ...t, updatedAt: now, synced: 0 });
+          }
         }
-      }
-      if (Array.isArray(timeLogs)) {
-        for (const tl of timeLogs) {
-          await db.timeLogs.put({ ...tl, updatedAt: now, synced: 0 });
+        if (Array.isArray(timeLogs)) {
+          for (const tl of timeLogs) {
+            await db.timeLogs.put({ ...tl, updatedAt: now, synced: 0 });
+          }
         }
-      }
-      if (Array.isArray(days)) {
-        for (const d of days) {
-          await db.days.put({ ...d, updatedAt: now, synced: 0 });
+        if (Array.isArray(days)) {
+          for (const d of days) {
+            await db.days.put({ ...d, updatedAt: now, synced: 0 });
+          }
         }
-      }
-    });
+        if (Array.isArray(weeklyPlans)) {
+          for (const plan of weeklyPlans) {
+            await db.weeklyPlans.put({ ...plan, updatedAt: now, synced: 0 });
+          }
+        }
+        if (Array.isArray(monthlyPlans)) {
+          for (const plan of monthlyPlans) {
+            await db.monthlyPlans.put({ ...plan, updatedAt: now, synced: 0 });
+          }
+        }
+      },
+    );
 
     syncEngine.notifyLocalMutation();
     return {
       success: true,
-      count: (tasks?.length || 0) + (timeLogs?.length || 0) + (sections?.length || 0),
+      count:
+        (sections?.length || 0) +
+        (tasks?.length || 0) +
+        (timeLogs?.length || 0) +
+        (days?.length || 0) +
+        (weeklyPlans?.length || 0) +
+        (monthlyPlans?.length || 0),
     };
   } catch (err: any) {
     throw new Error(`Failed to import data: ${err.message}`);

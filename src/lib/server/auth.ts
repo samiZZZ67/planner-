@@ -132,14 +132,14 @@ export function clearRateLimit(ip: string): void {
   memoryAttempts.delete(ip);
 }
 
-const ONE_HUNDRED_YEARS_MS = 100 * 365 * 24 * 60 * 60 * 1000;
+export const WEB_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Create lifetime signed session token (default 100 years)
+ * Create a signed session token (default 30 days)
  */
 export async function createSessionToken(
   userId: string = 'owner',
-  expiresInMs: number = ONE_HUNDRED_YEARS_MS
+  expiresInMs: number = WEB_SESSION_TTL_MS
 ): Promise<string> {
   const now = Date.now();
   const payload = JSON.stringify({

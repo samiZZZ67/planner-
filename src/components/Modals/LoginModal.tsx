@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Lock, Shield, Eye, EyeOff } from 'lucide-react';
 import { syncEngine } from '@/lib/sync/syncEngine';
-import { apiFetch } from '@/lib/api/apiClient';
+import { apiFetch, storeSessionToken } from '@/lib/api/apiClient';
 
 interface LoginModalProps {
   isOpen?: boolean;
@@ -30,7 +30,7 @@ export function LoginModal({ isOpen = true, onClose }: LoginModalProps) {
       const data = await res.json();
       if (res.ok) {
         if (data.token) {
-          localStorage.setItem('np_session_token', data.token);
+          storeSessionToken(data.token);
         }
         syncEngine.triggerSync();
         onClose();
