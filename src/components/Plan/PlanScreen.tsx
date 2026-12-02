@@ -15,6 +15,7 @@ import {
 import type { Task, Section, Day, DaySheetData, PriorityLevel } from '@/types';
 import { detectScheduleConflicts } from '@/lib/plan/scheduleConflict';
 import { ScheduleConflictModal } from '@/components/Modals/ScheduleConflictModal';
+import { pickDefaultSection } from '@/lib/tasks/taskFormUtils';
 
 interface PlanScreenProps {
   currentDate: string;
@@ -275,7 +276,7 @@ export function PlanScreen({
     }
 
     const now = Date.now();
-    const defaultSec = sections[0]?.id || 'default-sec-1';
+    const defaultSec = pickDefaultSection(sections)?.id || 'default-sec-1';
 
     const newTask: Task = {
       id: crypto.randomUUID(),

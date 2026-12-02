@@ -13,6 +13,7 @@ import {
 import { WritingColorControls } from '@/components/Common/WritingColorControls';
 import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
 import { formatEthiopianDate } from '@/lib/date/ethiopianCalendar';
+import { pickDefaultSection } from '@/lib/tasks/taskFormUtils';
 import {
   X,
   Star,
@@ -53,14 +54,18 @@ export function TaskFormModal({
   onPreviewImage,
   isPhone,
 }: TaskFormModalProps) {
-  const defaultSectionId = sections[0]?.id || 'default-sec-1';
+  const defaultSectionId = pickDefaultSection(sections)?.id || 'default-sec-1';
 
   const [title, setTitle] = useState('');
   const [sectionId, setSectionId] = useState(defaultSectionId);
   const [description, setDescription] = useState('');
   const [strategy, setStrategy] = useState('');
   const [doneMeans, setDoneMeans] = useState('');
-  const [estimatedMinutes, setEstimatedMinutes] = useState(30);
+  const [estimatedMinutesInput, setEstimatedMinutesInput] = useState('30');
+  const estimatedMinutes = (() => {
+    const parsed = parseInt(estimatedMinutesInput, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
+  })();
   const [priority, setPriority] = useState<PriorityLevel>('Medium');
   const [mustDo, setMustDo] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -78,18 +83,38 @@ export function TaskFormModal({
 
   const strategyEditorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const hasUserEditedSectionRef = useRef(false);
+  const hasUserEditedMinutesRef = useRef(false);
+  const initializedForKeyRef = useRef<string | null>(null);
 
-  // Initialize or restore draft
+  // Initialize or restore draft without clobbering user edits if sections reload
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      initializedForKeyRef.current = null;
+      hasUserEditedSectionRef.current = false;
+      hasUserEditedMinutesRef.current = false;
+      return;
+    }
+
+    const sessionKey = existingTask ? `edit:${existingTask.id}` : `new:${currentDate}`;
+    if (initializedForKeyRef.current === sessionKey) {
+      if (!existingTask && !hasUserEditedSectionRef.current && sections.length > 0 && !sections.some(s => s.id === sectionId)) {
+        setSectionId(defaultSectionId);
+      }
+      return;
+    }
+    initializedForKeyRef.current = sessionKey;
+    hasUserEditedSectionRef.current = false;
+    hasUserEditedMinutesRef.current = false;
 
     if (existingTask) {
+      const existingMins = existingTask.scheduledMinutes || existingTask.estimatedMinutes || 30;
       setTitle(existingTask.title);
-      setSectionId(existingTask.sectionId);
+      setSectionId(existingTask.sectionId || defaultSectionId);
       setDescription(existingTask.description || '');
       setStrategy(existingTask.strategy || '');
       setDoneMeans(existingTask.doneMeans || '');
-      setEstimatedMinutes(existingTask.estimatedMinutes || 30);
+      setEstimatedMinutesInput(String(existingMins));
       setPriority(existingTask.priority || 'Medium');
       setMustDo(existingTask.mustDo || false);
       setTags(existingTask.tags || []);
@@ -100,15 +125,21 @@ export function TaskFormModal({
         strategyEditorRef.current.innerHTML = existingTask.strategy || '';
       }
     } else {
+      let cancelled = false;
       // Check for saved draft
       getTaskDraft().then(draft => {
+        if (cancelled) return;
         if (draft && draft.title) {
           setTitle(draft.title);
-          setSectionId(draft.sectionId || defaultSectionId);
+          if (!hasUserEditedSectionRef.current) {
+            setSectionId(draft.sectionId || defaultSectionId);
+          }
           setDescription(draft.description || '');
           setStrategy(draft.strategy || '');
           setDoneMeans(draft.doneMeans || '');
-          setEstimatedMinutes(draft.estimatedMinutes || 30);
+          if (!hasUserEditedMinutesRef.current) {
+            setEstimatedMinutesInput(String(draft.estimatedMinutes || 30));
+          }
           setPriority(draft.priority || 'Medium');
           setMustDo(draft.mustDo || false);
           setTags(draft.tags || []);
@@ -122,11 +153,15 @@ export function TaskFormModal({
         } else {
           // Defaults for new task
           setTitle('');
-          setSectionId(defaultSectionId);
+          if (!hasUserEditedSectionRef.current) {
+            setSectionId(defaultSectionId);
+          }
           setDescription('');
           setStrategy('');
           setDoneMeans('');
-          setEstimatedMinutes(30);
+          if (!hasUserEditedMinutesRef.current) {
+            setEstimatedMinutesInput('30');
+          }
           setPriority('Medium');
           setMustDo(false);
           setTags([]);
@@ -139,8 +174,11 @@ export function TaskFormModal({
           setDraftRestored(false);
         }
       });
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [isOpen, existingTask, defaultSectionId]);
+  }, [isOpen, existingTask, currentDate, defaultSectionId, sections, sectionId]);
 
   // Auto-save draft on every keystroke when creating a new task
   useEffect(() => {
@@ -329,15 +367,18 @@ export function TaskFormModal({
     setIsSaving(true);
     try {
       const now = Date.now();
+      const resolvedSectionId = sectionId || defaultSectionId;
+      const resolvedMinutes = estimatedMinutes;
 
       if (existingTask) {
         await db.tasks.update(existingTask.id, {
           title: title.trim(),
-          sectionId,
+          sectionId: resolvedSectionId,
           description: description.trim(),
           strategy,
           doneMeans: doneMeans.trim(),
-          estimatedMinutes: Number(estimatedMinutes) || 30,
+          estimatedMinutes: resolvedMinutes,
+          scheduledMinutes: resolvedMinutes,
           priority,
           mustDo,
           tags,
@@ -355,12 +396,13 @@ export function TaskFormModal({
         const newTask: Task = {
           id: crypto.randomUUID(),
           date: currentDate,
-          sectionId,
+          sectionId: resolvedSectionId,
           title: title.trim(),
           description: description.trim(),
           strategy,
           doneMeans: doneMeans.trim(),
-          estimatedMinutes: Number(estimatedMinutes) || 30,
+          estimatedMinutes: resolvedMinutes,
+          scheduledMinutes: resolvedMinutes,
           priority,
           mustDo,
           tags,
@@ -546,7 +588,10 @@ export function TaskFormModal({
               <select
                 id="task-section"
                 value={sectionId}
-                onChange={e => setSectionId(e.target.value)}
+                onChange={e => {
+                  hasUserEditedSectionRef.current = true;
+                  setSectionId(e.target.value);
+                }}
                 className="g-input"
               >
                 {sections.map(s => (
@@ -603,7 +648,10 @@ export function TaskFormModal({
                 <button
                   key={mins}
                   type="button"
-                  onClick={() => setEstimatedMinutes(mins)}
+                  onClick={() => {
+                    hasUserEditedMinutesRef.current = true;
+                    setEstimatedMinutesInput(String(mins));
+                  }}
                   className={`g-btn${estimatedMinutes === mins ? ' g-btn-primary' : ''}`}
                   style={{
                     padding: '8px 0',
@@ -619,11 +667,13 @@ export function TaskFormModal({
             <input
               id="task-est-minutes"
               type="number"
-              min="5"
-              max="720"
-              step="5"
-              value={estimatedMinutes}
-              onChange={e => setEstimatedMinutes(Math.max(5, parseInt(e.target.value) || 0))}
+              min="1"
+              max="1440"
+              value={estimatedMinutesInput}
+              onChange={e => {
+                hasUserEditedMinutesRef.current = true;
+                setEstimatedMinutesInput(e.target.value);
+              }}
               className="g-input"
             />
           </div>

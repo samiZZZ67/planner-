@@ -1,3 +1,10 @@
+import {
+  calculateTimeSlotMinutes,
+  parseNaturalDurationMinutes,
+  pickDefaultSection,
+  resolveSectionFromList,
+} from '@/lib/tasks/taskFormUtils';
+
 export interface AIChatAction {
   id: string;
   type:
@@ -197,32 +204,26 @@ export function handleFallbackNaturalLanguage(
   }
 
   // 5. Natural Language Task Creation: "Add task Study Python under Learning..."
-  const addMatch = rawPrompt.match(/(?:add|create|schedule)\s+(?:a\s+)?(?:new\s+)?task\s+(?:called\s+|named\s+)?["']?([^"']+)["']?\s*(?:under|in|category)\s+([a-zA-Z0-9\s]+)?/i) ||
-                   rawPrompt.match(/(?:add|create|schedule)\s+([^.]+?)\s+under\s+([a-zA-Z0-9\s]+)/i);
+  const addMatch = rawPrompt.match(/(?:add|create|schedule)\s+(?:a\s+)?(?:new\s+)?task\s+(?:called\s+|named\s+)?["']?([^"']+)["']?\s*(?:under|in|to|category)\s+([a-zA-Z0-9\s]+)?/i) ||
+                   rawPrompt.match(/(?:add|create|schedule)\s+([^.]+?)\s+(?:under|in)\s+([a-zA-Z0-9\s]+)/i);
   if (addMatch) {
     let title = addMatch[1].trim();
     // Clean trailing duration keywords from title if matched
-    title = title.replace(/\s+for\s+\d+\s*(?:hours?|hrs?|minutes?|mins?).*$/i, '').trim();
+    title = title.replace(/\s+for\s+(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|half)\s*(?:an?\s*)?(?:hours?|hrs?|h|minutes?|mins?|m)\b.*$/i, '').trim();
 
     let secName = (addMatch[2] || '').trim();
-    // Match against known section names first
-    const containedSec = sections.find(s => secName.toLowerCase().includes(s.name.toLowerCase()));
-    if (containedSec) {
-      secName = containedSec.name;
-    } else {
-      // Clean trailing duration or date keywords from secName if matched
-      secName = secName.replace(/\s+(?:for\s+(?:\d+|one|two|three|four|five|half)|tomorrow|today).*$/i, '').trim();
-      const matchedSec = sections.find(s => s.name.toLowerCase() === secName.toLowerCase());
-      if (matchedSec) secName = matchedSec.name;
-    }
+    // Match against known section names first (even if followed by duration/date words)
+    const cleanSecCandidate = secName
+      .replace(/\s+(?:for\s+(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|half)|tomorrow|today).*$/i, '')
+      .replace(/\s+(?:category|section)$/i, '')
+      .trim();
+    const matchedSec = resolveSectionFromList(sections, {
+      section: cleanSecCandidate,
+      category: secName,
+    });
+    secName = matchedSec ? matchedSec.name : cleanSecCandidate;
 
-    // Check duration mentions like "for two hours" or "for 1 hour"
-    let durationMins = 60;
-    if (p.includes('two hours') || p.includes('2 hours') || p.includes('2 hrs') || p.includes('2h')) durationMins = 120;
-    else if (p.includes('three hours') || p.includes('3 hours') || p.includes('3 hrs') || p.includes('3h')) durationMins = 180;
-    else if (p.includes('30 min') || p.includes('half hour')) durationMins = 30;
-    else if (p.includes('45 min')) durationMins = 45;
-    else if (p.includes('90 min')) durationMins = 90;
+    const durationMins = parseNaturalDurationMinutes(rawPrompt) ?? 60;
 
     let targetDate = currentDate;
     if (p.includes('tomorrow')) {
@@ -233,16 +234,17 @@ export function handleFallbackNaturalLanguage(
 
     const priority = p.includes('high priority') || p.includes('urgent') ? 'High' : p.includes('low priority') ? 'Low' : 'Medium';
     const mustDo = p.includes('must do') || p.includes('must-do') || p.includes('top priority');
+    const resolvedSectionName = secName || (pickDefaultSection(sections)?.name || 'Deep Work');
 
     return {
-      content: `I've prepared to add the task **"${title}"**${secName ? ` under **${secName}**` : ''} scheduled for ${targetDate} (${durationMins} minutes, ${priority} priority).`,
+      content: `I've prepared to add the task **"${title}"**${resolvedSectionName ? ` under **${resolvedSectionName}**` : ''} scheduled for ${targetDate} (${durationMins} minutes, ${priority} priority).`,
       actions: [
         {
           id: `act_${Date.now()}`,
           type: 'create_task',
           params: {
             title,
-            section: secName || (sections[0]?.name || 'Deep Work'),
+            section: resolvedSectionName,
             date: targetDate,
             scheduledMinutes: durationMins,
             priority,
@@ -357,9 +359,7 @@ export function handleFallbackNaturalLanguage(
 
     const startTime = parseTime(timeUpdateMatch[2]);
     const endTime = parseTime(timeUpdateMatch[3]);
-    const [sh, sm] = startTime.split(':').map(Number);
-    const [eh, em] = endTime.split(':').map(Number);
-    const scheduledMinutes = Math.max(15, (eh * 60 + em) - (sh * 60 + sm));
+    const scheduledMinutes = calculateTimeSlotMinutes(startTime, endTime) || 60;
 
     return {
       content: `I will update **"${taskQuery}"** to run from **${startTime}** to **${endTime}** (${scheduledMinutes} minutes).`,

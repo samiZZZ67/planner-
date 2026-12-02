@@ -13,6 +13,11 @@ import type { Task, Section, TimeLog } from '@/types';
 import { AIPlanModal } from '@/components/Modals/AIPlanModal';
 import { formatEthiopianDate, formatEthiopianDateAmharic } from '@/lib/date/ethiopianCalendar';
 import { getEthiopianClock, parseEthiopianTimeInput } from '@/lib/date/ethiopianTime';
+import {
+  calculateTimeSlotMinutes,
+  pickDefaultSection,
+  resolveTaskDurationMinutes,
+} from '@/lib/tasks/taskFormUtils';
 
 interface TodoListScreenProps {
   currentDate: string;
@@ -56,6 +61,8 @@ export function TodoListScreen({
   const [inlineTitle, setInlineTitle] = useState('');
   const [inlineStartTime, setInlineStartTime] = useState('');
   const [inlineEndTime, setInlineEndTime] = useState('');
+  const [inlineMinutes, setInlineMinutes] = useState('');
+  const [inlineSectionId, setInlineSectionId] = useState('');
   const [showInlineAdd, setShowInlineAdd] = useState(false);
   const [inlineError, setInlineError] = useState('');
 
@@ -63,6 +70,7 @@ export function TodoListScreen({
   const [editingTimeTaskId, setEditingTimeTaskId] = useState<string | null>(null);
   const [editTaskStartTime, setEditTaskStartTime] = useState('');
   const [editTaskEndTime, setEditTaskEndTime] = useState('');
+  const [editTaskDuration, setEditTaskDuration] = useState('');
 
   // Pomodoro timer hook
   const {
@@ -98,8 +106,13 @@ export function TodoListScreen({
       db.days.get(currentDate),
     ]);
 
+    sList.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     setTasks(tList);
     setSections(sList);
+    setInlineSectionId(prev => {
+      if (prev && sList.some(s => s.id === prev)) return prev;
+      return pickDefaultSection(sList)?.id || '';
+    });
     setTimeLogs(lList);
     const fh = dayRecord?.freeHours ?? 8;
     setDayFreeHours(fh);
@@ -219,33 +232,36 @@ export function TodoListScreen({
     e.preventDefault();
     if (!inlineTitle.trim()) return;
 
-    let scheduledMinutes: number | undefined;
-    if (inlineStartTime && inlineEndTime) {
-      const sm = timeToMinutes(inlineStartTime);
-      const em = timeToMinutes(inlineEndTime);
-      if (em <= sm) {
-        setInlineError('End time must be after start time.');
-        return;
-      }
-      scheduledMinutes = em - sm;
-      if (scheduledMinutes > budget.remainingMinutes) {
-        setInlineError(`Exceeds remaining focus budget (${Math.round(budget.remainingMinutes)}m available).`);
-        return;
-      }
+    if (inlineStartTime && inlineEndTime && inlineStartTime === inlineEndTime) {
+      setInlineError('End time must differ from start time.');
+      return;
+    }
+
+    const resolvedDuration = resolveTaskDurationMinutes({
+      startTime: inlineStartTime,
+      endTime: inlineEndTime,
+      explicitMinutes: inlineMinutes,
+      fallbackMinutes: 0,
+    });
+    const scheduledMinutes = resolvedDuration > 0 ? resolvedDuration : undefined;
+
+    if (scheduledMinutes && scheduledMinutes > budget.remainingMinutes) {
+      setInlineError(`Exceeds remaining focus budget (${Math.round(budget.remainingMinutes)}m available).`);
+      return;
     }
     setInlineError('');
 
     const now = Date.now();
-    const defaultSecId = sections[0]?.id || 'default-sec-1';
+    const chosenSectionId = inlineSectionId || pickDefaultSection(sections)?.id || 'default-sec-1';
     const newTask: Task = {
       id: crypto.randomUUID(),
       date: currentDate,
-      sectionId: defaultSecId,
+      sectionId: chosenSectionId,
       title: inlineTitle.trim(),
       description: '',
       strategy: '',
       doneMeans: '',
-      estimatedMinutes: scheduledMinutes || 25,
+      estimatedMinutes: scheduledMinutes ?? 25,
       priority: 'Medium',
       mustDo: false,
       tags: [],
@@ -269,6 +285,7 @@ export function TodoListScreen({
     setInlineTitle('');
     setInlineStartTime('');
     setInlineEndTime('');
+    setInlineMinutes('');
     setShowInlineAdd(false);
     syncEngine.notifyLocalMutation();
     if (typeof window !== 'undefined') {
@@ -278,19 +295,19 @@ export function TodoListScreen({
   };
 
   const handleSaveTaskTime = async (taskId: string) => {
-    let scheduledMins: number | undefined;
-    if (editTaskStartTime && editTaskEndTime) {
-      const sm = timeToMinutes(editTaskStartTime);
-      const em = timeToMinutes(editTaskEndTime);
-      if (em > sm) {
-        scheduledMins = em - sm;
-      }
-    }
+    const existingTask = tasks.find(t => t.id === taskId);
+    const resolvedMins = resolveTaskDurationMinutes({
+      startTime: editTaskStartTime,
+      endTime: editTaskEndTime,
+      explicitMinutes: editTaskDuration,
+      existingMinutes: existingTask?.scheduledMinutes || existingTask?.estimatedMinutes,
+      fallbackMinutes: 25,
+    });
     await db.tasks.update(taskId, {
       startTime: editTaskStartTime || undefined,
       endTime: editTaskEndTime || undefined,
-      scheduledMinutes: scheduledMins || undefined,
-      estimatedMinutes: scheduledMins || undefined,
+      scheduledMinutes: resolvedMins,
+      estimatedMinutes: resolvedMins,
       updatedAt: Date.now(),
       synced: 0,
     });
@@ -298,8 +315,8 @@ export function TodoListScreen({
       ...t,
       startTime: editTaskStartTime || undefined,
       endTime: editTaskEndTime || undefined,
-      scheduledMinutes: scheduledMins || t.scheduledMinutes,
-      estimatedMinutes: scheduledMins || t.estimatedMinutes,
+      scheduledMinutes: resolvedMins,
+      estimatedMinutes: resolvedMins,
     } : t));
     setEditingTimeTaskId(null);
     syncEngine.notifyLocalMutation();
@@ -629,12 +646,17 @@ export function TodoListScreen({
               autoFocus
             />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Clock size={13} color="var(--text-muted)" />
                 <input
                   type="time"
                   value={inlineStartTime}
-                  onChange={e => setInlineStartTime(e.target.value)}
+                  onChange={e => {
+                    const nextStart = e.target.value;
+                    setInlineStartTime(nextStart);
+                    const slotMins = calculateTimeSlotMinutes(nextStart, inlineEndTime);
+                    if (slotMins > 0) setInlineMinutes(String(slotMins));
+                  }}
                   className="v-input"
                   style={{ width: 110, fontSize: 13, minHeight: 36, padding: '6px 10px' }}
                 />
@@ -642,10 +664,37 @@ export function TodoListScreen({
                 <input
                   type="time"
                   value={inlineEndTime}
-                  onChange={e => setInlineEndTime(e.target.value)}
+                  onChange={e => {
+                    const nextEnd = e.target.value;
+                    setInlineEndTime(nextEnd);
+                    const slotMins = calculateTimeSlotMinutes(inlineStartTime, nextEnd);
+                    if (slotMins > 0) setInlineMinutes(String(slotMins));
+                  }}
                   className="v-input"
                   style={{ width: 110, fontSize: 13, minHeight: 36, padding: '6px 10px' }}
                 />
+                <input
+                  type="number"
+                  min="1"
+                  max="1440"
+                  value={inlineMinutes}
+                  onChange={e => setInlineMinutes(e.target.value)}
+                  placeholder="Min (e.g. 200)"
+                  aria-label="Duration in minutes"
+                  className="v-input"
+                  style={{ width: 120, fontSize: 13, minHeight: 36, padding: '6px 10px' }}
+                />
+                <select
+                  value={inlineSectionId}
+                  onChange={e => setInlineSectionId(e.target.value)}
+                  aria-label="Category"
+                  className="v-input"
+                  style={{ width: 155, fontSize: 13, minHeight: 36, padding: '6px 10px' }}
+                >
+                  {sections.map(s => (
+                    <option key={s.id} value={s.id}>{s.icon} {s.name}</option>
+                  ))}
+                </select>
               </div>
               <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
                 <button type="submit" className="v-pill-btn v-pill-btn-primary" style={{ padding: '6px 16px', fontSize: 12, minHeight: 34 }}>
@@ -820,6 +869,7 @@ export function TodoListScreen({
                         setEditingTimeTaskId(task.id);
                         setEditTaskStartTime(task.startTime || '');
                         setEditTaskEndTime(task.endTime || '');
+                        setEditTaskDuration(String(task.scheduledMinutes || task.estimatedMinutes || ''));
                       }
                     }}
                     style={{
@@ -850,7 +900,7 @@ export function TodoListScreen({
                     <span>
                       {task.startTime
                         ? `${formatTime12(task.startTime)}${task.endTime ? ` – ${formatTime12(task.endTime)}` : ''} · 🇪🇹 ${getEthiopianClock(task.startTime).periodNameAm} ${getEthiopianClock(task.startTime).ethiopianClock}`
-                        : `${task.scheduledMinutes || task.estimatedMinutes || 30}m focus slot`}
+                        : `${task.scheduledMinutes || task.estimatedMinutes || 25}m focus slot`}
                     </span>
                     {task.startTime && task.scheduledMinutes && (
                       <span style={{ fontSize: 11, opacity: 0.8 }}>({task.scheduledMinutes}m)</span>
@@ -919,7 +969,12 @@ export function TodoListScreen({
                     <input
                       type="time"
                       value={editTaskStartTime}
-                      onChange={e => setEditTaskStartTime(e.target.value)}
+                      onChange={e => {
+                        const nextStart = e.target.value;
+                        setEditTaskStartTime(nextStart);
+                        const slotMins = calculateTimeSlotMinutes(nextStart, editTaskEndTime);
+                        if (slotMins > 0) setEditTaskDuration(String(slotMins));
+                      }}
                       className="v-input"
                       style={{ width: 110, fontSize: 12, minHeight: 32, padding: '4px 8px' }}
                     />
@@ -927,9 +982,25 @@ export function TodoListScreen({
                     <input
                       type="time"
                       value={editTaskEndTime}
-                      onChange={e => setEditTaskEndTime(e.target.value)}
+                      onChange={e => {
+                        const nextEnd = e.target.value;
+                        setEditTaskEndTime(nextEnd);
+                        const slotMins = calculateTimeSlotMinutes(editTaskStartTime, nextEnd);
+                        if (slotMins > 0) setEditTaskDuration(String(slotMins));
+                      }}
                       className="v-input"
                       style={{ width: 110, fontSize: 12, minHeight: 32, padding: '4px 8px' }}
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      max="1440"
+                      value={editTaskDuration}
+                      onChange={e => setEditTaskDuration(e.target.value)}
+                      placeholder="Min"
+                      aria-label="Duration in minutes"
+                      className="v-input"
+                      style={{ width: 84, fontSize: 12, minHeight: 32, padding: '4px 8px' }}
                     />
                     {editTaskStartTime && (
                       <span style={{ fontSize: 11, color: 'var(--accent-color)', fontWeight: 600 }}>

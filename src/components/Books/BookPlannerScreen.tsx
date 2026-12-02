@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BarChart3, BookOpen, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, Minus, Pencil, Plus, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react';
+import { BarChart3, BookOpen, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, Minus, Plus, Send, Trash2, TriangleAlert, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
 import { db, enqueueSyncOperation } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
@@ -96,7 +96,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [isUploading, setIsUploading] = useState(false);
   const [generatingPlanBookId, setGeneratingPlanBookId] = useState<string | null>(null);
   const [loadingAssignmentsBookId, setLoadingAssignmentsBookId] = useState<string | null>(null);
-  const [savingBookEditId, setSavingBookEditId] = useState<string | null>(null);
   const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -112,8 +111,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [learningPackageLoadingId, setLearningPackageLoadingId] = useState<string | null>(null);
   const [collapsedBooks, setCollapsedBooks] = useState<Set<string>>(new Set());
   const [isAddBookExpanded, setIsAddBookExpanded] = useState(false);
-  const [editingBookId, setEditingBookId] = useState<string | null>(null);
-  const [bookDraft, setBookDraft] = useState<Partial<BookRecord>>({});
   const extractAbortRef = useRef<AbortController | null>(null);
   const planAbortRef = useRef<AbortController | null>(null);
   const [baModalBook, setBaModalBook] = useState<BookRecord | null>(null);
@@ -540,68 +537,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     }
   }
 
-  function beginEdit(book: BookRecord) {
-    setEditingBookId(book.id);
-    setBookDraft({ title: book.title, author: book.author, metadata: book.metadata, startDate: book.startDate, durationDays: book.durationDays, studyMinutes: book.studyMinutes, postingTime: book.postingTime, timezone: book.timezone, currentPage: book.currentPage });
-  }
-
-  async function saveBookEdit(book: BookRecord) {
-    setError('');
-    setSavingBookEditId(book.id);
-    const optimisticBook: BookRecord = {
-      ...book,
-      ...bookDraft,
-      updatedAt: Date.now(),
-    };
-
-    try {
-      await db.books.put(optimisticBook);
-      setBooks(current => current.map(item => item.id === book.id ? optimisticBook : item));
-      setEditingBookId(null);
-
-      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-      if (!isOnline) {
-        await enqueueSyncOperation('book_update', book.id, bookDraft);
-        syncEngine.notifyLocalMutation();
-        showNotice(`Saved changes to “${optimisticBook.title}” offline. Will sync automatically when reconnected.`);
-        return;
-      }
-
-      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bookDraft),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        if (response.status >= 500 || response.status === 0) {
-          await enqueueSyncOperation('book_update', book.id, bookDraft);
-          syncEngine.notifyLocalMutation();
-          showNotice(`Saved “${optimisticBook.title}” locally; retrying server sync automatically.`);
-          return;
-        }
-        // Revert invalid 4xx edit cleanly
-        await db.books.put(book);
-        setBooks(current => current.map(item => item.id === book.id ? book : item));
-        throw new Error(data?.error || 'Could not update this book.');
-      }
-
-      await db.books.put(data.book);
-      setBooks(current => current.map(item => item.id === book.id ? data.book : item));
-      showNotice(`Updated “${data.book.title}”.`);
-    } catch (err) {
-      if (err instanceof TypeError) {
-        await enqueueSyncOperation('book_update', book.id, bookDraft);
-        syncEngine.notifyLocalMutation();
-        showNotice(`Saved “${optimisticBook.title}” offline. Will sync automatically when online.`);
-      } else {
-        showError(err instanceof Error ? err.message : 'Could not update this book.');
-      }
-    } finally {
-      setSavingBookEditId(null);
-    }
-  }
-
   async function removeBook(book: BookRecord) {
     if (!window.confirm(`Delete “${book.title}” and its extracted pages, plans, and saved delivery records? This cannot be undone.`)) return;
     setError('');
@@ -704,13 +639,23 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           </h3>
           <button
             type="button"
-            className={styles.addBookToggle}
+            className={`v-pill-btn ${styles.addBookToggle}`}
             onClick={() => setIsAddBookExpanded(open => !open)}
             aria-expanded={isAddBookExpanded}
             aria-controls="book-add-form"
-            aria-label={`${isAddBookExpanded ? 'Collapse' : 'Expand'} Add a book form`}
+            aria-label={`${isAddBookExpanded ? 'Collapse' : 'Expand'} Add Book form`}
           >
-            {isAddBookExpanded ? <Minus size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
+            {isAddBookExpanded ? (
+              <>
+                <Minus size={16} aria-hidden="true" />
+                <span>Close</span>
+              </>
+            ) : (
+              <>
+                <Plus size={16} aria-hidden="true" />
+                <span>Add Book</span>
+              </>
+            )}
           </button>
         </header>
 
@@ -761,7 +706,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
             </div>
           );
         })()}
-        <button className="v-pill-btn v-pill-btn-primary" type="submit" disabled={isUploading} style={{ minHeight: 44, display: 'inline-flex', justifyContent: 'center', alignItems: 'center', gap: 8, cursor: isUploading ? 'wait' : 'pointer' }}>
+        <button className="v-pill-btn v-pill-btn-primary" type="submit" disabled={isUploading} style={{ minHeight: 44, padding: '12px 22px', display: 'inline-flex', justifyContent: 'center', alignItems: 'center', gap: 8, cursor: isUploading ? 'wait' : 'pointer' }}>
           <FileUp size={17} /> {isUploading ? 'Saving PDF…' : 'Queue daily Telegram delivery'}
         </button>
         </form>
@@ -808,8 +753,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
               >
                 {collapsedBooks.has(book.id) ? <Plus size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
               </button>
-              <button type="button" className="v-pill-btn" onClick={() => beginEdit(book)} style={{ padding: '7px 10px', display: 'inline-flex', gap: 6, alignItems: 'center' }}><Pencil size={14} /> Edit</button>
-              <button type="button" className="v-pill-btn" disabled={deletingBookId === book.id} onClick={() => void removeBook(book)} style={{ padding: '7px 10px', display: 'inline-flex', gap: 6, alignItems: 'center', color: 'var(--text-secondary)', cursor: deletingBookId === book.id ? 'wait' : 'pointer' }}>
+              <button type="button" className="v-pill-btn" disabled={deletingBookId === book.id} onClick={() => void removeBook(book)} style={{ padding: '7px 12px', display: 'inline-flex', gap: 6, alignItems: 'center', color: 'var(--text-secondary)', cursor: deletingBookId === book.id ? 'wait' : 'pointer' }}>
                 <Trash2 size={14} /> {deletingBookId === book.id ? 'Deleting…' : 'Delete'}
               </button>
             </div>
@@ -897,52 +841,6 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
             })()}
 
             {!collapsedBooks.has(book.id) && <div className={styles.bookDetails}>
-            {editingBookId === book.id && <section style={{ display: 'grid', gap: 12, padding: 14, borderRadius: 12, background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)' }}>
-              <strong>Edit this book</strong>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12 }}>
-                {(['title', 'author', 'metadata'] as const).map(key => <label key={key} style={fieldStyle}>{key === 'metadata' ? 'Optional metadata' : key === 'title' ? 'Title' : 'Author'}<input style={inputStyle} value={String(bookDraft[key] ?? '')} onChange={event => setBookDraft(current => ({ ...current, [key]: event.target.value }))} /></label>)}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 12 }}>
-                <label style={fieldStyle}>Plan start date<input type="date" style={inputStyle} value={String(bookDraft.startDate || '')} onChange={event => setBookDraft(current => ({ ...current, startDate: event.target.value }))} /></label>
-                <label style={fieldStyle}>Reading days<input type="number" min={1} max={365} style={inputStyle} value={Number(bookDraft.durationDays || 1)} onChange={event => setBookDraft(current => ({ ...current, durationDays: Number(event.target.value) }))} /></label>
-                <label style={fieldStyle}>Study minutes/day<input type="number" min={5} max={1440} style={inputStyle} value={Number(bookDraft.studyMinutes || 60)} onChange={event => setBookDraft(current => ({ ...current, studyMinutes: Number(event.target.value) }))} /></label>
-                <label style={fieldStyle}>Posting time<input type="time" style={inputStyle} value={String(bookDraft.postingTime || '08:00')} onChange={event => setBookDraft(current => ({ ...current, postingTime: event.target.value }))} /></label>
-                <label style={fieldStyle}>Timezone<input style={inputStyle} value={String(bookDraft.timezone || '')} onChange={event => setBookDraft(current => ({ ...current, timezone: event.target.value }))} /></label>
-                <label style={fieldStyle}>Current PDF page<input type="number" min={book.startPage} max={book.endPage + 1} style={inputStyle} value={Number(bookDraft.currentPage || book.startPage)} onChange={event => setBookDraft(current => ({ ...current, currentPage: Number(event.target.value) }))} /></label>
-              </div>
-              {(() => {
-                const pTime = String(bookDraft.postingTime || '08:00');
-                const tz = String(bookDraft.timezone || 'Africa/Addis_Ababa');
-                const pDate = bookDraft.startDate ? String(bookDraft.startDate) : null;
-                const preview = describeScheduleRemaining(pTime, pDate, tz);
-                return (
-                  <div
-                    style={{
-                      fontSize: 12,
-                      padding: '7px 11px',
-                      borderRadius: 8,
-                      background: 'var(--sage-bg)',
-                      border: '1px solid var(--sage-border)',
-                      color: 'var(--text-primary)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <Clock3 size={13} style={{ flexShrink: 0, color: 'var(--sage-text)' }} />
-                    <span>
-                      <strong>Next delivery estimate:</strong> {preview.remainingText} (at {pTime} in {tz})
-                    </span>
-                  </div>
-                );
-              })()}
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="v-pill-btn" disabled={savingBookEditId === book.id} onClick={() => void saveBookEdit(book)} style={{ padding: '8px 12px', display: 'inline-flex', gap: 6, alignItems: 'center', cursor: savingBookEditId === book.id ? 'wait' : 'pointer' }}>
-                  <Save size={14} /> {savingBookEditId === book.id ? 'Saving changes…' : 'Save changes'}
-                </button>
-                <button type="button" className="v-pill-btn" onClick={() => setEditingBookId(null)} style={{ padding: '8px 12px', display: 'inline-flex', gap: 6, alignItems: 'center' }}><X size={14} /> Cancel</button>
-              </div>
-            </section>}
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: 12 }}>
               <span>PDF pages {book.startPage}–{book.endPage}</span><span>Current page {book.currentPage}</span><span>{book.durationDays} days</span><span><Clock3 size={13} style={{ verticalAlign: 'middle' }} /> {book.postingTime} · {book.timezone}</span><span><FileText size={13} style={{ verticalAlign: 'middle' }} /> Markdown document</span>
             </div>

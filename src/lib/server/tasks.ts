@@ -3,10 +3,12 @@ import { getLocalTasks, getLocalSections, saveLocalTask, deleteLocalTask } from 
 import type { Task, Section, PriorityLevel, TaskStatus } from '@/types';
 import { getTraditionalDayDate, parseEthiopianTimeInput } from '../date/ethiopianTime';
 import { ethiopianToGregorian, ETHIOPIAN_MONTHS } from '../date/ethiopianCalendar';
+import { pickDefaultSection, resolveSectionFromList } from '../tasks/taskFormUtils';
 
 export interface CreateTaskInput {
   title: string;
   category?: string; // Section name or ID
+  section?: string;
   sectionId?: string;
   date: string; // YYYY-MM-DD
   startTime?: string;
@@ -186,21 +188,12 @@ export async function createTaskInDb(input: CreateTaskInput): Promise<TaskOperat
 
     // 4. Validate and resolve category / section against real database sections
     const sections = await getSectionsFromDb();
-    const categoryQuery = (input.category || input.sectionId || '').trim();
-    let matchedSection: Section | undefined;
-
-    if (categoryQuery) {
-      matchedSection = sections.find(
-        s => s.id === categoryQuery || s.name.toLowerCase() === categoryQuery.toLowerCase()
-      );
-      if (!matchedSection) {
-        // Fallback: check if query is substring
-        matchedSection = sections.find(
-          s => s.name.toLowerCase().includes(categoryQuery.toLowerCase()) ||
-               categoryQuery.toLowerCase().includes(s.name.toLowerCase())
-        );
-      }
-    }
+    const categoryQuery = (input.category || input.section || input.sectionId || '').trim();
+    let matchedSection = resolveSectionFromList(sections, {
+      sectionId: input.sectionId,
+      category: input.category,
+      section: input.section,
+    });
 
     if (!matchedSection) {
       // If category was explicitly specified but completely invalid, return error
@@ -211,8 +204,8 @@ export async function createTaskInDb(input: CreateTaskInput): Promise<TaskOperat
           error: `Category "${categoryQuery}" does not exist. Available categories: ${availableNames}.`,
         };
       }
-      // Otherwise default to first available section
-      matchedSection = sections[0];
+      // Otherwise default to preferred focus section rather than Entertainment
+      matchedSection = pickDefaultSection(sections) || sections[0];
     }
 
     if (!matchedSection) {
@@ -340,7 +333,7 @@ export async function createTaskInDb(input: CreateTaskInput): Promise<TaskOperat
  */
 export async function updateTaskInDb(
   taskIdOrTitle: string,
-  updates: Partial<Task>,
+  updates: Partial<Task> & { category?: string; section?: string },
   date?: string
 ): Promise<TaskOperationResult> {
   try {
@@ -353,9 +346,33 @@ export async function updateTaskInDb(
       return { ok: false, error: `Task matching "${taskIdOrTitle}" was not found.` };
     }
 
+    const { category, section, ...taskUpdates } = updates;
+    let resolvedSectionId = taskUpdates.sectionId ?? target.sectionId;
+    if (category || section || taskUpdates.sectionId) {
+      const sections = await getSectionsFromDb();
+      const matched = resolveSectionFromList(sections, {
+        sectionId: taskUpdates.sectionId,
+        category,
+        section,
+      });
+      if (matched) {
+        resolvedSectionId = matched.id;
+      }
+    }
+
+    const updatedDuration =
+      taskUpdates.scheduledMinutes ?? taskUpdates.estimatedMinutes;
+    const resolvedScheduledMinutes =
+      updatedDuration ?? target.scheduledMinutes ?? target.estimatedMinutes;
+    const resolvedEstimatedMinutes =
+      updatedDuration ?? target.estimatedMinutes ?? target.scheduledMinutes;
+
     const updatedTask: Task = {
       ...target,
-      ...updates,
+      ...taskUpdates,
+      sectionId: resolvedSectionId,
+      scheduledMinutes: resolvedScheduledMinutes,
+      estimatedMinutes: resolvedEstimatedMinutes,
       updatedAt: Date.now(),
     };
 

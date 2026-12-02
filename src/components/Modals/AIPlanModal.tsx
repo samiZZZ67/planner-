@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { Task, Section, WeeklyPlan, MonthlyPlan, ProposedTask, AIPlanGenerationResult } from '@/types';
 import { apiFetch } from '@/lib/api/apiClient';
+import { pickDefaultSection, resolveSectionFromList } from '@/lib/tasks/taskFormUtils';
 
 interface AIPlanModalProps {
   isOpen: boolean;
@@ -238,10 +239,16 @@ export function AIPlanModal({
     }
 
     const now = Date.now();
-    const newTasks: Task[] = approvedTasks.map((pt, idx) => ({
+    const fallbackSection = pickDefaultSection(sections);
+    const newTasks: Task[] = approvedTasks.map((pt, idx) => {
+      const matchedSection = resolveSectionFromList(sections, {
+        sectionId: pt.sectionId,
+        sectionName: pt.sectionName,
+      }) || fallbackSection;
+      return {
       id: crypto.randomUUID(),
       date: targetDate,
-      sectionId: pt.sectionId || sections[0]?.id || 'default-sec-1',
+      sectionId: matchedSection?.id || 'default-sec-1',
       title: pt.title,
       description: pt.description || '',
       strategy: pt.strategy || '',
@@ -263,7 +270,8 @@ export function AIPlanModal({
       endTime: pt.endTime,
       scheduledMinutes: pt.scheduledMinutes,
       status: 'not_started',
-    }));
+      };
+    });
 
     if (isApproving) return;
     setIsApproving(true);

@@ -18,6 +18,7 @@ import { FormattedMessage } from './FormattedMessage';
 import { useExpandableSidebar } from '@/components/Navigation/useExpandableSidebar';
 import { formatSelectedTextForComposer } from '@/lib/chat/selectionUtils';
 import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
+import { pickDefaultSection, resolveSectionFromList } from '@/lib/tasks/taskFormUtils';
 
 interface AIChatPanelProps {
   isOpen: boolean;
@@ -697,12 +698,14 @@ export function AIChatPanel({
 
         const params = action.params || {};
         const targetDate = resolveDateString(params.date, currentDate);
-        const sec = sections.find(s =>
-          s.id === params.section ||
-          s.name.toLowerCase() === (params.section || '').toLowerCase()
-        ) || sections[0];
+        const sec = resolveSectionFromList(sections, {
+          sectionId: params.sectionId,
+          section: params.section,
+          category: params.category,
+          sectionName: params.sectionName,
+        }) || pickDefaultSection(sections);
 
-        const duration = Number(params.scheduledMinutes) || 60;
+        const duration = Number(params.scheduledMinutes ?? params.estimatedMinutes) || 60;
         const now = Date.now();
         const newTask: Task = {
           id: crypto.randomUUID(),
@@ -802,15 +805,17 @@ export function AIChatPanel({
         if (updates.priority) targetTask.priority = updates.priority;
         if (updates.startTime) targetTask.startTime = updates.startTime;
         if (updates.endTime) targetTask.endTime = updates.endTime;
-        if (updates.scheduledMinutes) {
-          targetTask.scheduledMinutes = Number(updates.scheduledMinutes);
-          targetTask.estimatedMinutes = Number(updates.scheduledMinutes);
+        const updatedMinutes = Number(updates.scheduledMinutes ?? updates.estimatedMinutes);
+        if (Number.isFinite(updatedMinutes) && updatedMinutes > 0) {
+          targetTask.scheduledMinutes = Math.round(updatedMinutes);
+          targetTask.estimatedMinutes = Math.round(updatedMinutes);
         }
-        if (updates.section) {
-          const s = sections.find(sec =>
-            sec.id === updates.section ||
-            sec.name.toLowerCase() === updates.section.toLowerCase()
-          );
+        if (updates.sectionId || updates.section || updates.category) {
+          const s = resolveSectionFromList(sections, {
+            sectionId: updates.sectionId,
+            section: updates.section,
+            category: updates.category,
+          });
           if (s) targetTask.sectionId = s.id;
         }
 

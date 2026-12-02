@@ -6,6 +6,10 @@ import { syncEngine } from '@/lib/sync/syncEngine';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import { DEFAULT_SECTIONS } from '@/lib/db';
 import {
+  calculateTimeSlotMinutes,
+  resolveTaskDurationMinutes,
+} from '@/lib/tasks/taskFormUtils';
+import {
   Tag, Plus, Trash2, Edit2, Check, ChevronDown, ChevronUp,
   Clock, Calendar, Flag, FileText, Layers, X, Save
 } from 'lucide-react';
@@ -53,6 +57,7 @@ interface EditState {
   result: string;
   startTime: string;
   endTime: string;
+  scheduledMinutes: string;
   priority: PriorityLevel;
   status: TaskStatus;
   deadline: string;
@@ -60,6 +65,7 @@ interface EditState {
 }
 
 function getDefaultEdit(task: Task): EditState {
+  const existingDuration = task.scheduledMinutes || task.estimatedMinutes;
   return {
     title: task.title,
     description: task.description || '',
@@ -68,6 +74,7 @@ function getDefaultEdit(task: Task): EditState {
     result: task.result || '',
     startTime: task.startTime || '',
     endTime: task.endTime || '',
+    scheduledMinutes: existingDuration ? String(existingDuration) : '',
     priority: task.priority,
     status: task.status || 'not_started',
     deadline: task.deadline || '',
@@ -202,14 +209,13 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
 
   const saveTask = async (task: Task) => {
     if (!editState) return;
-    const scheduledMins = editState.startTime && editState.endTime
-      ? (() => {
-          const [sh, sm] = editState.startTime.split(':').map(Number);
-          const [eh, em] = editState.endTime.split(':').map(Number);
-          const diff = (eh * 60 + em) - (sh * 60 + sm);
-          return diff > 0 ? diff : 0;
-        })()
-      : task.scheduledMinutes;
+    const resolvedMins = resolveTaskDurationMinutes({
+      startTime: editState.startTime,
+      endTime: editState.endTime,
+      explicitMinutes: editState.scheduledMinutes,
+      existingMinutes: task.scheduledMinutes || task.estimatedMinutes,
+      fallbackMinutes: 25,
+    });
 
     await db.tasks.update(task.id, {
       title: editState.title.trim() || task.title,
@@ -219,8 +225,9 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
       result: editState.result,
       startTime: editState.startTime || undefined,
       endTime: editState.endTime || undefined,
-      scheduledMinutes: scheduledMins,
-      actualMinutes: editState.actualMinutes ? parseInt(editState.actualMinutes) : undefined,
+      scheduledMinutes: resolvedMins,
+      estimatedMinutes: resolvedMins,
+      actualMinutes: editState.actualMinutes ? parseInt(editState.actualMinutes, 10) : undefined,
       priority: editState.priority,
       status: editState.status,
       deadline: editState.deadline || undefined,
@@ -884,11 +891,58 @@ export function CategoryScreen({ currentDate, onChangeDate, isPhone, focusTaskId
                                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                                   <div style={{ flex: 1, minWidth: 100 }}>
                                     <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 4 }}>START</label>
-                                    <input type="time" value={editState.startTime} onChange={e => setEditState(prev => prev ? { ...prev, startTime: e.target.value } : null)} className="v-input" style={{ fontSize: 13 }} />
+                                    <input
+                                      type="time"
+                                      value={editState.startTime}
+                                      onChange={e => {
+                                        const nextStart = e.target.value;
+                                        setEditState(prev => {
+                                          if (!prev) return null;
+                                          const slotMins = calculateTimeSlotMinutes(nextStart, prev.endTime);
+                                          return {
+                                            ...prev,
+                                            startTime: nextStart,
+                                            scheduledMinutes: slotMins > 0 ? String(slotMins) : prev.scheduledMinutes,
+                                          };
+                                        });
+                                      }}
+                                      className="v-input"
+                                      style={{ fontSize: 13 }}
+                                    />
                                   </div>
                                   <div style={{ flex: 1, minWidth: 100 }}>
                                     <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 4 }}>END</label>
-                                    <input type="time" value={editState.endTime} onChange={e => setEditState(prev => prev ? { ...prev, endTime: e.target.value } : null)} className="v-input" style={{ fontSize: 13 }} />
+                                    <input
+                                      type="time"
+                                      value={editState.endTime}
+                                      onChange={e => {
+                                        const nextEnd = e.target.value;
+                                        setEditState(prev => {
+                                          if (!prev) return null;
+                                          const slotMins = calculateTimeSlotMinutes(prev.startTime, nextEnd);
+                                          return {
+                                            ...prev,
+                                            endTime: nextEnd,
+                                            scheduledMinutes: slotMins > 0 ? String(slotMins) : prev.scheduledMinutes,
+                                          };
+                                        });
+                                      }}
+                                      className="v-input"
+                                      style={{ fontSize: 13 }}
+                                    />
+                                  </div>
+                                  <div style={{ flex: 1, minWidth: 100 }}>
+                                    <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 4 }}>TIME SLOT (min)</label>
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      max="1440"
+                                      value={editState.scheduledMinutes}
+                                      onChange={e => setEditState(prev => prev ? { ...prev, scheduledMinutes: e.target.value } : null)}
+                                      placeholder="e.g. 200"
+                                      className="v-input"
+                                      style={{ fontSize: 13 }}
+                                    />
                                   </div>
                                   <div style={{ flex: 1, minWidth: 100 }}>
                                     <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 4 }}>PRIORITY</label>

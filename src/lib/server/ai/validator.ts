@@ -1,4 +1,5 @@
 import type { ProposedTask, Section, Task } from '@/types';
+import { pickDefaultSection, resolveSectionFromList } from '@/lib/tasks/taskFormUtils';
 
 function parseMinutes(t: string): number {
   if (!t || typeof t !== 'string') return 0;
@@ -59,8 +60,7 @@ export function validateAndCleanAIPlan(
   const budgetMinutes = budgetHours * 60;
   let accumulatedMinutes = 0;
 
-  const validSectionIds = new Set(availableSections.map(s => s.id));
-  const fallbackSectionId = availableSections[0]?.id || 'default-sec-1';
+  const fallbackSectionId = pickDefaultSection(availableSections)?.id || 'default-sec-1';
 
   // Existing occupied time slots
   const occupiedSlots = existingTasks
@@ -141,9 +141,15 @@ export function validateAndCleanAIPlan(
 
     accumulatedMinutes += duration;
 
-    // Category matching
-    const sectionId = validSectionIds.has(raw.sectionId) ? raw.sectionId : fallbackSectionId;
-    const sec = availableSections.find(s => s.id === sectionId);
+    // Category matching (accepts ID or section/category name)
+    const matchedSection = resolveSectionFromList(availableSections, {
+      sectionId: raw.sectionId,
+      section: raw.section,
+      category: raw.category,
+      sectionName: raw.sectionName,
+    });
+    const sectionId = matchedSection?.id || fallbackSectionId;
+    const sec = matchedSection || availableSections.find(s => s.id === sectionId);
 
     validTasks.push({
       title: raw.title.trim(),

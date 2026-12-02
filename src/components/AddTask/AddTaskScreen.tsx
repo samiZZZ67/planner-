@@ -12,6 +12,11 @@ import type { Task, Section, PriorityLevel, TaskStatus } from '@/types';
 import { formatEthiopianDate, formatEthiopianDateAmharic } from '@/lib/date/ethiopianCalendar';
 import { getEthiopianClock, parseEthiopianTimeInput } from '@/lib/date/ethiopianTime';
 import { VisualRichEditor } from '@/components/Note/VisualRichEditor';
+import {
+  calculateTimeSlotMinutes,
+  pickDefaultSection,
+  resolveTaskDurationMinutes,
+} from '@/lib/tasks/taskFormUtils';
 
 interface AddTaskScreenProps {
   currentDate: string;
@@ -35,11 +40,9 @@ function formatTime12(t: string): string {
   return `${hour}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
-/** Calculate scheduled minutes from startTime/endTime */
+/** Calculate scheduled minutes from startTime/endTime (supports overnight time slots) */
 function calcScheduledMinutes(start: string, end: string): number {
-  if (!start || !end) return 0;
-  const diff = timeToMinutes(end) - timeToMinutes(start);
-  return diff > 0 ? diff : 0;
+  return calculateTimeSlotMinutes(start, end);
 }
 
 const PRIORITY_COLORS: Record<PriorityLevel, string> = {
@@ -74,6 +77,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
   const [doneMeans, setDoneMeans] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState('');
   const [actualMinutes, setActualMinutes] = useState('');
   const [priority, setPriority] = useState<PriorityLevel>('Medium');
   const [status, setStatus] = useState<TaskStatus>('not_started');
@@ -92,9 +96,10 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
       const secs = await db.sections.filter(s => !s.deleted).toArray();
       secs.sort((a, b) => a.order - b.order);
       setSections(secs);
-      if (secs.length > 0 && !sectionId) {
-        setSectionId(secs[0].id);
-      }
+      setSectionId(prev => {
+        if (prev && secs.some(s => s.id === prev)) return prev;
+        return pickDefaultSection(secs)?.id || '';
+      });
 
       const tasks = await db.tasks.filter(t => t.date === currentDate && !t.deleted).toArray();
       setDayTasks(tasks);
@@ -111,8 +116,33 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
     return () => clearInterval(interval);
   }, [currentDate]);
 
-  /** Auto-calculate scheduled minutes from times */
-  const scheduledMinutes = useMemo(() => calcScheduledMinutes(startTime, endTime), [startTime, endTime]);
+  /** Auto-calculate scheduled minutes from times or explicit time-slot duration */
+  const scheduledMinutes = useMemo(
+    () =>
+      resolveTaskDurationMinutes({
+        startTime,
+        endTime,
+        explicitMinutes: durationMinutes,
+        fallbackMinutes: 0,
+      }),
+    [startTime, endTime, durationMinutes]
+  );
+
+  const handleStartTimeChange = (nextStart: string) => {
+    setStartTime(nextStart);
+    const slotMins = calcScheduledMinutes(nextStart, endTime);
+    if (slotMins > 0) {
+      setDurationMinutes(String(slotMins));
+    }
+  };
+
+  const handleEndTimeChange = (nextEnd: string) => {
+    setEndTime(nextEnd);
+    const slotMins = calcScheduledMinutes(startTime, nextEnd);
+    if (slotMins > 0) {
+      setDurationMinutes(String(slotMins));
+    }
+  };
 
   /** Calculate Focus Budget used */
   const budget: FocusBudget = useMemo(() => {
@@ -162,44 +192,52 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
     }
     setError('');
 
-    // Time overlap validation: if both times set, check for overlaps
-    if (startTime && endTime && scheduledMinutes > 0) {
-      const newStart = timeToMinutes(startTime);
-      const newEnd = timeToMinutes(endTime);
-      if (newEnd <= newStart) {
-        setError('End time must be after start time.');
+    // Time overlap validation: if both times set, check for zero-length or overlapping intervals
+    if (startTime && endTime) {
+      if (startTime === endTime) {
+        setError('End time must differ from start time.');
         return;
       }
-      // Check budget
+      const newStart = timeToMinutes(startTime);
+      const rawEnd = timeToMinutes(endTime);
+      // Check budget against effective scheduled duration (explicit time slot or start/end span)
       if (scheduledMinutes > remainingMinutes) {
         const over = scheduledMinutes - remainingMinutes;
         setError(`This task exceeds your focus budget by ${over} min. Adjust times or increase budget.`);
         return;
       }
-      // Check overlaps
-      const overlap = dayTasks.find(t => {
-        if (!t.startTime || !t.endTime || t.deleted) return false;
-        const ts = timeToMinutes(t.startTime);
-        const te = timeToMinutes(t.endTime);
-        return newStart < te && newEnd > ts;
-      });
-      if (overlap) {
-        setError(`Time slot overlaps with "${overlap.title}". Please choose a different time.`);
-        return;
+      // Check overlaps on same-day ranges
+      if (rawEnd > newStart) {
+        const overlap = dayTasks.find(t => {
+          if (!t.startTime || !t.endTime || t.deleted) return false;
+          const ts = timeToMinutes(t.startTime);
+          const te = timeToMinutes(t.endTime);
+          if (te <= ts) return false;
+          return newStart < te && rawEnd > ts;
+        });
+        if (overlap) {
+          setError(`Time slot overlaps with "${overlap.title}". Please choose a different time.`);
+          return;
+        }
       }
+    } else if (scheduledMinutes > 0 && scheduledMinutes > remainingMinutes) {
+      const over = scheduledMinutes - remainingMinutes;
+      setError(`This task exceeds your focus budget by ${over} min. Adjust duration or increase budget.`);
+      return;
     }
 
     setSaving(true);
     const now = Date.now();
+    const resolvedMinutes = scheduledMinutes > 0 ? scheduledMinutes : undefined;
     const newTask: Task = {
       id: crypto.randomUUID(),
       date: currentDate,
-      sectionId: sectionId || sections[0]?.id || 'default-sec-1',
+      sectionId: sectionId || pickDefaultSection(sections)?.id || 'default-sec-1',
       title: title.trim(),
       description: description.trim(),
       strategy: strategy.trim(),
       doneMeans: doneMeans.trim(),
-      estimatedMinutes: scheduledMinutes || 25,
+      estimatedMinutes: resolvedMinutes ?? 25,
       priority,
       mustDo,
       tags: [],
@@ -214,7 +252,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
       synced: 0,
       startTime: startTime || undefined,
       endTime: endTime || undefined,
-      scheduledMinutes: scheduledMinutes || undefined,
+      scheduledMinutes: resolvedMinutes,
       actualMinutes: actualMinutes ? parseInt(actualMinutes) : undefined,
       status,
       deadline: deadline || undefined,
@@ -234,6 +272,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
     setDoneMeans('');
     setStartTime('');
     setEndTime('');
+    setDurationMinutes('');
     setActualMinutes('');
     setPriority('Medium');
     setStatus('not_started');
@@ -446,7 +485,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
                   <input
                     type="time"
                     value={startTime}
-                    onChange={e => setStartTime(e.target.value)}
+                    onChange={e => handleStartTimeChange(e.target.value)}
                     className="v-input"
                     style={{ fontSize: 14 }}
                   />
@@ -463,7 +502,7 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
                   <input
                     type="time"
                     value={endTime}
-                    onChange={e => setEndTime(e.target.value)}
+                    onChange={e => handleEndTimeChange(e.target.value)}
                     className="v-input"
                     style={{ fontSize: 14 }}
                   />
@@ -472,6 +511,22 @@ export function AddTaskScreen({ currentDate, onChangeDate, isPhone, onTaskAdded 
                       🇪🇹 {getEthiopianClock(endTime).ethiopianTimeStr}
                     </div>
                   )}
+                </div>
+                <div style={{ flex: 1, minWidth: 120 }}>
+                  <label htmlFor="add-task-duration-minutes" style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 6 }}>
+                    <Clock size={11} style={{ display: 'inline', marginRight: 4 }} />TIME SLOT (min)
+                  </label>
+                  <input
+                    id="add-task-duration-minutes"
+                    type="number"
+                    min="1"
+                    max="1440"
+                    value={durationMinutes}
+                    onChange={e => setDurationMinutes(e.target.value)}
+                    placeholder="e.g. 200"
+                    className="v-input"
+                    style={{ fontSize: 14 }}
+                  />
                 </div>
                 {scheduledMinutes > 0 && (
                   <div style={{
