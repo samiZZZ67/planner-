@@ -14,9 +14,6 @@ import { LiveBookDeliveryCountdown } from './LiveBookDeliveryCountdown';
 import { describeScheduleRemaining } from '@/lib/date/bookDeliverySchedule';
 import type { BookAssignmentRecord, BookLearningPackage, BookPageRecord, BookRecord } from '@/lib/books/types';
 
-const fieldStyle: React.CSSProperties = { display: 'grid', gap: 6, color: 'var(--text-secondary)', fontSize: 13 };
-const inputStyle: React.CSSProperties = { width: '100%', minHeight: 42, borderRadius: 12, border: '1px solid var(--surface-border)', padding: '9px 12px', background: 'var(--surface)', color: 'var(--text-primary)' };
-
 interface AssignmentDetail {
   book: { id?: string; title: string; author: string };
   assignment: BookAssignmentRecord;
@@ -665,50 +662,81 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           hidden={!isAddBookExpanded}
           onSubmit={handleUpload}
         >
-        <label style={fieldStyle}>PDF file<input name="pdf" type="file" accept="application/pdf,.pdf" required style={inputStyle} /></label>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12 }}>
-          <label style={fieldStyle}>Title<input name="title" required maxLength={240} style={inputStyle} /></label>
-          <label style={fieldStyle}>Author<input name="author" required maxLength={240} style={inputStyle} /></label>
+        <label className={styles.bookField}>
+          <span>PDF file</span>
+          <input name="pdf" type="file" accept="application/pdf,.pdf" required className={`${styles.bookInput} ${styles.bookFileInput}`} />
+        </label>
+        <div className={styles.formGridTwo}>
+          <label className={styles.bookField}>
+            <span>Title</span>
+            <input name="title" required maxLength={240} className={styles.bookInput} />
+          </label>
+          <label className={styles.bookField}>
+            <span>Author</span>
+            <input name="author" required maxLength={240} className={styles.bookInput} />
+          </label>
         </div>
-        <label style={fieldStyle}>Optional metadata<input name="metadata" maxLength={2000} placeholder="Edition, ISBN, notes" style={inputStyle} /></label>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 12 }}>
-          <label style={fieldStyle}>Starting PDF page<input name="startPage" type="number" min={1} value={startPage} onChange={event => { const next = Math.max(1, Number(event.target.value) || 1); setStartPage(next); if (currentPage < next) setCurrentPage(next); }} required style={inputStyle} /></label>
-          <label style={fieldStyle}>Ending PDF page<input name="endPage" type="number" min={1} defaultValue={30} required style={inputStyle} /></label>
-          <label style={fieldStyle}>Reading days<input name="durationDays" type="number" min={1} max={365} defaultValue={30} required style={inputStyle} /></label>
-          <label style={fieldStyle}>Plan start date<input name="startDate" type="date" defaultValue={new Date().toLocaleDateString('en-CA')} required style={inputStyle} /></label>
-          <label style={fieldStyle}>Study minutes per day<input name="studyMinutes" type="number" min={5} max={1440} defaultValue={60} required style={inputStyle} /></label>
+        <label className={styles.bookField}>
+          <span>Optional metadata</span>
+          <input name="metadata" maxLength={2000} placeholder="Edition, ISBN, notes" className={styles.bookInput} />
+        </label>
+        <div className={styles.formGridMetrics}>
+          <label className={styles.bookField}>
+            <span>Starting PDF page</span>
+            <input name="startPage" type="number" min={1} value={startPage} onChange={event => { const next = Math.max(1, Number(event.target.value) || 1); setStartPage(next); if (currentPage < next) setCurrentPage(next); }} required className={styles.bookInput} />
+          </label>
+          <label className={styles.bookField}>
+            <span>Ending PDF page</span>
+            <input name="endPage" type="number" min={1} defaultValue={30} required className={styles.bookInput} />
+          </label>
+          <label className={styles.bookField}>
+            <span>Reading days</span>
+            <input name="durationDays" type="number" min={1} max={365} defaultValue={30} required className={styles.bookInput} />
+          </label>
+          <label className={styles.bookField}>
+            <span>Plan start date</span>
+            <input name="startDate" type="date" defaultValue={new Date().toLocaleDateString('en-CA')} required className={styles.bookInput} />
+          </label>
+          <label className={styles.bookField}>
+            <span>Study minutes per day</span>
+            <input name="studyMinutes" type="number" min={5} max={1440} defaultValue={60} required className={styles.bookInput} />
+          </label>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
-          <label style={fieldStyle}>Daily posting time<input name="postingTime" type="time" value={addPostingTime} onChange={e => setAddPostingTime(e.target.value)} required style={inputStyle} /></label>
-          <label style={fieldStyle}>Timezone<input name="timezone" value={addTimezone} onChange={e => setAddTimezone(e.target.value)} required style={inputStyle} /></label>
-          <label style={fieldStyle}>Current PDF page<input name="currentPage" type="number" min={startPage} value={currentPage} onChange={event => setCurrentPage(Math.max(startPage, Number(event.target.value) || startPage))} required style={inputStyle} /></label>
+        <div className={styles.formGridThree}>
+          <label className={styles.bookField}>
+            <span>Daily posting time</span>
+            <input name="postingTime" type="time" value={addPostingTime} onChange={e => setAddPostingTime(e.target.value)} required className={styles.bookInput} />
+          </label>
+          <label className={styles.bookField}>
+            <span>Timezone</span>
+            <input name="timezone" value={addTimezone} onChange={e => setAddTimezone(e.target.value)} required className={styles.bookInput} />
+          </label>
+          <label className={styles.bookField}>
+            <span>Current PDF page</span>
+            <input name="currentPage" type="number" min={startPage} value={currentPage} onChange={event => setCurrentPage(Math.max(startPage, Number(event.target.value) || startPage))} required className={styles.bookInput} />
+          </label>
         </div>
         {(() => {
           const preview = describeScheduleRemaining(addPostingTime, null, addTimezone);
           return (
-            <div
-              style={{
-                fontSize: 12,
-                padding: '8px 12px',
-                borderRadius: 8,
-                background: 'var(--sage-bg)',
-                border: '1px solid var(--sage-border)',
-                color: 'var(--text-primary)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <Clock3 size={14} style={{ flexShrink: 0, color: 'var(--sage-text)' }} />
-              <span>
+            <div className={styles.schedulePreview}>
+              <Clock3 size={14} className={styles.schedulePreviewIcon} />
+              <span className={styles.schedulePreviewText}>
                 <strong>Next delivery estimate:</strong> {preview.remainingText} (at {addPostingTime} in {addTimezone})
               </span>
             </div>
           );
         })()}
-        <button className="v-pill-btn v-pill-btn-primary" type="submit" disabled={isUploading} style={{ minHeight: 44, padding: '12px 22px', display: 'inline-flex', justifyContent: 'center', alignItems: 'center', gap: 8, cursor: isUploading ? 'wait' : 'pointer' }}>
-          <FileUp size={17} /> {isUploading ? 'Saving PDF…' : 'Queue daily Telegram delivery'}
-        </button>
+        <div className={styles.formActions}>
+          <button
+            className={`v-pill-btn v-pill-btn-primary ${styles.submitBookButton}`}
+            type="submit"
+            disabled={isUploading}
+            style={{ cursor: isUploading ? 'wait' : 'pointer' }}
+          >
+            <FileUp size={17} /> {isUploading ? 'Saving PDF…' : 'Queue daily Telegram delivery'}
+          </button>
+        </div>
         </form>
       </section>
 

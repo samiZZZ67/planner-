@@ -210,12 +210,23 @@ describe('AddTaskScreen & BookPlannerScreen UI contracts', () => {
     expect(tsxSource).not.toMatch(/>\s*Edit\s*<\/button>/);
     expect(tsxSource).toContain('styles.bookDisclosure');
     expect(tsxSource).toContain('styles.addBookToggle');
+    expect(tsxSource).toContain('styles.formGridTwo');
+    expect(tsxSource).toContain('styles.bookInput');
 
     const cssSource = fs.readFileSync(
       path.join(process.cwd(), 'src/components/Books/BookPlannerScreen.module.css'),
       'utf8'
     );
-    expect(cssSource).toMatch(/\.addBookToggle\s*\{[\s\S]*?padding:\s*10px\s+18px/);
+    expect(cssSource).toMatch(/\.addBookToggle\s*\{[\s\S]*?padding:\s*10px\s+20px/);
+    expect(cssSource).toMatch(/\.addBookHeader\s*\{[\s\S]*?padding:\s*20px\s+24px/);
+    expect(cssSource).toMatch(/\.addBookForm\s*\{[\s\S]*?padding:\s*22px\s+24px\s+26px/);
+    expect(cssSource).toMatch(/\.formGridTwo[\s\S]*?minmax\(0,\s*1fr\)/);
+
+    const nextConfigSource = fs.readFileSync(
+      path.join(process.cwd(), 'next.config.ts'),
+      'utf8'
+    );
+    expect(nextConfigSource).toContain('\\.module\\.css$');
   });
 
   it('uses functional state updater in AddTaskScreen so polling does not reset category to Entertainment', () => {
