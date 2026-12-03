@@ -60,7 +60,7 @@ import { FormattedMessage } from '@/components/Chat/FormattedMessage';
 
 
 import { TelegramQuickSend } from './TelegramQuickSend';
-import { apiFetch, getApiUrl, WEB_CLIENT_HEADER, WEB_CLIENT_KEY } from '@/lib/api/apiClient';
+import { apiFetch, getApiUrl, getStoredSessionToken, WEB_CLIENT_HEADER, WEB_CLIENT_KEY } from '@/lib/api/apiClient';
 import {
   WakeWordManager,
   type VoiceAssistantLifecycleState,
@@ -201,7 +201,7 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
     }
     if (!headers.has('Authorization') && typeof window !== 'undefined') {
       try {
-        const token = sessionStorage.getItem('np_session_token');
+        const token = getStoredSessionToken();
         if (token) headers.set('Authorization', `Bearer ${token}`);
       } catch {
         // Ignore blocked WebView storage.
@@ -665,7 +665,7 @@ export function FreeLLMAssistant({
     try {
       const settingsHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       try {
-        const sessionToken = sessionStorage.getItem('np_session_token');
+        const sessionToken = getStoredSessionToken();
         if (sessionToken) settingsHeaders.Authorization = `Bearer ${sessionToken}`;
       } catch {
         // The same-origin session cookie is still sent when browser storage is unavailable.
@@ -1787,7 +1787,7 @@ export function FreeLLMAssistant({
     try {
       const chatHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       try {
-        const sessionToken = sessionStorage.getItem('np_session_token');
+        const sessionToken = getStoredSessionToken();
         if (sessionToken) chatHeaders.Authorization = `Bearer ${sessionToken}`;
       } catch {
         // The same-origin session cookie remains available when browser storage is restricted.

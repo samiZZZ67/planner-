@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Script from 'next/script';
 import { AlertTriangle, LoaderCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { AIChatPanel } from '@/components/Chat/AIChatPanel';
-import { getApiUrl, WEB_CLIENT_HEADER, WEB_CLIENT_KEY } from '@/lib/api/apiClient';
+import { getApiUrl, storeSessionToken, WEB_CLIENT_HEADER, WEB_CLIENT_KEY } from '@/lib/api/apiClient';
 
 interface TelegramWebApp {
   initData: string;
@@ -95,7 +95,7 @@ export function TelegramMiniAppClient() {
       }
 
       try {
-        sessionStorage.setItem('np_session_token', result.token);
+        storeSessionToken(result.token);
       } catch {
         // The secure same-origin cookie remains available when WebView storage is restricted.
       }

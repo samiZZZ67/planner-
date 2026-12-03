@@ -17,6 +17,7 @@ import {
 import { db, mergeDayUpdate, enqueueSyncOperation } from '@/lib/db';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { syncEngine } from '@/lib/sync/syncEngine';
+import { getStoredSessionToken } from '@/lib/api/apiClient';
 import { deduplicateConflictMarkers } from '@/lib/sync/syncLogic';
 import { compressImage } from '@/lib/utils/image';
 import { CameraCaptureModal } from '@/components/Common/CameraCaptureModal';
@@ -393,7 +394,7 @@ export function DiaryScreen({ currentDate, onChangeDate, isPhone, onOpenLogin }:
       setEntry(nextDraft);
 
       const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-      const hasSession = typeof window !== 'undefined' && Boolean(sessionStorage.getItem('np_session_token'));
+      const hasSession = typeof window !== 'undefined' && Boolean(getStoredSessionToken());
 
       // Persist immediately in IndexedDB, and upload immediately if online & authenticated
       await persistEntry(currentDate, nextDraft, isOnline && hasSession, versionRef.current);

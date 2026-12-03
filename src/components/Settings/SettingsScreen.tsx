@@ -17,6 +17,11 @@ import {
   Printer, StickyNote, NotebookPen, LoaderCircle
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
+import {
+  getStoredSessionToken,
+  hasOfflinePasswordVerifierSync,
+  loadOfflinePasswordVerifier,
+} from '@/lib/auth/offlineAuth';
 import { withActionFeedback } from '@/lib/utils/actionFeedback';
 import { BriefSchedulingModal } from '../Telegram/BriefSchedulingModal';
 import {
@@ -55,10 +60,16 @@ export function SettingsScreen({
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
   const [calendarMode, setCalendarMode] = useState<'ethiopian' | 'gregorian'>('ethiopian');
   const [nowDate, setNowDate] = useState(() => new Date());
+  const [offlinePwdReady, setOfflinePwdReady] = useState(() => hasOfflinePasswordVerifierSync());
+  const [hasSavedSessionToken, setHasSavedSessionToken] = useState(() => Boolean(getStoredSessionToken()));
 
   useEffect(() => {
     const saved = (localStorage.getItem('np_calendar_mode') as 'ethiopian' | 'gregorian') || 'ethiopian';
     setCalendarMode(saved);
+    setHasSavedSessionToken(Boolean(getStoredSessionToken()));
+    void loadOfflinePasswordVerifier().then(verifier => {
+      setOfflinePwdReady(Boolean(verifier));
+    });
 
     const refreshArchiveCounts = async () => {
       try {
@@ -471,6 +482,26 @@ export function SettingsScreen({
         <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           Sam'Space stores everything on your device first in IndexedDB, and automatically synchronizes with your Neon Postgres cloud database when online.
         </p>
+
+        <div
+          style={{
+            padding: '10px 14px',
+            borderRadius: 12,
+            background: 'var(--sage-bg)',
+            border: '1px solid var(--sage-border)',
+            fontSize: 12,
+            color: 'var(--text-secondary)',
+            lineHeight: 1.55,
+          }}
+        >
+          <div>
+            <strong>Session lock:</strong> Auto-locks after 5 hours idle while keeping your cloud sync session saved.
+          </div>
+          <div>
+            <strong>Saved cloud session:</strong> {hasSavedSessionToken ? 'Saved on this device' : 'Not signed in'} ·{' '}
+            <strong>Offline password unlock:</strong> {offlinePwdReady ? 'Synced on this device' : 'Unlock online once to sync'}
+          </div>
+        </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {onOpenLogin && (

@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { Lock, Shield, Eye, EyeOff } from 'lucide-react';
 import { syncEngine } from '@/lib/sync/syncEngine';
 import { apiFetch, storeSessionToken } from '@/lib/api/apiClient';
+import { recordSessionActivity, syncOfflinePasswordVerifier } from '@/lib/auth/offlineAuth';
+import { refreshSocketAuthorization } from '@/lib/sync/socketClient';
 
 interface LoginModalProps {
   isOpen?: boolean;
@@ -32,7 +34,10 @@ export function LoginModal({ isOpen = true, onClose }: LoginModalProps) {
         if (data.token) {
           storeSessionToken(data.token);
         }
-        syncEngine.triggerSync();
+        recordSessionActivity();
+        await syncOfflinePasswordVerifier(password.trim() || password);
+        refreshSocketAuthorization();
+        void syncEngine.triggerSync();
         onClose();
       } else {
         setError(data.error || `Failed (${res.status})`);

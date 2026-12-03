@@ -4,38 +4,26 @@
  * and Bearer authentication so the website can communicate with the app backend.
  */
 
+import {
+  SESSION_TOKEN_KEY,
+  clearStoredSessionToken,
+  getStoredSessionToken,
+  storeSessionToken,
+} from '@/lib/auth/offlineAuth';
+
 function cleanBaseUrl(raw: string): string {
   return raw.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '');
 }
 
 export const WEB_CLIENT_HEADER = 'x-samsspace-client';
 export const WEB_CLIENT_KEY = (process.env.NEXT_PUBLIC_WEB_CLIENT_KEY || 'samsspace-web-only').trim();
-export const SESSION_TOKEN_KEY = 'np_session_token';
 
-export function getStoredSessionToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    // Remove bearer tokens left by versions that persisted them in localStorage.
-    localStorage.removeItem(SESSION_TOKEN_KEY);
-  } catch { /* Storage may be restricted. */ }
-  try { return sessionStorage.getItem(SESSION_TOKEN_KEY); } catch { return null; }
-}
-
-export function storeSessionToken(token: string): void {
-  if (typeof window === 'undefined') return;
-  try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch { /* Storage may be restricted. */ }
-  try {
-    sessionStorage.setItem(SESSION_TOKEN_KEY, token);
-  } catch {
-    // Same-origin requests can still use the HttpOnly session cookie.
-  }
-}
-
-export function clearStoredSessionToken(): void {
-  if (typeof window === 'undefined') return;
-  try { sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch { /* Ignore storage restrictions. */ }
-  try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch { /* Ignore storage restrictions. */ }
-}
+export {
+  SESSION_TOKEN_KEY,
+  getStoredSessionToken,
+  storeSessionToken,
+  clearStoredSessionToken,
+};
 
 export function getApiUrl(path: string): string {
   let base = cleanBaseUrl(process.env.NEXT_PUBLIC_API_URL || '');

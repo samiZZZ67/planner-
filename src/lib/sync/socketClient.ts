@@ -28,13 +28,21 @@ export function getSocket(): Socket | null {
   }
 
   try {
+    const shouldAutoConnect =
+      (typeof navigator === 'undefined' || navigator.onLine) && Boolean(getStoredSessionToken());
     socketInstance = io(serverUrl, {
       transports: ['websocket', 'polling'],
-      autoConnect: true,
+      autoConnect: shouldAutoConnect,
       withCredentials: !isCrossOrigin,
       auth: { client: WEB_CLIENT_KEY, token: getStoredSessionToken() },
       reconnectionAttempts: 10,
       reconnectionDelay: 2000,
+    });
+
+    socketInstance.io.on('reconnect_attempt', () => {
+      if (socketInstance) {
+        socketInstance.auth = { client: WEB_CLIENT_KEY, token: getStoredSessionToken() };
+      }
     });
 
     socketInstance.on('connect', () => {
@@ -55,6 +63,7 @@ export function refreshSocketAuthorization(): void {
   const socket = getSocket();
   if (!socket) return;
   socket.auth = { client: WEB_CLIENT_KEY, token: getStoredSessionToken() };
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   if (!socket.connected) socket.connect();
 }
 

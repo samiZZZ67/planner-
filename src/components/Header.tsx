@@ -63,6 +63,24 @@ function SyncBadge({
     );
   }
 
+  if (sync.status === 'offline') {
+    const queuedLabel = sync.unsyncedCount > 0 ? `Offline · ${sync.unsyncedCount} queued` : 'Offline';
+    return (
+      <div
+        className="v-pill-btn"
+        style={{ padding: '5px 11px', fontSize: 11, minHeight: 32, color: 'var(--text-muted)', gap: 4 }}
+        title={
+          sync.unsyncedCount > 0
+            ? `${sync.unsyncedCount} change${sync.unsyncedCount === 1 ? '' : 's'} saved on this device — will sync automatically when online`
+            : "You're offline — data saved locally"
+        }
+      >
+        <WifiOff size={11} />
+        {queuedLabel}
+      </div>
+    );
+  }
+
   if (sync.warningIfStale || sync.errorMessage) {
     return (
       <div style={{ display: 'flex', gap: 6 }}>
@@ -88,19 +106,6 @@ function SyncBadge({
           <Save size={11} />
           Retry
         </button>
-      </div>
-    );
-  }
-
-  if (sync.status === 'offline') {
-    return (
-      <div
-        className="v-pill-btn"
-        style={{ padding: '5px 11px', fontSize: 11, minHeight: 32, color: 'var(--text-muted)', gap: 4 }}
-        title="You're offline — data saved locally"
-      >
-        <WifiOff size={11} />
-        Offline
       </div>
     );
   }

@@ -100,11 +100,31 @@ class SyncEngine {
     // Listen to network changes
     window.addEventListener('online', () => {
       this.retryCount = 0;
+      refreshSocketAuthorization();
       this.triggerSync();
     });
 
     window.addEventListener('offline', () => {
-      this.updateState({ status: 'offline' });
+      if (this.debounceTimer) {
+        clearTimeout(this.debounceTimer);
+        this.debounceTimer = null;
+      }
+      if (this.countdownInterval) {
+        clearInterval(this.countdownInterval);
+        this.countdownInterval = null;
+      }
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
+      this.syncCountdown = 0;
+      this.updateState({
+        status: 'offline',
+        secondsUntilSync: 0,
+        errorMessage: null,
+        warningIfStale: false,
+      });
+      void this.refreshUnsyncedCount();
     });
 
     // Real-time synchronization via Socket.IO across Phone and PC
@@ -213,13 +233,19 @@ class SyncEngine {
       }
 
       this.checkStaleChanges();
+      const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+      const nextStatus: SyncStatus = !online
+        ? 'offline'
+        : count > 0 && this.state.status !== 'syncing'
+        ? 'changes_waiting'
+        : count === 0 && (this.state.status === 'offline' || this.state.status === 'changes_waiting')
+        ? 'all_saved'
+        : this.state.status;
+
       this.updateState({
         unsyncedCount: count,
-        status: !navigator.onLine
-          ? 'offline'
-          : count > 0 && this.state.status !== 'syncing'
-          ? 'changes_waiting'
-          : this.state.status,
+        status: nextStatus,
+        ...(online ? {} : { errorMessage: null, warningIfStale: false }),
       });
 
       return count;
@@ -243,10 +269,23 @@ class SyncEngine {
   }
 
   public notifyLocalMutation() {
-    this.refreshUnsyncedCount();
+    void this.refreshUnsyncedCount();
 
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     if (this.countdownInterval) clearInterval(this.countdownInterval);
+    this.debounceTimer = null;
+    this.countdownInterval = null;
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.syncCountdown = 0;
+      this.updateState({
+        status: 'offline',
+        secondsUntilSync: 0,
+        errorMessage: null,
+        warningIfStale: false,
+      });
+      return;
+    }
 
     this.syncCountdown = 120;
     this.updateState({
@@ -255,6 +294,20 @@ class SyncEngine {
     });
 
     this.countdownInterval = setInterval(() => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (this.countdownInterval) clearInterval(this.countdownInterval);
+        this.countdownInterval = null;
+        if (this.debounceTimer) clearTimeout(this.debounceTimer);
+        this.debounceTimer = null;
+        this.syncCountdown = 0;
+        this.updateState({
+          status: 'offline',
+          secondsUntilSync: 0,
+          errorMessage: null,
+          warningIfStale: false,
+        });
+        return;
+      }
       this.syncCountdown -= 1;
       if (this.syncCountdown > 0) {
         this.updateState({
@@ -578,7 +631,6 @@ class SyncEngine {
       return;
     }
     if (typeof window === 'undefined') return;
-    refreshSocketAuthorization();
 
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
@@ -596,9 +648,12 @@ class SyncEngine {
     this.updateState({ secondsUntilSync: 0 });
 
     if (!navigator.onLine) {
-      this.updateState({ status: 'offline' });
+      await this.refreshUnsyncedCount();
+      this.updateState({ status: 'offline', errorMessage: null, warningIfStale: false });
       return;
     }
+
+    refreshSocketAuthorization();
 
     this.isSyncing = true;
     this.updateState({ status: 'syncing', errorMessage: null });
@@ -836,13 +891,23 @@ class SyncEngine {
         setTimeout(() => this.triggerSync(), 500);
       }
     } catch (err: any) {
+      const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+      await this.refreshUnsyncedCount();
+      if (isOfflineNow) {
+        this.updateState({
+          status: 'offline',
+          errorMessage: null,
+          warningIfStale: false,
+        });
+        return;
+      }
+
       this.retryCount += 1;
       const retryDelay = calculateBackoffDelay(this.retryCount);
       console.warn(`Sync failed, retrying in ${retryDelay}ms`, err);
 
-      await this.refreshUnsyncedCount();
       this.updateState({
-        status: !navigator.onLine ? 'offline' : 'error',
+        status: 'error',
         errorMessage: err.message || 'Sync failed',
       });
 

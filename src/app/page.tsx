@@ -10,7 +10,23 @@ import { useKeyboardShortcuts } from '@/lib/hooks/useKeyboardShortcuts';
 import { useTimer } from '@/lib/timer/useTimer';
 import { getTraditionalDayDate } from '@/lib/date/ethiopianTime';
 import { apiFetch } from '@/lib/api/apiClient';
-import { disconnectSocket } from '@/lib/sync/socketClient';
+import {
+  SESSION_LOCKED_KEY,
+  SESSION_LOGOUT_SIGNAL_KEY,
+  clearSavedSessionState,
+  clearStoredSessionToken,
+  getLastActivityTimestamp,
+  getStoredSessionToken,
+  hasSessionIdleExpired,
+  isOfflineSessionActive,
+  isSessionLocked,
+  markSessionLocked,
+  markSessionUnlocked,
+  recordSessionActivity,
+  resolveStartupAuthState,
+} from '@/lib/auth/offlineAuth';
+import { disconnectSocket, refreshSocketAuthorization } from '@/lib/sync/socketClient';
+import { syncEngine } from '@/lib/sync/syncEngine';
 
 /* ── Navigation (eager — tiny, needed immediately) ── */
 import { X } from 'lucide-react';
@@ -62,12 +78,6 @@ const TAB_LABELS: Record<TabType, string> = {
 
 const TABS_WITH_SCREEN_HEADING = new Set<TabType>(['diary', 'analytics', 'settings']);
 
-const SESSION_TOKEN_KEY = 'np_session_token';
-const ACTIVE_TAB_SESSION_KEY = 'np_active_tab_session';
-const LAST_ACTIVITY_KEY = 'np_session_last_activity';
-const SESSION_LOGOUT_SIGNAL_KEY = 'np_session_logout_signal';
-const SESSION_IDLE_LIMIT_MS = 60 * 60 * 1000;
-
 /* Spinner shown while a lazy chunk loads */
 function TabSpinner() {
   return (
@@ -103,27 +113,34 @@ export default function SamsSpaceApp() {
   const [returnBookId,    setReturnBookId]    = useState<string | null>(null);
   const [returnAssignId,  setReturnAssignId]  = useState<string | null>(null);
 
+  const lockAuthSession = useCallback((broadcast: boolean = true) => {
+    if (broadcast) {
+      markSessionLocked();
+    }
+    disconnectSocket();
+    setIsAuthenticated(false);
+  }, []);
+
   const clearAuthSession = useCallback((revokeSharedCredentials: boolean) => {
-    sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY);
     disconnectSocket();
     setIsAuthenticated(false);
     if (!revokeSharedCredentials) return;
 
-    const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    sessionStorage.removeItem(SESSION_TOKEN_KEY);
-    localStorage.removeItem(SESSION_TOKEN_KEY);
-    localStorage.removeItem(LAST_ACTIVITY_KEY);
-    localStorage.setItem(SESSION_LOGOUT_SIGNAL_KEY, String(Date.now()));
+    const token = getStoredSessionToken();
+    clearSavedSessionState();
     void apiFetch('/api/logout', {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     }).catch(() => undefined);
   }, []);
 
-  const beginAuthSession = useCallback(() => {
-    sessionStorage.setItem(ACTIVE_TAB_SESSION_KEY, '1');
-    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+  const beginAuthSession = useCallback((options?: { offline?: boolean }) => {
+    markSessionUnlocked({ offline: options?.offline });
     setIsAuthenticated(true);
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      refreshSocketAuthorization();
+      void syncEngine.triggerSync();
+    }
   }, []);
 
   /* ── Draggable AI Button ── */
@@ -251,41 +268,69 @@ export default function SamsSpaceApp() {
 
     /* Auth check */
     (async () => {
-      const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
-      // Discard any long-lived bearer token left in localStorage by an older release.
-      localStorage.removeItem(SESSION_TOKEN_KEY);
-      const hasActiveTabSession = sessionStorage.getItem(ACTIVE_TAB_SESSION_KEY) === '1';
-      if (!token || !hasActiveTabSession) {
-        if (!token) sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY);
-        setIsAuthenticated(false);
+      const token = getStoredSessionToken();
+      const locked = isSessionLocked();
+      const offlineActive = isOfflineSessionActive();
+      const lastActivity = getLastActivityTimestamp();
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+
+      const resolution = resolveStartupAuthState({
+        hasToken: Boolean(token),
+        locked,
+        offlineSessionActive: offlineActive,
+        lastActivityMs: lastActivity,
+        online: isOnline,
+      });
+
+      if (!resolution.authenticated) {
+        if (resolution.reason === 'idle_expired') {
+          // Preserve saved session token across the 5-hour auto-lock without revoking on server.
+          lockAuthSession(true);
+        } else {
+          setIsAuthenticated(false);
+        }
         return;
       }
 
-      const lastActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
-      if (!lastActivity || Date.now() - lastActivity >= SESSION_IDLE_LIMIT_MS) {
-        clearAuthSession(true);
+      if (!resolution.shouldVerifyOnline) {
+        recordSessionActivity();
+        setIsAuthenticated(true);
         return;
       }
 
+      const verifyController = new AbortController();
+      const verifyTimeout = window.setTimeout(() => verifyController.abort(), 4500);
       try {
-        const res = await apiFetch('/api/auth/verify', { method: 'GET' });
+        const res = await apiFetch('/api/auth/verify', {
+          method: 'GET',
+          signal: verifyController.signal,
+        });
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (data?.authenticated) {
-            localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+            recordSessionActivity();
             setIsAuthenticated(true);
             return;
           }
         }
-        clearAuthSession(true);
-      } catch {
-        const currentActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
-        if (currentActivity && Date.now() - currentActivity < SESSION_IDLE_LIMIT_MS) {
-          localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
-          setIsAuthenticated(true); // Keep an active local session available offline.
-        } else {
-          clearAuthSession(true);
+        if (res.status === 401 || res.status === 403) {
+          clearStoredSessionToken();
+          lockAuthSession(true);
+          return;
         }
+        // Transient server/proxy errors preserve the active 5-hour local session.
+        recordSessionActivity();
+        setIsAuthenticated(true);
+      } catch {
+        const currentActivity = getLastActivityTimestamp();
+        if (!hasSessionIdleExpired(currentActivity)) {
+          recordSessionActivity();
+          setIsAuthenticated(true); // Keep active local session available offline.
+        } else {
+          lockAuthSession(true);
+        }
+      } finally {
+        window.clearTimeout(verifyTimeout);
       }
     })();
 
@@ -295,27 +340,27 @@ export default function SamsSpaceApp() {
       TIMER_EVENTS.forEach(ev => window.removeEventListener(ev, handleTimer));
       window.removeEventListener('samsspace:ask-ai', handleAskAi);
     };
-  }, [clearAuthSession]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lockAuthSession]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    let lastLocalActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY)) || 0;
+    let lastLocalActivity = getLastActivityTimestamp();
     let lastPersistedActivity = lastLocalActivity;
 
     const checkSessionActivity = (recordActivity: boolean) => {
       const now = Date.now();
-      const sharedActivity = Number(localStorage.getItem(LAST_ACTIVITY_KEY)) || 0;
+      const sharedActivity = getLastActivityTimestamp();
       const latestActivity = Math.max(lastLocalActivity, sharedActivity);
-      if (!latestActivity || now - latestActivity >= SESSION_IDLE_LIMIT_MS) {
-        clearAuthSession(true);
+      if (hasSessionIdleExpired(latestActivity, now)) {
+        lockAuthSession(true);
         return;
       }
 
       if (recordActivity) lastLocalActivity = now;
       if (now - lastPersistedActivity >= 15_000 || recordActivity) {
         const activityAt = Math.max(lastLocalActivity, sharedActivity);
-        localStorage.setItem(LAST_ACTIVITY_KEY, String(activityAt));
+        recordSessionActivity(activityAt);
         lastPersistedActivity = activityAt;
       }
     };
@@ -327,8 +372,9 @@ export default function SamsSpaceApp() {
     };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === SESSION_LOGOUT_SIGNAL_KEY && event.newValue) {
-        sessionStorage.removeItem(SESSION_TOKEN_KEY);
         clearAuthSession(false);
+      } else if (event.key === SESSION_LOCKED_KEY && event.newValue === '1') {
+        lockAuthSession(false);
       }
     };
 
@@ -351,7 +397,7 @@ export default function SamsSpaceApp() {
       window.removeEventListener('storage', handleStorage);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [isAuthenticated, clearAuthSession]);
+  }, [isAuthenticated, clearAuthSession, lockAuthSession]);
 
   /* ── Navigation Helpers ── */
   const toggleSidebarPin = useCallback(() => {
@@ -485,7 +531,7 @@ export default function SamsSpaceApp() {
       {/* Header */}
       <Header
         onOpenLogin={() => setIsLoginOpen(true)}
-        onLockSession={handleLogout}
+        onLockSession={() => lockAuthSession(true)}
         isPC={isPC}
         onOpenAIChat={() => setIsAIChatOpen(true)}
         onOpenSettings={() => setCurrentTab('settings')}

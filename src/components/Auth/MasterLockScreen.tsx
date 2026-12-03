@@ -1,11 +1,16 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertTriangle, WifiOff, CheckCircle2 } from 'lucide-react';
 import { apiFetch, storeSessionToken } from '@/lib/api/apiClient';
+import {
+  loadOfflinePasswordVerifier,
+  syncOfflinePasswordVerifier,
+  verifyOfflinePassword,
+} from '@/lib/auth/offlineAuth';
 
 interface MasterLockScreenProps {
-  onUnlock: () => void;
+  onUnlock: (options?: { offline?: boolean }) => void;
 }
 
 export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
@@ -13,36 +18,97 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [offlineReady, setOfflineReady] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     // Brief delay so the mount animation has started before we focus
     const tid = setTimeout(() => inputRef.current?.focus(), 150);
-    return () => clearTimeout(tid);
+    let cancelled = false;
+    void loadOfflinePasswordVerifier().then(verifier => {
+      if (!cancelled) setOfflineReady(Boolean(verifier));
+    });
+
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(tid);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
+
+  async function tryOfflineUnlock(candidate: string, unreachableMessage?: string): Promise<boolean> {
+    const result = await verifyOfflinePassword(candidate);
+    if (result.ok) {
+      onUnlock({ offline: true });
+      return true;
+    }
+    if (result.reason === 'not_configured') {
+      setError(
+        unreachableMessage ||
+          'Offline password is not synced on this device yet. Connect online once and unlock to enable offline login.'
+      );
+    } else {
+      setError('Invalid master password.');
+      inputRef.current?.select();
+    }
+    return false;
+  }
 
   async function handleUnlock(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!password.trim() || loading) return;
+    const trimmed = password.trim();
+    if (!trimmed || loading) return;
     setLoading(true);
     setError('');
     try {
-      const res = await apiFetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: password.trim() }),
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.token) {
-        storeSessionToken(data.token);
-        onUnlock();
-      } else {
+      const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (!online) {
+        await tryOfflineUnlock(trimmed);
+        return;
+      }
+
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+      try {
+        const res = await apiFetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: trimmed }),
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.token) {
+          storeSessionToken(data.token);
+          await syncOfflinePasswordVerifier(trimmed);
+          setOfflineReady(true);
+          onUnlock({ offline: false });
+          return;
+        }
+        if (res.status >= 500) {
+          await tryOfflineUnlock(
+            trimmed,
+            data?.error || 'Server temporarily unavailable and no offline password is synced on this device.'
+          );
+          return;
+        }
         setError(data?.error || 'Invalid master password.');
         inputRef.current?.select();
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        await tryOfflineUnlock(
+          trimmed,
+          offlineReady ? msg : 'Unable to reach server and offline password is not synced yet. Try again when online.'
+        );
+      } finally {
+        window.clearTimeout(timeoutId);
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg || 'Connection error. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -114,11 +180,47 @@ export function MasterLockScreen({ onUnlock }: MasterLockScreenProps) {
         <p
           style={{
             fontSize: 13, color: 'var(--text-muted)', textAlign: 'center',
-            margin: '0 0 28px', maxWidth: '28ch', lineHeight: 1.5,
+            margin: '0 0 12px', maxWidth: '28ch', lineHeight: 1.5,
           }}
         >
           Protected workspace · Enter your master password
         </p>
+
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '5px 12px',
+            borderRadius: 999,
+            marginBottom: 20,
+            fontSize: 11.5,
+            fontWeight: 600,
+            background: 'var(--sage-bg)',
+            border: '1px solid var(--sage-border)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          {!isOnline ? (
+            <>
+              <WifiOff size={12} style={{ color: 'var(--sage-text)', flexShrink: 0 }} />
+              <span>
+                {offlineReady
+                  ? 'Offline mode · Synced password unlock ready'
+                  : 'Offline mode · Unlock online once to sync password'}
+              </span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 size={12} style={{ color: 'var(--sage-text)', flexShrink: 0 }} />
+              <span>
+                {offlineReady
+                  ? 'Offline password synced · 5h saved session'
+                  : 'Online unlock will sync offline password'}
+              </span>
+            </>
+          )}
+        </div>
 
         {/* Error */}
         {error && (
