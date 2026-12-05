@@ -186,12 +186,13 @@ async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
             FROM jsonb_array_elements(${serialized}::jsonb) AS item
             ON CONFLICT (book_id, pdf_page) DO NOTHING`;
         }
-        // Migrate existing PDF files from local disk to permanent Neon DB storage
+        // Migrate small existing PDF files from local disk to permanent Neon DB storage
         const diskPdfPath = path.join(getBooksStorageDir(), record.storedFilename);
         if (fs.existsSync(diskPdfPath)) {
           try {
-            const diskBytes = fs.readFileSync(diskPdfPath);
-            if (diskBytes.length > 0) {
+            const diskStats = fs.statSync(diskPdfPath);
+            if (diskStats.size > 0 && diskStats.size <= 8 * 1024 * 1024) {
+              const diskBytes = fs.readFileSync(diskPdfPath);
               const b64 = diskBytes.toString('base64');
               await sql`INSERT INTO book_files (book_id, filename, data, size, updated_at)
                 VALUES (${record.id}, ${record.storedFilename}, decode(${b64}, 'base64'), ${diskBytes.length}, ${record.updatedAt || Date.now()})
@@ -663,6 +664,98 @@ export async function updateBookPageText(userId: string, bookId: string, pdfPage
   return updatedPage;
 }
 
+function writeFullBufferSync(fd: number, buf: Buffer): void {
+  let written = 0;
+  while (written < buf.length) {
+    written += fs.writeSync(fd, buf, written, buf.length - written);
+  }
+}
+
+async function withDbRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, attempt * 350));
+      }
+    }
+  }
+  throw lastError;
+}
+
+async function fetchChunksSequentiallyWithFallback(params: {
+  indices: number[];
+  fetchWholeChunk: (idx: number) => Promise<Buffer | null>;
+  fetchChunkLength: (idx: number) => Promise<number>;
+  fetchChunkSlice: (idx: number, offset: number, sliceBytes: number) => Promise<Buffer | null>;
+  missingError: (idx: number) => string;
+  onChunk: (idx: number, buf: Buffer) => void;
+}): Promise<void> {
+  const fallbackSliceBytes = 512 * 1024;
+  for (const idx of params.indices) {
+    try {
+      const whole = await withDbRetry(() => params.fetchWholeChunk(idx), 2);
+      if (!whole) {
+        throw new Error(params.missingError(idx));
+      }
+      params.onChunk(idx, whole);
+    } catch (wholeErr) {
+      const totalLen = await withDbRetry(() => params.fetchChunkLength(idx), 2).catch(() => 0);
+      if (totalLen <= 0) {
+        throw wholeErr;
+      }
+      const parts: Buffer[] = [];
+      for (let offset = 0; offset < totalLen; offset += fallbackSliceBytes) {
+        const slice = await withDbRetry(() => params.fetchChunkSlice(idx, offset, fallbackSliceBytes), 3);
+        if (!slice) {
+          throw new Error(params.missingError(idx));
+        }
+        parts.push(slice);
+      }
+      params.onChunk(idx, Buffer.concat(parts));
+    }
+  }
+}
+
+async function streamFileAtomically(
+  diskPath: string,
+  streamToFd: (writeChunk: (buf: Buffer) => void) => Promise<void>,
+): Promise<boolean> {
+  const tmpPath = `${diskPath}.${process.pid}.${Date.now()}.tmp`;
+  let fd: number | null = null;
+  let bytesWritten = 0;
+  try {
+    fd = fs.openSync(tmpPath, 'w');
+    await streamToFd(buf => {
+      if (buf.length > 0) {
+        writeFullBufferSync(fd!, buf);
+        bytesWritten += buf.length;
+      }
+    });
+    fs.closeSync(fd);
+    fd = null;
+    if (bytesWritten <= 0) {
+      fs.rmSync(tmpPath, { force: true });
+      return false;
+    }
+    fs.renameSync(tmpPath, diskPath);
+    return true;
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+    try {
+      fs.rmSync(tmpPath, { force: true });
+    } catch {}
+    throw err;
+  }
+}
+
 export async function getBookPdfPath(userId: string, id: string): Promise<string | null> {
   const record = await getBook(userId, id);
   if (!record) return null;
@@ -682,38 +775,127 @@ export async function getBookPdfPath(userId: string, id: string): Promise<string
   if (sql) {
     await ensureBookSchema(sql);
     try {
-      const rows = await sql`
-        SELECT encode(data, 'base64') AS data_base64
-        FROM book_files
-        WHERE book_id = ${id}
-        LIMIT 1
-      `;
-      if (rows.length && rows[0].data_base64) {
-        const buf = Buffer.from(rows[0].data_base64, 'base64');
-        fs.writeFileSync(diskPath, buf);
-        return diskPath;
+      // 1. Check single-row legacy table (`book_files`), falling back to 512 KB bytea slices
+      // if a legacy row exceeds Neon's 64 MiB HTTP response limit or hits a socket timeout.
+      try {
+        const rows = await withDbRetry(
+          () => sql`
+            SELECT encode(data, 'base64') AS data_base64
+            FROM book_files
+            WHERE book_id = ${id}
+            LIMIT 1
+          `,
+          2,
+        );
+        if (rows.length && rows[0].data_base64) {
+          const buf = Buffer.from(String(rows[0].data_base64), 'base64');
+          const wrote = await streamFileAtomically(diskPath, async write => {
+            write(buf);
+          });
+          if (wrote) return diskPath;
+        }
+      } catch (singleFileErr) {
+        const lenRows = await sql`
+          SELECT length(data) AS byte_len
+          FROM book_files
+          WHERE book_id = ${id}
+          LIMIT 1
+        `.catch(() => []);
+        const totalBytes = Number(lenRows[0]?.byte_len || 0);
+        if (totalBytes > 0) {
+          const sliceBytes = 512 * 1024;
+          const wrote = await streamFileAtomically(diskPath, async write => {
+            for (let offset = 0; offset < totalBytes; offset += sliceBytes) {
+              const sliceRows = await withDbRetry(
+                () => sql`
+                  SELECT encode(substr(data, ${offset + 1}, ${sliceBytes}), 'base64') AS data_base64
+                  FROM book_files
+                  WHERE book_id = ${id}
+                  LIMIT 1
+                `,
+                3,
+              );
+              if (!sliceRows[0]?.data_base64) {
+                throw new Error(`Missing book_files slice at offset ${offset} for book ${id}.`);
+              }
+              write(Buffer.from(String(sliceRows[0].data_base64), 'base64'));
+            }
+          });
+          if (wrote) return diskPath;
+        } else {
+          console.warn(`[Books] Single-file lookup warning for book ${id}:`, singleFileErr);
+        }
       }
-      const chunkRows = await sql`
-        SELECT chunk_index, encode(data, 'base64') AS data_base64
+
+      // 2. Restore chunked uploads (`book_file_chunks`) sequentially one chunk (or 512 KB slice)
+      // at a time so large PDFs never exceed Neon's 64 MiB cap or drop TLS sockets.
+      const indexRows = await sql`
+        SELECT chunk_index
         FROM book_file_chunks
         WHERE book_id = ${id}
         ORDER BY chunk_index ASC
       `;
-      if (chunkRows.length) {
-        const buffers = chunkRows
-          .filter((r: any) => Boolean(r.data_base64))
-          .map((r: any) => Buffer.from(String(r.data_base64), 'base64'));
-        if (buffers.length) {
-          fs.writeFileSync(diskPath, Buffer.concat(buffers));
-          return diskPath;
-        }
+      const chunkIndices = Array.from(
+        new Set<number>(
+          indexRows
+            .map((r: Record<string, unknown>) => Number(r.chunk_index))
+            .filter((n: number) => Number.isInteger(n) && n >= 0)
+        )
+      ).sort((a, b) => a - b);
+
+      if (chunkIndices.length) {
+        const wrote = await streamFileAtomically(diskPath, async write => {
+          await fetchChunksSequentiallyWithFallback({
+            indices: chunkIndices,
+            fetchWholeChunk: async chunkIdx => {
+              const rows = await sql`
+                SELECT chunk_index, encode(data, 'base64') AS data_base64
+                FROM book_file_chunks
+                WHERE book_id = ${id} AND chunk_index = ${chunkIdx}
+                LIMIT 1
+              `;
+              const match =
+                rows.find((r: Record<string, unknown>) => Number(r.chunk_index) === chunkIdx) ?? rows[0];
+              return match?.data_base64 ? Buffer.from(String(match.data_base64), 'base64') : null;
+            },
+            fetchChunkLength: async chunkIdx => {
+              const lenRows = await sql`
+                SELECT length(data) AS byte_len
+                FROM book_file_chunks
+                WHERE book_id = ${id} AND chunk_index = ${chunkIdx}
+                LIMIT 1
+              `;
+              return Number(lenRows[0]?.byte_len || 0);
+            },
+            fetchChunkSlice: async (chunkIdx, offset, sliceBytes) => {
+              const sliceRows = await sql`
+                SELECT encode(substr(data, ${offset + 1}, ${sliceBytes}), 'base64') AS data_base64
+                FROM book_file_chunks
+                WHERE book_id = ${id} AND chunk_index = ${chunkIdx}
+                LIMIT 1
+              `;
+              return sliceRows[0]?.data_base64
+                ? Buffer.from(String(sliceRows[0].data_base64), 'base64')
+                : null;
+            },
+            missingError: chunkIdx => `Missing chunk #${chunkIdx} in database for book ${id}.`,
+            onChunk: (_idx, buf) => write(buf),
+          });
+        });
+        if (wrote) return diskPath;
       }
     } catch (err) {
       console.error(`[Books] Error restoring PDF from database for book ${id}:`, err);
     }
   }
 
-  return fs.existsSync(diskPath) ? diskPath : null;
+  if (fs.existsSync(diskPath)) {
+    try {
+      const stats = fs.statSync(diskPath);
+      if (stats.size > 0) return diskPath;
+    } catch {}
+  }
+  return null;
 }
 
 function getBookExtractedDir(bookId: string): string {
@@ -1139,20 +1321,64 @@ export async function assembleStagedBookUpload(
   const sql = getDb();
   if (sql) {
     await ensureBookSchema(sql);
-    const rows = await sql`
-      SELECT chunk_index, encode(data, 'base64') AS data_base64
+    const indexRows = await sql`
+      SELECT chunk_index
       FROM staged_book_uploads
       WHERE upload_id = ${uploadId} AND user_id = ${userId}
       ORDER BY chunk_index ASC
     `;
-    if (rows.length !== totalChunks) {
-      throw new Error(`Upload chunks incomplete (${rows.length}/${totalChunks}). Please retry the upload.`);
+    const indices = indexRows
+      .map((r: Record<string, unknown>) => Number(r.chunk_index))
+      .filter((n: number) => Number.isInteger(n) && n >= 0)
+      .sort((a: number, b: number) => a - b);
+
+    if (indices.length !== totalChunks) {
+      throw new Error(`Upload chunks incomplete (${indices.length}/${totalChunks}). Please retry the upload.`);
     }
-    const dbParts = rows.map((row: Record<string, unknown>, idx: number) => {
-      if (Number(row.chunk_index) !== idx || !row.data_base64) {
+    for (let idx = 0; idx < totalChunks; idx += 1) {
+      if (indices[idx] !== idx) {
         throw new Error(`Missing upload chunk #${idx + 1}. Please retry the upload.`);
       }
-      return Buffer.from(String(row.data_base64), 'base64');
+    }
+
+    const dbParts: Buffer[] = new Array(totalChunks);
+    await fetchChunksSequentiallyWithFallback({
+      indices,
+      fetchWholeChunk: async idx => {
+        const rows = await sql`
+          SELECT chunk_index, encode(data, 'base64') AS data_base64
+          FROM staged_book_uploads
+          WHERE upload_id = ${uploadId} AND user_id = ${userId} AND chunk_index = ${idx}
+          LIMIT 1
+        `;
+        const match =
+          rows.find((r: Record<string, unknown>) => Number(r.chunk_index) === idx) ?? rows[0];
+        return match?.data_base64 ? Buffer.from(String(match.data_base64), 'base64') : null;
+      },
+      fetchChunkLength: async idx => {
+        const lenRows = await sql`
+          SELECT length(data) AS byte_len
+          FROM staged_book_uploads
+          WHERE upload_id = ${uploadId} AND user_id = ${userId} AND chunk_index = ${idx}
+          LIMIT 1
+        `;
+        return Number(lenRows[0]?.byte_len || 0);
+      },
+      fetchChunkSlice: async (idx, offset, sliceBytes) => {
+        const sliceRows = await sql`
+          SELECT encode(substr(data, ${offset + 1}, ${sliceBytes}), 'base64') AS data_base64
+          FROM staged_book_uploads
+          WHERE upload_id = ${uploadId} AND user_id = ${userId} AND chunk_index = ${idx}
+          LIMIT 1
+        `;
+        return sliceRows[0]?.data_base64
+          ? Buffer.from(String(sliceRows[0].data_base64), 'base64')
+          : null;
+      },
+      missingError: idx => `Missing upload chunk #${idx + 1}. Please retry the upload.`,
+      onChunk: (idx, buf) => {
+        dbParts[idx] = buf;
+      },
     });
     return new Uint8Array(Buffer.concat(dbParts));
   }

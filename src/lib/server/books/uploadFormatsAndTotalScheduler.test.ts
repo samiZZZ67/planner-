@@ -679,4 +679,160 @@ describe('Book file format detection, diverse uploads, and Total Book Scheduler'
     expect(disp).toMatch(/^[\x20-\x7E]+$/);
     expect(disp).toContain("filename*=UTF-8''");
   }, 30_000);
+
+  it('restores 52+ MB book_file_chunks and staged_book_uploads from Neon without hitting the 64 MiB HTTP 507 response cap', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'samsspace-neon-64mb-guard-'));
+    prevBookDataDir = process.env.BOOK_DATA_DIR;
+    process.env.BOOK_DATA_DIR = tempDir;
+    vi.resetModules();
+
+    const bookChunks = new Map<string, string>();
+    const stagedChunks = new Map<string, string>();
+    const booksMap = new Map<string, BookRecord>();
+    const NEON_MAX_HTTP_BYTES = 67_108_864;
+    let sliceFallbackUsed = false;
+
+    const fakeSql = Object.assign(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const q = strings.join('?');
+      let result: unknown[] = [];
+
+      if (q.includes('INSERT INTO books')) {
+        booksMap.set(String(values[0]), JSON.parse(String(values[2])));
+      } else if (q.includes('SELECT data FROM books WHERE id =')) {
+        const b = booksMap.get(String(values[0]));
+        result = b ? [{ data: b }] : [];
+      } else if (q.includes('DELETE FROM book_file_chunks')) {
+        for (const k of bookChunks.keys()) {
+          if (k.startsWith(`${String(values[0])}:`)) bookChunks.delete(k);
+        }
+      } else if (q.includes('INSERT INTO book_file_chunks')) {
+        bookChunks.set(`${String(values[0])}:${String(values[1])}`, String(values[2]));
+      } else if (q.includes('FROM book_file_chunks')) {
+        if (q.includes('length(data)')) {
+          const idx = Number(values[1]);
+          const b64 = bookChunks.get(`${String(values[0])}:${idx}`);
+          result = b64 ? [{ byte_len: Buffer.from(b64, 'base64').length }] : [];
+        } else if (q.includes('substr(data')) {
+          sliceFallbackUsed = true;
+          const offsetZeroBased = Number(values[0]) - 1;
+          const sliceLen = Number(values[1]);
+          const bookId = String(values[2]);
+          const idx = Number(values[3]);
+          const b64 = bookChunks.get(`${bookId}:${idx}`);
+          if (b64) {
+            const raw = Buffer.from(b64, 'base64');
+            result = [{ data_base64: raw.subarray(offsetZeroBased, offsetZeroBased + sliceLen).toString('base64') }];
+          }
+        } else if (q.includes('AND chunk_index =')) {
+          const idx = Number(values[1]);
+          // Simulate a dropped Neon TLS socket on chunk 0 so the 512 KB substr fallback is exercised
+          if (idx === 0) {
+            throw new Error('TypeError: terminated (UND_ERR_SOCKET)');
+          }
+          const b64 = bookChunks.get(`${String(values[0])}:${idx}`);
+          result = b64 ? [{ chunk_index: idx, data_base64: b64 }] : [];
+        } else {
+          const prefix = `${String(values[0])}:`;
+          result = Array.from(bookChunks.entries())
+            .filter(([k]) => k.startsWith(prefix))
+            .map(([k, b64]) =>
+              q.includes('encode(data')
+                ? { chunk_index: Number(k.split(':')[1]), data_base64: b64 }
+                : { chunk_index: Number(k.split(':')[1]) }
+            )
+            .sort((a, b) => a.chunk_index - b.chunk_index);
+        }
+      } else if (q.includes('INSERT INTO staged_book_uploads')) {
+        stagedChunks.set(`${String(values[0])}:${String(values[1])}:${String(values[2])}`, String(values[3]));
+      } else if (q.includes('DELETE FROM staged_book_uploads')) {
+        for (const k of stagedChunks.keys()) {
+          if (k.startsWith(`${String(values[0])}:${String(values[1])}:`)) stagedChunks.delete(k);
+        }
+      } else if (q.includes('FROM staged_book_uploads')) {
+        const prefix = `${String(values[0])}:${String(values[1])}:`;
+        if (q.includes('AND chunk_index =')) {
+          const idx = Number(values[2]);
+          const b64 = stagedChunks.get(`${prefix}${idx}`);
+          result = b64 ? [{ chunk_index: idx, data_base64: b64 }] : [];
+        } else {
+          result = Array.from(stagedChunks.entries())
+            .filter(([k]) => k.startsWith(prefix))
+            .map(([k, b64]) =>
+              q.includes('encode(data')
+                ? { chunk_index: Number(k.split(':')[2]), data_base64: b64 }
+                : { chunk_index: Number(k.split(':')[2]) }
+            )
+            .sort((a, b) => a.chunk_index - b.chunk_index);
+        }
+      }
+
+      if (JSON.stringify(result).length > NEON_MAX_HTTP_BYTES) {
+        throw new Error('NeonDbError: Server error (HTTP status 507): {"message":"response is too large (max is 67108864 bytes)"}');
+      }
+      return result;
+    }, {});
+
+    activeMockDb = fakeSql;
+    const store = await import('@/lib/server/books');
+
+    // 1. Test 52 MB book_file_chunks restoration (~71 MB base64 total > 64 MiB Neon limit)
+    const size52Mb = 52 * 1024 * 1024;
+    const bigBytes = new Uint8Array(size52Mb);
+    bigBytes.set(Buffer.from('%PDF-1.7\n', 'ascii'), 0);
+    bigBytes[size52Mb - 1] = 0x5a;
+
+    const now = Date.now();
+    await store.saveBook(
+      {
+        id: 'book-52mb-guard',
+        userId: 'owner-test',
+        title: '52MB Book',
+        author: 'Author',
+        metadata: '',
+        originalFilename: '52mb.pdf',
+        storedFilename: 'book-52mb-guard.pdf',
+        fileSize: size52Mb,
+        startPage: 1,
+        endPage: 333,
+        durationDays: 30,
+        startDate: '2026-12-06',
+        studyMinutes: 60,
+        postingTime: '08:00',
+        timezone: 'Africa/Addis_Ababa',
+        currentPage: 1,
+        status: 'draft',
+        extractionStatus: 'pending',
+        extractionMessage: '',
+        createdAt: now,
+        updatedAt: now,
+      },
+      bigBytes
+    );
+    expect(bookChunks.size).toBe(13);
+
+    await fs.rm(path.join(tempDir, 'books', 'book-52mb-guard.pdf'));
+    const restoredPath = await store.getBookPdfPath('owner-test', 'book-52mb-guard');
+    expect(restoredPath).toBeTruthy();
+    expect(sliceFallbackUsed).toBe(true);
+    const restored = await fs.readFile(restoredPath!);
+    expect(restored.length).toBe(size52Mb);
+    expect(restored.subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
+    expect(restored[size52Mb - 1]).toBe(0x5a);
+
+    // 2. Test 51 MB staged_book_uploads cross-container DB reassembly (~69 MB base64 > 64 MiB limit)
+    const stagedUploadId = 'staged_51mb_cross_container';
+    const chunkSize = 3 * 1024 * 1024;
+    const totalStagedChunks = 17;
+    for (let idx = 0; idx < totalStagedChunks; idx += 1) {
+      const part = new Uint8Array(chunkSize);
+      part[0] = idx + 1;
+      part[chunkSize - 1] = (idx + 7) & 0xff;
+      await store.saveStagedBookChunk('owner-test', stagedUploadId, idx, part);
+    }
+    await fs.rm(path.join(tempDir, 'books', '_staging'), { recursive: true, force: true });
+    const assembled = await store.assembleStagedBookUpload('owner-test', stagedUploadId, totalStagedChunks);
+    expect(assembled.length).toBe(totalStagedChunks * chunkSize);
+    expect(assembled[0]).toBe(1);
+    expect(assembled[assembled.length - 1]).toBe((16 + 7) & 0xff);
+  }, 30_000);
 });
