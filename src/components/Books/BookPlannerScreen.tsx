@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BarChart3, BookOpen, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, Minus, Plus, Send, Trash2, TriangleAlert, X } from 'lucide-react';
+import { BarChart3, BookOpen, CalendarClock, CheckCircle2, Clock3, Eye, FileText, FileUp, HelpCircle, LoaderCircle, Minus, Plus, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api/apiClient';
 import { db, enqueueSyncOperation } from '@/lib/db';
 import { syncEngine } from '@/lib/sync/syncEngine';
@@ -12,7 +12,51 @@ import { BookMarkdownModal } from './BookMarkdownModal';
 import { FormattedMessage } from '@/components/Chat/FormattedMessage';
 import { LiveBookDeliveryCountdown } from './LiveBookDeliveryCountdown';
 import { describeScheduleRemaining } from '@/lib/date/bookDeliverySchedule';
-import type { BookAssignmentRecord, BookLearningPackage, BookPageRecord, BookRecord } from '@/lib/books/types';
+import { BOOK_UPLOAD_ACCEPT } from '@/lib/books/bookFileFormats';
+import { defaultPostingTimes, type BookAssignmentRecord, type BookLearningPackage, type BookPageRecord, type BookRecord } from '@/lib/books/types';
+
+interface BookApiJsonResponse {
+  book?: BookRecord;
+  assignments?: BookAssignmentRecord[];
+  rescheduledCount?: number;
+  error?: string;
+  [key: string]: unknown;
+}
+
+async function readResponseJsonSafe(response: Response): Promise<BookApiJsonResponse | null> {
+  const raw = await response.text().catch(() => '');
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as BookApiJsonResponse;
+  } catch {
+    return null;
+  }
+}
+
+function addLocalCalendarDays(dateStr: string, offsetDays: number): string {
+  const safeBase = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : new Date().toLocaleDateString('en-CA');
+  const dt = new Date(`${safeBase}T12:00:00.000Z`);
+  dt.setUTCDate(dt.getUTCDate() + offsetDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+interface TotalSchedulerDraft {
+  title: string;
+  author: string;
+  metadata: string;
+  startPage: number;
+  endPage: number;
+  currentPage: number;
+  startDate: string;
+  durationDays: number;
+  studyMinutes: number;
+  sectionsPerDay: number;
+  postingTime: string;
+  postingTimes: string[];
+  timezone: string;
+  autoPublish: boolean;
+  repartitionRemaining: boolean;
+}
 
 interface AssignmentDetail {
   book: { id?: string; title: string; author: string };
@@ -97,6 +141,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [startPage, setStartPage] = useState(1);
+  const [endPage, setEndPage] = useState(30);
   const [currentPage, setCurrentPage] = useState(1);
   const [addPostingTime, setAddPostingTime] = useState('08:00');
   const [addTimezone, setAddTimezone] = useState('Africa/Addis_Ababa');
@@ -108,6 +153,9 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [learningPackageLoadingId, setLearningPackageLoadingId] = useState<string | null>(null);
   const [collapsedBooks, setCollapsedBooks] = useState<Set<string>>(new Set());
   const [isAddBookExpanded, setIsAddBookExpanded] = useState(false);
+  const [schedulerBookId, setSchedulerBookId] = useState<string | null>(null);
+  const [schedulerDraft, setSchedulerDraft] = useState<TotalSchedulerDraft | null>(null);
+  const [savingSchedulerBookId, setSavingSchedulerBookId] = useState<string | null>(null);
   const extractAbortRef = useRef<AbortController | null>(null);
   const planAbortRef = useRef<AbortController | null>(null);
   const [baModalBook, setBaModalBook] = useState<BookRecord | null>(null);
@@ -331,8 +379,10 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         body: JSON.stringify({ force: Boolean(options.force ?? true) }),
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Markdown extraction failed.');
+      const data = await readResponseJsonSafe(response);
+      if (!response.ok || !data?.book) {
+        throw new Error(data?.error || `Markdown extraction failed (HTTP ${response.status}).`);
+      }
 
       const currentBook = data.book as BookRecord;
       setBooks(current => current.map(item => item.id === book.id ? currentBook : item));
@@ -516,21 +566,186 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     setIsUploading(true);
     try {
       const form = new FormData(formElement);
+      const safeStart = Math.max(1, startPage);
+      const safeEnd = Math.max(safeStart, endPage);
+      const safeCurrent = Math.max(safeStart, Math.min(safeEnd, currentPage));
+      form.set('startPage', String(safeStart));
+      form.set('endPage', String(safeEnd));
+      form.set('currentPage', String(safeCurrent));
+
       const response = await apiFetch('/api/books', { method: 'POST', body: form });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not save this book.');
+      const data = await readResponseJsonSafe(response);
+      if (!response.ok || !data?.book) {
+        const statusMsg = response.status === 413
+          ? 'This file exceeds the server upload size limit (max 100 MB).'
+          : `Could not upload this file (HTTP ${response.status}).`;
+        throw new Error(data?.error || statusMsg);
+      }
       const uploadedBook = data.book as BookRecord;
       setBooks(current => [uploadedBook, ...current]);
       setCollapsedBooks(current => { const next = new Set(current); next.delete(uploadedBook.id); return next; });
-      showNotice('PDF saved. Extracting Markdown document via extract_order_pdf.py...');
+      showNotice(`Book saved (${uploadedBook.startPage}–${uploadedBook.endPage} pp.). Extracting Markdown document...`);
       formElement.reset();
       setStartPage(1);
+      setEndPage(30);
       setCurrentPage(1);
       void extractBook(uploadedBook, { openReaderOnComplete: true, force: true });
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Could not save this book.');
     } finally {
       setIsUploading(false);
+    }
+  }
+
+  function beginTotalScheduler(book: BookRecord) {
+    const sectionsCount = Math.max(1, Math.min(6, book.sectionsPerDay || 1));
+    const baseTimes = book.postingTimes && book.postingTimes.length >= sectionsCount
+      ? book.postingTimes.slice(0, sectionsCount)
+      : defaultPostingTimes(sectionsCount, book.postingTime);
+    setSchedulerBookId(book.id);
+    setSchedulerDraft({
+      title: book.title,
+      author: book.author,
+      metadata: book.metadata || '',
+      startPage: book.startPage,
+      endPage: book.endPage,
+      currentPage: book.currentPage,
+      startDate: book.startDate || new Date().toLocaleDateString('en-CA'),
+      durationDays: book.durationDays || 30,
+      studyMinutes: book.studyMinutes || 60,
+      sectionsPerDay: sectionsCount,
+      postingTime: baseTimes[0] || book.postingTime || '08:00',
+      postingTimes: baseTimes,
+      timezone: book.timezone || 'Africa/Addis_Ababa',
+      autoPublish: book.autoPublish !== false,
+      repartitionRemaining: false,
+    });
+  }
+
+  async function saveTotalBookSchedule(book: BookRecord) {
+    if (!schedulerDraft || savingSchedulerBookId) return;
+    setError('');
+    setNotice('');
+    setSavingSchedulerBookId(book.id);
+
+    const safeStartPage = Math.max(1, Math.floor(schedulerDraft.startPage || 1));
+    const safeEndPage = Math.max(safeStartPage, Math.floor(schedulerDraft.endPage || safeStartPage));
+    const safeCurrentPage = Math.max(safeStartPage, Math.min(safeEndPage + 1, Math.floor(schedulerDraft.currentPage || safeStartPage)));
+    const safeDuration = Math.max(1, Math.min(1095, Math.floor(schedulerDraft.durationDays || 1)));
+    const safeMinutes = Math.max(5, Math.min(1440, Math.floor(schedulerDraft.studyMinutes || 60)));
+    const safeSections = Math.max(1, Math.min(6, Math.floor(schedulerDraft.sectionsPerDay || 1)));
+    const safeTimes = Array.from({ length: safeSections }, (_, idx) =>
+      schedulerDraft.postingTimes[idx] || schedulerDraft.postingTime || '08:00'
+    );
+    const primaryTime = safeTimes[0] || schedulerDraft.postingTime || '08:00';
+
+    const payload = {
+      title: schedulerDraft.title.trim() || book.title,
+      author: schedulerDraft.author.trim() || book.author,
+      metadata: schedulerDraft.metadata.trim(),
+      startPage: safeStartPage,
+      endPage: safeEndPage,
+      currentPage: safeCurrentPage,
+      startDate: schedulerDraft.startDate,
+      durationDays: safeDuration,
+      studyMinutes: safeMinutes,
+      sectionsPerDay: safeSections,
+      postingTime: primaryTime,
+      postingTimes: safeTimes,
+      timezone: schedulerDraft.timezone.trim() || book.timezone || 'Africa/Addis_Ababa',
+      autoPublish: schedulerDraft.autoPublish,
+      rescheduleWholeBook: true,
+      repartitionRemaining: schedulerDraft.repartitionRemaining,
+    };
+
+    const optimisticBook: BookRecord = {
+      ...book,
+      ...payload,
+      updatedAt: Date.now(),
+    };
+
+    const existingAssignments = assignmentsByBook[book.id] || [];
+    const completedAssignments = existingAssignments.filter(a => a.status === 'completed');
+    const pendingAssignments = existingAssignments
+      .filter(a => a.status === 'draft' || a.status === 'approved')
+      .sort((a, b) => a.dayNumber - b.dayNumber || (a.sectionNumber || 1) - (b.sectionNumber || 1) || a.startPdfPage - b.startPdfPage);
+    const maxCompletedDay = completedAssignments.length ? Math.max(...completedAssignments.map(a => a.dayNumber)) : 0;
+    const shiftedPending = pendingAssignments.map((item, idx) => {
+      const dayOffset = Math.floor(idx / safeSections);
+      const sectionNumber = (idx % safeSections) + 1;
+      return {
+        ...item,
+        dayNumber: maxCompletedDay + 1 + dayOffset,
+        sectionNumber,
+        scheduledDate: addLocalCalendarDays(payload.startDate, dayOffset),
+        postingTime: safeTimes[sectionNumber - 1] || primaryTime,
+        updatedAt: Date.now(),
+      };
+    });
+    const optimisticAssignments = [...completedAssignments, ...shiftedPending].sort(
+      (a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.startPdfPage - b.startPdfPage
+    );
+
+    try {
+      await db.books.put(optimisticBook);
+      setBooks(current => current.map(item => item.id === book.id ? optimisticBook : item));
+      setBaModalBook(current => current && current.id === book.id ? optimisticBook : current);
+      if (existingAssignments.length) {
+        setAssignmentsByBook(current => ({ ...current, [book.id]: optimisticAssignments }));
+      }
+      setSchedulerBookId(null);
+
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (!isOnline) {
+        await enqueueSyncOperation('book_update', book.id, payload);
+        syncEngine.notifyLocalMutation();
+        showNotice(`Saved whole-book schedule for “${optimisticBook.title}” offline. Will sync automatically when online.`);
+        return;
+      }
+
+      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await readResponseJsonSafe(response);
+      if (!response.ok || !data?.book) {
+        if (response.status >= 500 || response.status === 0) {
+          await enqueueSyncOperation('book_update', book.id, payload);
+          syncEngine.notifyLocalMutation();
+          showNotice(`Saved “${optimisticBook.title}” locally; retrying server schedule sync automatically.`);
+          return;
+        }
+        await db.books.put(book);
+        setBooks(current => current.map(item => item.id === book.id ? book : item));
+        if (existingAssignments.length) {
+          setAssignmentsByBook(current => ({ ...current, [book.id]: existingAssignments }));
+        }
+        throw new Error(data?.error || `Could not reschedule this book (HTTP ${response.status}).`);
+      }
+
+      const updatedBookFromServer = data.book;
+      const updatedAssignmentsFromServer = Array.isArray(data.assignments) ? data.assignments : null;
+      await db.books.put(updatedBookFromServer);
+      setBooks(current => current.map(item => item.id === book.id ? updatedBookFromServer : item));
+      setBaModalBook(current => current && current.id === book.id ? updatedBookFromServer : current);
+      if (updatedAssignmentsFromServer) {
+        setAssignmentsByBook(current => ({ ...current, [book.id]: updatedAssignmentsFromServer }));
+      }
+      const countText = typeof data.rescheduledCount === 'number' && data.rescheduledCount > 0
+        ? ` Updated ${data.rescheduledCount} upcoming delivery section(s).`
+        : '';
+      showNotice(`Rescheduled whole book “${updatedBookFromServer.title}” starting ${updatedBookFromServer.startDate} at ${updatedBookFromServer.postingTime}.${countText}`);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        await enqueueSyncOperation('book_update', book.id, payload);
+        syncEngine.notifyLocalMutation();
+        showNotice(`Saved whole-book schedule for “${optimisticBook.title}” offline; syncing when reconnected.`);
+        return;
+      }
+      showError(err instanceof Error ? err.message : 'Could not reschedule this book.');
+    } finally {
+      setSavingSchedulerBookId(null);
     }
   }
 
@@ -663,8 +878,8 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           onSubmit={handleUpload}
         >
         <label className={styles.bookField}>
-          <span>PDF file</span>
-          <input name="pdf" type="file" accept="application/pdf,.pdf" required className={`${styles.bookInput} ${styles.bookFileInput}`} />
+          <span>Book file (PDF, EPUB, DOCX, TXT, MD, HTML)</span>
+          <input name="pdf" type="file" accept={BOOK_UPLOAD_ACCEPT} required className={`${styles.bookInput} ${styles.bookFileInput}`} />
         </label>
         <div className={styles.formGridTwo}>
           <label className={styles.bookField}>
@@ -683,15 +898,40 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
         <div className={styles.formGridMetrics}>
           <label className={styles.bookField}>
             <span>Starting PDF page</span>
-            <input name="startPage" type="number" min={1} value={startPage} onChange={event => { const next = Math.max(1, Number(event.target.value) || 1); setStartPage(next); if (currentPage < next) setCurrentPage(next); }} required className={styles.bookInput} />
+            <input
+              name="startPage"
+              type="number"
+              min={1}
+              value={startPage}
+              onChange={event => {
+                const next = Math.max(1, Number(event.target.value) || 1);
+                setStartPage(next);
+                if (endPage < next) setEndPage(next);
+                if (currentPage < next) setCurrentPage(next);
+              }}
+              required
+              className={styles.bookInput}
+            />
           </label>
           <label className={styles.bookField}>
             <span>Ending PDF page</span>
-            <input name="endPage" type="number" min={1} defaultValue={30} required className={styles.bookInput} />
+            <input
+              name="endPage"
+              type="number"
+              min={startPage}
+              value={endPage}
+              onChange={event => {
+                const next = Math.max(startPage, Number(event.target.value) || startPage);
+                setEndPage(next);
+                if (currentPage > next) setCurrentPage(next);
+              }}
+              required
+              className={styles.bookInput}
+            />
           </label>
           <label className={styles.bookField}>
             <span>Reading days</span>
-            <input name="durationDays" type="number" min={1} max={365} defaultValue={30} required className={styles.bookInput} />
+            <input name="durationDays" type="number" min={1} max={1095} defaultValue={30} required className={styles.bookInput} />
           </label>
           <label className={styles.bookField}>
             <span>Plan start date</span>
@@ -713,7 +953,19 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           </label>
           <label className={styles.bookField}>
             <span>Current PDF page</span>
-            <input name="currentPage" type="number" min={startPage} value={currentPage} onChange={event => setCurrentPage(Math.max(startPage, Number(event.target.value) || startPage))} required className={styles.bookInput} />
+            <input
+              name="currentPage"
+              type="number"
+              min={startPage}
+              max={endPage}
+              value={currentPage}
+              onChange={event => {
+                const next = Math.max(startPage, Math.min(endPage, Number(event.target.value) || startPage));
+                setCurrentPage(next);
+              }}
+              required
+              className={styles.bookInput}
+            />
           </label>
         </div>
         {(() => {
@@ -870,7 +1122,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
 
             {!collapsedBooks.has(book.id) && <div className={styles.bookDetails}>
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: 12 }}>
-              <span>PDF pages {book.startPage}–{book.endPage}</span><span>Current page {book.currentPage}</span><span>{book.durationDays} days</span><span><Clock3 size={13} style={{ verticalAlign: 'middle' }} /> {book.postingTime} · {book.timezone}</span><span><FileText size={13} style={{ verticalAlign: 'middle' }} /> Markdown document</span>
+              <span>Pages {book.startPage}–{book.endPage}</span><span>Current page {book.currentPage}</span><span>{book.durationDays} days · Start {book.startDate}</span><span><Clock3 size={13} style={{ verticalAlign: 'middle' }} /> {book.postingTime} · {book.timezone}</span><span><FileText size={13} style={{ verticalAlign: 'middle' }} /> Markdown document</span>
             </div>
             {book.extractionProgress && <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 12 }}>Progress: {book.extractionProgress.completedPages} / {book.extractionProgress.totalPages} pages</p>}
             <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.5 }}>{book.extractionMessage}</p>
@@ -907,7 +1159,293 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
               <button type="button" className="v-pill-btn" onClick={() => void openBookAnalytics(book, 'pages')} style={{ padding: '8px 12px', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                 <Eye size={14} /> View Markdown in BA
               </button>
+              <button
+                type="button"
+                className={`v-pill-btn${schedulerBookId === book.id ? ' v-pill-btn-primary' : ''}`}
+                onClick={() => schedulerBookId === book.id ? setSchedulerBookId(null) : beginTotalScheduler(book)}
+                style={{ padding: '8px 14px', display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 600 }}
+                aria-expanded={schedulerBookId === book.id}
+              >
+                <CalendarClock size={14} />
+                <span>{schedulerBookId === book.id ? 'Hide Total Scheduler' : 'Total Book Scheduler'}</span>
+              </button>
             </div>
+            {schedulerBookId === book.id && schedulerDraft && (
+              <section
+                aria-label="Total Book Scheduler"
+                className="v-card"
+                style={{
+                  padding: 18,
+                  borderRadius: 14,
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--sage-border)',
+                  display: 'grid',
+                  gap: 16,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <CalendarClock size={16} color="var(--sage-text)" />
+                    <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
+                      Total Book Scheduler &amp; Settings
+                    </strong>
+                  </div>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Reschedules all remaining sections &amp; Telegram jobs for this book
+                  </span>
+                </div>
+
+                <div className={styles.formGridTwo}>
+                  <label className={styles.bookField}>
+                    <span>Title</span>
+                    <input
+                      className={styles.bookInput}
+                      value={schedulerDraft.title}
+                      onChange={e => setSchedulerDraft(c => c ? { ...c, title: e.target.value } : c)}
+                    />
+                  </label>
+                  <label className={styles.bookField}>
+                    <span>Author</span>
+                    <input
+                      className={styles.bookInput}
+                      value={schedulerDraft.author}
+                      onChange={e => setSchedulerDraft(c => c ? { ...c, author: e.target.value } : c)}
+                    />
+                  </label>
+                </div>
+
+                <label className={styles.bookField}>
+                  <span>Optional metadata</span>
+                  <input
+                    className={styles.bookInput}
+                    value={schedulerDraft.metadata}
+                    onChange={e => setSchedulerDraft(c => c ? { ...c, metadata: e.target.value } : c)}
+                  />
+                </label>
+
+                <div className={styles.formGridMetrics}>
+                  <label className={styles.bookField}>
+                    <span>Plan start date</span>
+                    <input
+                      type="date"
+                      className={styles.bookInput}
+                      value={schedulerDraft.startDate}
+                      onChange={e => setSchedulerDraft(c => c ? { ...c, startDate: e.target.value } : c)}
+                    />
+                  </label>
+                  <label className={styles.bookField}>
+                    <span>Total reading days</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1095}
+                      className={styles.bookInput}
+                      value={schedulerDraft.durationDays}
+                      onChange={e => {
+                        const next = Math.max(1, Math.min(1095, Number(e.target.value) || 1));
+                        setSchedulerDraft(c => c ? { ...c, durationDays: next, repartitionRemaining: next !== book.durationDays || c.repartitionRemaining } : c);
+                      }}
+                    />
+                  </label>
+                  <label className={styles.bookField}>
+                    <span>Study minutes / day</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={1440}
+                      className={styles.bookInput}
+                      value={schedulerDraft.studyMinutes}
+                      onChange={e => setSchedulerDraft(c => c ? { ...c, studyMinutes: Math.max(5, Math.min(1440, Number(e.target.value) || 5)) } : c)}
+                    />
+                  </label>
+                  <label className={styles.bookField}>
+                    <span>Timezone</span>
+                    <input
+                      className={styles.bookInput}
+                      value={schedulerDraft.timezone}
+                      onChange={e => setSchedulerDraft(c => c ? { ...c, timezone: e.target.value } : c)}
+                    />
+                  </label>
+                </div>
+
+                <div className={styles.formGridThree}>
+                  <label className={styles.bookField}>
+                    <span>Starting PDF page</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={schedulerDraft.endPage}
+                      className={styles.bookInput}
+                      value={schedulerDraft.startPage}
+                      onChange={e => {
+                        const next = Math.max(1, Number(e.target.value) || 1);
+                        setSchedulerDraft(c => c ? {
+                          ...c,
+                          startPage: next,
+                          endPage: Math.max(next, c.endPage),
+                          currentPage: Math.max(next, c.currentPage),
+                          repartitionRemaining: next !== book.startPage || c.repartitionRemaining,
+                        } : c);
+                      }}
+                    />
+                  </label>
+                  <label className={styles.bookField}>
+                    <span>Ending PDF page</span>
+                    <input
+                      type="number"
+                      min={schedulerDraft.startPage}
+                      max={book.totalPdfPages ? Math.max(book.endPage, book.totalPdfPages) : undefined}
+                      className={styles.bookInput}
+                      value={schedulerDraft.endPage}
+                      onChange={e => {
+                        const next = Math.max(schedulerDraft.startPage, Number(e.target.value) || schedulerDraft.startPage);
+                        setSchedulerDraft(c => c ? {
+                          ...c,
+                          endPage: next,
+                          currentPage: Math.min(next + 1, c.currentPage),
+                          repartitionRemaining: next !== book.endPage || c.repartitionRemaining,
+                        } : c);
+                      }}
+                    />
+                  </label>
+                  <label className={styles.bookField}>
+                    <span>Current PDF page</span>
+                    <input
+                      type="number"
+                      min={schedulerDraft.startPage}
+                      max={schedulerDraft.endPage + 1}
+                      className={styles.bookInput}
+                      value={schedulerDraft.currentPage}
+                      onChange={e => {
+                        const next = Math.max(schedulerDraft.startPage, Math.min(schedulerDraft.endPage + 1, Number(e.target.value) || schedulerDraft.startPage));
+                        setSchedulerDraft(c => c ? { ...c, currentPage: next } : c);
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div style={{ display: 'grid', gap: 10 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                    Daily sections &amp; Telegram posting time(s)
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {[1, 2, 3, 4].map(count => (
+                      <button
+                        key={count}
+                        type="button"
+                        className={`v-pill-btn${schedulerDraft.sectionsPerDay === count ? ' v-pill-btn-primary' : ''}`}
+                        style={{ padding: '6px 14px', fontSize: 12.5 }}
+                        onClick={() => {
+                          setSchedulerDraft(c => {
+                            if (!c) return c;
+                            const nextTimes = defaultPostingTimes(count, c.postingTime);
+                            c.postingTimes.forEach((val, idx) => {
+                              if (idx < count && val) nextTimes[idx] = val;
+                            });
+                            return {
+                              ...c,
+                              sectionsPerDay: count,
+                              postingTimes: nextTimes,
+                              postingTime: nextTimes[0] || c.postingTime,
+                              repartitionRemaining: count !== (book.sectionsPerDay || 1) || c.repartitionRemaining,
+                            };
+                          });
+                        }}
+                      >
+                        {count} {count === 1 ? 'part / day' : 'parts / day'}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    {Array.from({ length: schedulerDraft.sectionsPerDay }).map((_, idx) => (
+                      <label key={idx} className={styles.bookField} style={{ minWidth: 140 }}>
+                        <span>{schedulerDraft.sectionsPerDay > 1 ? `Part ${idx + 1} time` : 'Daily posting time'}</span>
+                        <input
+                          type="time"
+                          className={styles.bookInput}
+                          value={schedulerDraft.postingTimes[idx] || schedulerDraft.postingTime}
+                          onChange={e => {
+                            const nextVal = e.target.value;
+                            setSchedulerDraft(c => {
+                              if (!c) return c;
+                              const nextTimes = [...c.postingTimes];
+                              nextTimes[idx] = nextVal;
+                              return {
+                                ...c,
+                                postingTimes: nextTimes,
+                                postingTime: idx === 0 ? nextVal : c.postingTime,
+                              };
+                            });
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={schedulerDraft.autoPublish}
+                      onChange={e => setSchedulerDraft(c => c ? { ...c, autoPublish: e.target.checked } : c)}
+                    />
+                    <span>Enable automatic daily Telegram delivery for this book</span>
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={schedulerDraft.repartitionRemaining}
+                      onChange={e => setSchedulerDraft(c => c ? { ...c, repartitionRemaining: e.target.checked } : c)}
+                    />
+                    <span>Re-partition unread pages across the updated reading days &amp; parts per day</span>
+                  </label>
+                </div>
+
+                {(() => {
+                  const preview = describeScheduleRemaining(
+                    schedulerDraft.postingTime || '08:00',
+                    schedulerDraft.startDate || null,
+                    schedulerDraft.timezone || 'Africa/Addis_Ababa'
+                  );
+                  const estimatedEndDate = addLocalCalendarDays(
+                    schedulerDraft.startDate,
+                    Math.max(0, schedulerDraft.durationDays - 1)
+                  );
+                  return (
+                    <div className={styles.schedulePreview}>
+                      <Clock3 size={14} className={styles.schedulePreviewIcon} />
+                      <span className={styles.schedulePreviewText}>
+                        <strong>Whole-book schedule:</strong> {schedulerDraft.startDate} to {estimatedEndDate} ({schedulerDraft.durationDays} day{schedulerDraft.durationDays === 1 ? '' : 's'} · {schedulerDraft.sectionsPerDay} part{schedulerDraft.sectionsPerDay === 1 ? '' : 's'}/day).{' '}
+                        <strong>Next delivery estimate:</strong> {preview.remainingText} (at {schedulerDraft.postingTime} in {schedulerDraft.timezone})
+                      </span>
+                    </div>
+                  );
+                })()}
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="v-pill-btn v-pill-btn-primary"
+                    disabled={savingSchedulerBookId === book.id}
+                    onClick={() => void saveTotalBookSchedule(book)}
+                    style={{ padding: '9px 18px', display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, cursor: savingSchedulerBookId === book.id ? 'wait' : 'pointer' }}
+                  >
+                    <Save size={14} />
+                    <span>{savingSchedulerBookId === book.id ? 'Rescheduling whole book…' : 'Reschedule Whole Book & Save'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="v-pill-btn"
+                    onClick={() => setSchedulerBookId(null)}
+                    style={{ padding: '9px 14px', display: 'inline-flex', gap: 6, alignItems: 'center' }}
+                  >
+                    <X size={14} />
+                    <span>Close</span>
+                  </button>
+                </div>
+              </section>
+            )}
             {(book.extractionStatus === 'completed' || book.extractionStatus === 'needs_review' || (assignmentsByBook[book.id] && assignmentsByBook[book.id].length > 0)) && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <button

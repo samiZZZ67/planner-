@@ -74,6 +74,25 @@ export async function replaceDraftAssignments(userId: string, bookId: string, as
   return assignments;
 }
 
+export async function replacePendingAssignments(userId: string, bookId: string, assignments: BookAssignmentRecord[]) {
+  const now = Date.now();
+  const sql = getDb();
+  if (sql) {
+    await ensureSchema(sql);
+    await sql`UPDATE book_assignments SET status = 'superseded', updated_at = ${now}
+      WHERE book_id = ${bookId} AND user_id = ${userId} AND status IN ('draft', 'approved')`;
+    for (const assignment of assignments) {
+      await sql`INSERT INTO book_assignments (id, book_id, user_id, scheduled_date, start_pdf_page, end_pdf_page, status, data, created_at, updated_at)
+        VALUES (${assignment.id}, ${bookId}, ${userId}, ${assignment.scheduledDate}, ${assignment.startPdfPage}, ${assignment.endPdfPage}, ${assignment.status}, ${JSON.stringify(assignment)}::jsonb, ${assignment.updatedAt}, ${assignment.updatedAt})`;
+    }
+  }
+  const old = readAll().map(item => item.bookId === bookId && item.userId === userId && (item.status === 'draft' || item.status === 'approved')
+    ? { ...item, status: 'superseded' as const, updatedAt: now }
+    : item);
+  writeAll([...old.filter(item => !(item.bookId === bookId && item.userId === userId && assignments.some(next => next.id === item.id))), ...assignments]);
+  return assignments;
+}
+
 export async function updateBookAssignment(assignment: BookAssignmentRecord) {
   const sql = getDb();
   if (sql) {

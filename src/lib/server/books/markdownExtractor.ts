@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { BookExtractionAsset, BookPageRecord } from '@/lib/books/types';
+import { getBookFormatForFilename } from '@/lib/books/bookFileFormats';
+import { countTextDocumentPages, extractTextDocumentToMarkdown } from './documentExtractor';
 
 const execFileAsync = promisify(execFile);
 
@@ -127,17 +129,30 @@ export async function resolvePythonCommand(): Promise<PythonCommand> {
   );
 }
 
-/** Counts total pages in a PDF using PyMuPDF inside the resolved Python environment. */
+/** Counts total pages in a PDF or supported book document format. */
 export async function countPdfPages(filePath: string): Promise<number> {
+  const format = getBookFormatForFilename(filePath);
+  if (format === 'txt' || format === 'md' || format === 'html' || format === 'docx') {
+    return countTextDocumentPages(filePath, format);
+  }
   const py = await resolvePythonCommand();
-  const script = 'import pymupdf, sys; doc = pymupdf.open(sys.argv[1]); print(len(doc)); doc.close()';
+  const script = [
+    'import pymupdf, sys',
+    'doc = pymupdf.open(sys.argv[1])',
+    'if getattr(doc, "needs_pass", False) and not doc.authenticate(""):',
+    '    doc.close()',
+    '    raise SystemExit("Password-protected PDF requires an open password.")',
+    'print(len(doc))',
+    'doc.close()',
+  ].join('\n');
   const { stdout } = await execFileAsync(py.bin, [...py.prefixArgs, '-c', script, filePath], {
     timeout: 30000,
     windowsHide: true,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
   });
   const count = Number(String(stdout || '').trim());
   if (!Number.isInteger(count) || count < 1) {
-    throw new Error(`Unable to determine page count for PDF "${path.basename(filePath)}".`);
+    throw new Error(`Unable to determine page count for "${path.basename(filePath)}".`);
   }
   return count;
 }
@@ -201,7 +216,29 @@ export async function runMarkdownPdfExtractor(
   try {
     await fs.access(options.filePath);
   } catch {
-    throw new Error(`Uploaded PDF file is missing on disk at ${options.filePath}.`);
+    throw new Error(`Uploaded book file is missing on disk at ${options.filePath}.`);
+  }
+
+  const format = getBookFormatForFilename(options.filePath);
+  if (format === 'txt' || format === 'md' || format === 'html' || format === 'docx') {
+    await options.onProgress?.({
+      completedPages: 0,
+      totalPages: Math.max(1, (options.endPage ?? 1) - (options.startPage ?? 1) + 1),
+      message: `Converting ${format.toUpperCase()} document into paginated Markdown...`,
+    });
+    const textResult = await extractTextDocumentToMarkdown({
+      bookId: options.bookId,
+      filePath: options.filePath,
+      format,
+      startPage: options.startPage,
+      endPage: options.endPage,
+    });
+    await options.onProgress?.({
+      completedPages: textResult.pages.length,
+      totalPages: textResult.pages.length,
+      message: `Converted ${textResult.pages.length} page(s) of ${format.toUpperCase()} content into Markdown.`,
+    });
+    return textResult;
   }
 
   const py = await resolvePythonCommand();
@@ -257,6 +294,7 @@ export async function runMarkdownPdfExtractor(
       maxBuffer: 20 * 1024 * 1024,
       signal: options.signal,
       windowsHide: true,
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
     });
   } catch (err: unknown) {
     const error = err as Error & { stderr?: string; stdout?: string; code?: number | string };

@@ -44,7 +44,16 @@ async function extractBook(book: BookRecord) {
   if (await isBookDeleted(book.userId, book.id)) {
     throw new Error('Book was deleted before completion.');
   }
-  const savedDoc = await saveBookMarkdownExtraction(book, {
+  const clampedStart = Math.max(1, Math.min(book.startPage, result.totalPdfPages));
+  const clampedEnd = Math.max(clampedStart, Math.min(book.endPage, result.totalPdfPages));
+  const clampedCurrent = Math.max(clampedStart, Math.min(book.currentPage, clampedEnd));
+  const clampedBook: BookRecord = {
+    ...book,
+    startPage: clampedStart,
+    endPage: clampedEnd,
+    currentPage: clampedCurrent,
+  };
+  const savedDoc = await saveBookMarkdownExtraction(clampedBook, {
     markdown: result.markdown,
     bookJson: result.bookJson,
     manifest: result.manifest,
@@ -52,7 +61,7 @@ async function extractBook(book: BookRecord) {
     pages: result.pages,
   });
   return updateBook({
-    ...book,
+    ...clampedBook,
     status: 'ready',
     extractionStatus: 'completed',
     extractionProgress: { completedPages: result.pages.length, totalPages: result.pages.length },

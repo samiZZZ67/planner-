@@ -111,6 +111,13 @@ async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
         size BIGINT NOT NULL,
         updated_at BIGINT NOT NULL
       )`;
+      await sql`CREATE TABLE IF NOT EXISTS book_file_chunks (
+        book_id VARCHAR(64) NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        chunk_index INTEGER NOT NULL,
+        data BYTEA NOT NULL,
+        updated_at BIGINT NOT NULL,
+        PRIMARY KEY(book_id, chunk_index)
+      )`;
       await sql`CREATE TABLE IF NOT EXISTS book_markdown (
         book_id VARCHAR(64) PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
         user_id VARCHAR(64) NOT NULL,
@@ -370,16 +377,43 @@ export async function saveBook(record: BookRecord, pdfBytes: Uint8Array) {
     const sql = getDb();
     if (sql) {
       await ensureBookSchema(sql);
-      const b64 = Buffer.from(pdfBytes).toString('base64');
-      await sql`
-        INSERT INTO book_files (book_id, filename, data, size, updated_at)
-        VALUES (${record.id}, ${record.storedFilename}, decode(${b64}, 'base64'), ${pdfBytes.length}, ${Date.now()})
-        ON CONFLICT (book_id) DO UPDATE SET
-          filename = EXCLUDED.filename,
-          data = EXCLUDED.data,
-          size = EXCLUDED.size,
-          updated_at = EXCLUDED.updated_at
-      `;
+      const buffer = Buffer.from(pdfBytes);
+      const singleInsertLimit = 8 * 1024 * 1024;
+      const chunkBytes = 4 * 1024 * 1024;
+      try {
+        if (buffer.length <= singleInsertLimit) {
+          const b64 = buffer.toString('base64');
+          await sql`
+            INSERT INTO book_files (book_id, filename, data, size, updated_at)
+            VALUES (${record.id}, ${record.storedFilename}, decode(${b64}, 'base64'), ${buffer.length}, ${Date.now()})
+            ON CONFLICT (book_id) DO UPDATE SET
+              filename = EXCLUDED.filename,
+              data = EXCLUDED.data,
+              size = EXCLUDED.size,
+              updated_at = EXCLUDED.updated_at
+          `;
+        } else {
+          // Store large PDFs/books in bounded 4 MB chunks to avoid Neon HTTP query payload caps
+          await sql`DELETE FROM book_file_chunks WHERE book_id = ${record.id}`;
+          await sql`DELETE FROM book_files WHERE book_id = ${record.id}`;
+          const now = Date.now();
+          let chunkIndex = 0;
+          for (let offset = 0; offset < buffer.length; offset += chunkBytes) {
+            const sliceB64 = buffer.subarray(offset, offset + chunkBytes).toString('base64');
+            await sql`
+              INSERT INTO book_file_chunks (book_id, chunk_index, data, updated_at)
+              VALUES (${record.id}, ${chunkIndex}, decode(${sliceB64}, 'base64'), ${now})
+              ON CONFLICT (book_id, chunk_index) DO UPDATE SET
+                data = EXCLUDED.data,
+                updated_at = EXCLUDED.updated_at
+            `;
+            chunkIndex += 1;
+          }
+        }
+      } catch (dbFileErr) {
+        // Disk copy and book metadata row are already persisted; log warning rather than aborting large uploads
+        console.warn(`[Books] Warning storing binary file in Postgres for book ${record.id} (disk copy preserved):`, dbFileErr);
+      }
     }
   } catch (error) {
     fs.rmSync(diskPath, { force: true });
@@ -639,6 +673,21 @@ export async function getBookPdfPath(userId: string, id: string): Promise<string
         const buf = Buffer.from(rows[0].data_base64, 'base64');
         fs.writeFileSync(diskPath, buf);
         return diskPath;
+      }
+      const chunkRows = await sql`
+        SELECT chunk_index, encode(data, 'base64') AS data_base64
+        FROM book_file_chunks
+        WHERE book_id = ${id}
+        ORDER BY chunk_index ASC
+      `;
+      if (chunkRows.length) {
+        const buffers = chunkRows
+          .filter((r: any) => Boolean(r.data_base64))
+          .map((r: any) => Buffer.from(String(r.data_base64), 'base64'));
+        if (buffers.length) {
+          fs.writeFileSync(diskPath, Buffer.concat(buffers));
+          return diskPath;
+        }
       }
     } catch (err) {
       console.error(`[Books] Error restoring PDF from database for book ${id}:`, err);
@@ -974,6 +1023,7 @@ export async function deleteBook(userId: string, id: string) {
     await ensureBookSchema(sql);
     await sql`DELETE FROM books WHERE id = ${id} AND user_id = ${userId}`;
     await sql`DELETE FROM book_files WHERE book_id = ${id}`;
+    await sql`DELETE FROM book_file_chunks WHERE book_id = ${id}`;
     await sql`DELETE FROM book_markdown WHERE book_id = ${id}`;
     await sql`DELETE FROM book_assets WHERE book_id = ${id}`;
   }

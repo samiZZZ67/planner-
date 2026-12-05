@@ -420,7 +420,7 @@ def save_raster(doc, xref, img_dir):
             return None
         if pix.alpha:
             pix = fitz.Pixmap(pix, 0)
-        if pix.colorspace.n > 3:
+        if pix.colorspace.n not in (1, 3):
             pix = fitz.Pixmap(fitz.csRGB, pix)
         if smask:
             try:
@@ -808,21 +808,33 @@ def debug_overlay(page, ordered, heads, path):
 
 
 # ----------------------------------------------------------------------------- document
-def scan_document(path, sample=60):
+def open_document(path):
     doc = fitz.open(path)
+    if getattr(doc, "needs_pass", False):
+        if not doc.authenticate(""):
+            doc.close()
+            raise RuntimeError("This PDF is password-protected. Remove the open password before uploading.")
+    return doc
+
+
+def scan_document(path, sample=60):
+    doc = open_document(path)
     n = len(doc)
     tally, sizes = Counter(), Counter()
     idx = sorted({int(i * (n - 1) / max(1, min(sample, n) - 1)) for i in range(min(sample, n))}) if n else []
     for i in idx:
-        for b in doc[i].get_text("dict", flags=TEXT_FLAGS)["blocks"]:
-            if b.get("type") != 0:
-                continue
-            for ln in b["lines"]:
-                for sp in ln["spans"]:
-                    c = len(sp["text"].strip())
-                    if c and not span_style(sp)[0]:
-                        sizes[round(sp["size"] * 2) / 2] += c
-                        tally[(family(sp["font"]), round(sp["size"] * 2) / 2)] += c
+        try:
+            for b in doc[i].get_text("dict", flags=TEXT_FLAGS)["blocks"]:
+                if b.get("type") != 0:
+                    continue
+                for ln in b["lines"]:
+                    for sp in ln["spans"]:
+                        c = len(sp["text"].strip())
+                        if c and not span_style(sp)[0]:
+                            sizes[round(sp["size"] * 2) / 2] += c
+                            tally[(family(sp["font"]), round(sp["size"] * 2) / 2)] += c
+        except Exception as exc:
+            print(f"[scan] skipping page {i + 1} text sample: {exc!r}", file=sys.stderr)
     body, hs = None, []
     if tally:
         (fam, size), _ = tally.most_common(1)[0]
@@ -830,8 +842,12 @@ def scan_document(path, sample=60):
         hs = sorted({s for s, c in sizes.items() if s >= size * 1.2 and c >= 20}, reverse=True)[:4]
     pages_of = defaultdict(set)
     for p in range(n):
-        for im in doc.get_page_images(p):
-            pages_of[im[0]].add(p)
+        try:
+            for im in doc.get_page_images(p):
+                if im and im[0]:
+                    pages_of[im[0]].add(p)
+        except Exception:
+            continue
     thr = max(8, int(0.3 * n))
     recurring = sorted(x for x, ps in pages_of.items() if len(ps) >= thr)
     meta = dict(doc.metadata or {})
@@ -842,7 +858,7 @@ def scan_document(path, sample=60):
 def worker(args):
     path, pages, cfg, info = args
     info = dict(info, recurring=set(info["recurring"]))
-    doc = fitz.open(path)
+    doc = open_document(path)
     ocr = Ocr(cfg)
     res = []
     for p in pages:
@@ -990,4 +1006,11 @@ def main():
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     main()

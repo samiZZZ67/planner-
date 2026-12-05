@@ -103,13 +103,20 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
       pages: result.pages,
     });
 
-    const newStats = await getBookPagesStats(session.userId, id, book.startPage, book.endPage);
+    const clampedStart = Math.max(1, Math.min(started.startPage, result.totalPdfPages));
+    const clampedEnd = Math.max(clampedStart, Math.min(started.endPage, result.totalPdfPages));
+    const clampedCurrent = Math.max(clampedStart, Math.min(started.currentPage, clampedEnd));
+
+    const newStats = await getBookPagesStats(session.userId, id, clampedStart, clampedEnd);
     const errorNotice = result.pagesWithErrors.length > 0
       ? ` Warnings on PDF page(s): ${result.pagesWithErrors.join(', ')}.`
       : '';
 
     const updated = await updateBook({
       ...started,
+      startPage: clampedStart,
+      endPage: clampedEnd,
+      currentPage: clampedCurrent,
       status: 'draft',
       extractionStatus: 'completed',
       totalPdfPages: result.totalPdfPages,

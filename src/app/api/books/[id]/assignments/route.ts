@@ -31,28 +31,46 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
   const postingTimes = Array.isArray(body.postingTimes) && body.postingTimes.length
     ? body.postingTimes
     : (book.postingTimes || undefined);
+  const startDate = typeof body.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.startDate.trim())
+    ? body.startDate.trim()
+    : book.startDate;
+  const durationDays = Number.isInteger(Number(body.durationDays)) && Number(body.durationDays) >= 1 && Number(body.durationDays) <= 1095
+    ? Number(body.durationDays)
+    : book.durationDays;
+  const timezone = typeof body.timezone === 'string' && body.timezone.trim()
+    ? body.timezone.trim()
+    : book.timezone;
+  const effectiveBook = {
+    ...book,
+    startDate,
+    durationDays,
+    timezone,
+    sectionsPerDay,
+    postingTimes,
+    postingTime: (postingTimes?.[0]) || book.postingTime,
+  };
 
   const existing = await listBookAssignments(session.userId, id);
   const completedAssignments = existing.filter(a => a.status === 'completed');
 
-  let startPlanningPage = book.startPage;
+  let startPlanningPage = effectiveBook.startPage;
   if (completedAssignments.length > 0) {
     const highestCompletedPage = Math.max(...completedAssignments.map(a => a.endPdfPage));
-    startPlanningPage = Math.max(book.currentPage, highestCompletedPage + 1);
-  } else if (book.currentPage > book.startPage) {
-    startPlanningPage = book.currentPage;
+    startPlanningPage = Math.max(effectiveBook.currentPage, highestCompletedPage + 1);
+  } else if (effectiveBook.currentPage > effectiveBook.startPage) {
+    startPlanningPage = effectiveBook.currentPage;
   }
 
-  if (startPlanningPage > book.endPage) {
-    return NextResponse.json({ error: `All pages up to ${book.endPage} are already completed and delivered.` }, { status: 400 });
+  if (startPlanningPage > effectiveBook.endPage) {
+    return NextResponse.json({ error: `All pages up to ${effectiveBook.endPage} are already completed and delivered.` }, { status: 400 });
   }
 
   const preferredProvider = typeof body.preferredProvider === 'string' ? body.preferredProvider.trim() : undefined;
 
   try {
-    const pages = await listBookPages(session.userId, id, book.startPage, book.endPage);
+    const pages = await listBookPages(session.userId, id, effectiveBook.startPage, effectiveBook.endPage);
     const plan = await generateConceptReadingPlan({
-      book,
+      book: effectiveBook,
       pages,
       sectionsPerDay,
       postingTimes,
@@ -62,7 +80,7 @@ export async function POST(request: Request, context: RouteContext<'/api/books/[
     });
 
     await replaceDraftAssignments(session.userId, id, plan.assignments);
-    await updateBook({ ...book, sectionsPerDay, postingTimes, status: 'draft' });
+    await updateBook({ ...effectiveBook, status: 'draft' });
     return NextResponse.json({ assignments: plan.assignments, issues: plan.issues, model: plan.model, provider: plan.provider });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Reading plan generation failed.' }, { status: 422 });

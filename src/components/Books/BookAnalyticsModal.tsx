@@ -61,7 +61,10 @@ export function BookAnalyticsModal({
 
   const planAbortRef = useRef<AbortController | null>(null);
 
-  // Flexible Plan Config
+  // Flexible & Whole-Book Plan Config
+  const [planStartDate, setPlanStartDate] = useState<string>(book.startDate);
+  const [planDurationDays, setPlanDurationDays] = useState<number>(book.durationDays || 30);
+  const [planTimezone, setPlanTimezone] = useState<string>(book.timezone || 'Africa/Addis_Ababa');
   const [sectionsPerDay, setSectionsPerDay] = useState<number>(book.sectionsPerDay || 1);
   const [postingTimes, setPostingTimes] = useState<string[]>(() => {
     return book.postingTimes && book.postingTimes.length >= (book.sectionsPerDay || 1)
@@ -69,6 +72,7 @@ export function BookAnalyticsModal({
       : defaultPostingTimes(book.sectionsPerDay || 1, book.postingTime);
   });
   const [regeneratingPlan, setRegeneratingPlan] = useState(false);
+  const [reschedulingWholeBook, setReschedulingWholeBook] = useState(false);
 
   // Assignment Editing inside BA
   const [editingAssignmentId, setEditingAssignmentId] = useState<string | null>(null);
@@ -220,6 +224,9 @@ export function BookAnalyticsModal({
     if (isOpen) {
       void loadPages();
       void loadMarkdownDocument();
+      setPlanStartDate(book.startDate);
+      setPlanDurationDays(book.durationDays || 30);
+      setPlanTimezone(book.timezone || 'Africa/Addis_Ababa');
       setSectionsPerDay(book.sectionsPerDay || 1);
       setPostingTimes(
         book.postingTimes && book.postingTimes.length >= (book.sectionsPerDay || 1)
@@ -227,7 +234,7 @@ export function BookAnalyticsModal({
           : defaultPostingTimes(book.sectionsPerDay || 1, book.postingTime)
       );
     }
-  }, [isOpen, book.id, loadPages, loadMarkdownDocument, book.sectionsPerDay, book.postingTimes, book.postingTime]);
+  }, [isOpen, book.id, loadPages, loadMarkdownDocument, book.startDate, book.durationDays, book.timezone, book.sectionsPerDay, book.postingTimes, book.postingTime]);
 
   useEffect(() => {
     return () => {
@@ -287,6 +294,37 @@ export function BookAnalyticsModal({
     return missing;
   }, [pages, book.startPage, book.endPage]);
 
+  // Reschedule Whole Book Schedule (preserving concept splits & completed deliveries)
+  const handleRescheduleWholeBookFromBA = async () => {
+    if (reschedulingWholeBook) return;
+    setReschedulingWholeBook(true);
+    setError('');
+    try {
+      const response = await apiFetch(`/api/books/${encodeURIComponent(book.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          startDate: planStartDate,
+          durationDays: planDurationDays,
+          timezone: planTimezone,
+          sectionsPerDay,
+          postingTime: postingTimes[0] || book.postingTime,
+          postingTimes,
+          rescheduleWholeBook: true,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not reschedule this book.');
+      if (data.book) onBookUpdated(data.book);
+      if (Array.isArray(data.assignments)) onAssignmentsUpdated(data.assignments);
+      showNotice(`Rescheduled whole book from ${planStartDate} (${planDurationDays} days · ${sectionsPerDay} part/day).`);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Could not reschedule whole book.');
+    } finally {
+      setReschedulingWholeBook(false);
+    }
+  };
+
   // Regenerate Flexible Plan
   const handleRegeneratePlan = async () => {
     if (regeneratingPlan) return;
@@ -304,6 +342,9 @@ export function BookAnalyticsModal({
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
+          startDate: planStartDate,
+          durationDays: planDurationDays,
+          timezone: planTimezone,
           sectionsPerDay,
           postingTimes,
           model,
@@ -1084,6 +1125,58 @@ export function BookAnalyticsModal({
                   </strong>
                 </div>
 
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+                  <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'grid', gap: 4 }}>
+                    Plan start date:
+                    <input
+                      type="date"
+                      value={planStartDate}
+                      onChange={e => setPlanStartDate(e.target.value)}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: 8,
+                        border: '1px solid var(--surface-border)',
+                        background: 'var(--surface)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12,
+                      }}
+                    />
+                  </label>
+                  <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'grid', gap: 4 }}>
+                    Total reading days:
+                    <input
+                      type="number"
+                      min={1}
+                      max={1095}
+                      value={planDurationDays}
+                      onChange={e => setPlanDurationDays(Math.max(1, Math.min(1095, Number(e.target.value) || 1)))}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: 8,
+                        border: '1px solid var(--surface-border)',
+                        background: 'var(--surface)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12,
+                      }}
+                    />
+                  </label>
+                  <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'grid', gap: 4 }}>
+                    Timezone:
+                    <input
+                      value={planTimezone}
+                      onChange={e => setPlanTimezone(e.target.value)}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: 8,
+                        border: '1px solid var(--surface-border)',
+                        background: 'var(--surface)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12,
+                      }}
+                    />
+                  </label>
+                </div>
+
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'block', marginBottom: 6 }}>
@@ -1162,7 +1255,23 @@ export function BookAnalyticsModal({
                   <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     Already delivered sections will remain untouched. Only uncompleted pages will be re-partitioned.
                   </span>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="v-pill-btn"
+                      disabled={reschedulingWholeBook}
+                      onClick={() => void handleRescheduleWholeBookFromBA()}
+                      style={{
+                        padding: '8px 14px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontWeight: 600,
+                      }}
+                    >
+                      <Calendar size={14} />
+                      <span>{reschedulingWholeBook ? 'Applying Schedule…' : 'Apply Total Schedule'}</span>
+                    </button>
                     <button
                       type="button"
                       className="v-pill-btn v-pill-btn-primary"
