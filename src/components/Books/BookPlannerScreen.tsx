@@ -135,6 +135,8 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
   const [books, setBooks] = useState<BookRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgressLabel, setUploadProgressLabel] = useState('');
+  const [selectedBookFile, setSelectedBookFile] = useState<{ name: string; size: number } | null>(null);
   const [generatingPlanBookId, setGeneratingPlanBookId] = useState<string | null>(null);
   const [loadingAssignmentsBookId, setLoadingAssignmentsBookId] = useState<string | null>(null);
   const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
@@ -564,16 +566,92 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
     setError('');
     setNotice('');
     setIsUploading(true);
+    setUploadProgressLabel('');
+
+    let createdUploadId = '';
     try {
       const form = new FormData(formElement);
+      const selected = form.get('pdf');
+      const file = selected instanceof File ? selected : null;
+      if (!file || file.size < 5) {
+        throw new Error('Choose a valid PDF or book file before uploading.');
+      }
+
       const safeStart = Math.max(1, startPage);
       const safeEnd = Math.max(safeStart, endPage);
       const safeCurrent = Math.max(safeStart, Math.min(safeEnd, currentPage));
-      form.set('startPage', String(safeStart));
-      form.set('endPage', String(safeEnd));
-      form.set('currentPage', String(safeCurrent));
+      const cleanTitle = String(form.get('title') || '').trim() || file.name.replace(/\.[^.]+$/, '').replace(/\s+/g, ' ').trim();
+      const cleanAuthor = String(form.get('author') || '').trim() || 'Unknown Author';
+      const cleanMetadata = String(form.get('metadata') || '').trim();
+      const cleanDuration = Number(form.get('durationDays') || 30);
+      const cleanStartDate = String(form.get('startDate') || new Date().toLocaleDateString('en-CA'));
+      const cleanStudyMinutes = Number(form.get('studyMinutes') || 60);
+      const cleanPostingTime = String(form.get('postingTime') || addPostingTime || '08:00');
+      const cleanTimezone = String(form.get('timezone') || addTimezone || 'Africa/Addis_Ababa');
 
-      const response = await apiFetch('/api/books', { method: 'POST', body: form });
+      let response: Response;
+      const chunkThresholdBytes = 3 * 1024 * 1024;
+      const chunkSizeBytes = 3 * 1024 * 1024;
+
+      if (file.size > chunkThresholdBytes) {
+        createdUploadId = (typeof globalThis.crypto?.randomUUID === 'function'
+          ? globalThis.crypto.randomUUID()
+          : `up_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+        ).replace(/[^A-Za-z0-9_-]/g, '');
+
+        const totalChunks = Math.ceil(file.size / chunkSizeBytes);
+        for (let idx = 0; idx < totalChunks; idx += 1) {
+          const pct = Math.round(((idx + 1) / totalChunks) * 100);
+          setUploadProgressLabel(`Uploading part ${idx + 1}/${totalChunks} (${pct}%)…`);
+          const slice = file.slice(idx * chunkSizeBytes, Math.min(file.size, (idx + 1) * chunkSizeBytes));
+          const chunkRes = await apiFetch(
+            `/api/books/upload-chunk?uploadId=${encodeURIComponent(createdUploadId)}&chunkIndex=${idx}&totalChunks=${totalChunks}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/octet-stream',
+              },
+              body: slice,
+            }
+          );
+          const chunkData = await readResponseJsonSafe(chunkRes);
+          if (!chunkRes.ok) {
+            throw new Error(chunkData?.error || `Failed uploading chunk ${idx + 1}/${totalChunks} (HTTP ${chunkRes.status}).`);
+          }
+        }
+
+        setUploadProgressLabel('Finalizing & saving book…');
+        response = await apiFetch('/api/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            stagedUploadId: createdUploadId,
+            totalChunks,
+            originalFilename: file.name,
+            mimeType: file.type,
+            title: cleanTitle,
+            author: cleanAuthor,
+            metadata: cleanMetadata,
+            startPage: safeStart,
+            endPage: safeEnd,
+            currentPage: safeCurrent,
+            durationDays: cleanDuration,
+            startDate: cleanStartDate,
+            studyMinutes: cleanStudyMinutes,
+            postingTime: cleanPostingTime,
+            timezone: cleanTimezone,
+          }),
+        });
+      } else {
+        setUploadProgressLabel('Saving book…');
+        form.set('title', cleanTitle);
+        form.set('author', cleanAuthor);
+        form.set('startPage', String(safeStart));
+        form.set('endPage', String(safeEnd));
+        form.set('currentPage', String(safeCurrent));
+        response = await apiFetch('/api/books', { method: 'POST', body: form });
+      }
+
       const data = await readResponseJsonSafe(response);
       if (!response.ok || !data?.book) {
         const statusMsg = response.status === 413
@@ -581,19 +659,25 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           : `Could not upload this file (HTTP ${response.status}).`;
         throw new Error(data?.error || statusMsg);
       }
+      createdUploadId = '';
       const uploadedBook = data.book as BookRecord;
       setBooks(current => [uploadedBook, ...current]);
       setCollapsedBooks(current => { const next = new Set(current); next.delete(uploadedBook.id); return next; });
       showNotice(`Book saved (${uploadedBook.startPage}–${uploadedBook.endPage} pp.). Extracting Markdown document...`);
       formElement.reset();
+      setSelectedBookFile(null);
       setStartPage(1);
       setEndPage(30);
       setCurrentPage(1);
       void extractBook(uploadedBook, { openReaderOnComplete: true, force: true });
     } catch (err) {
+      if (createdUploadId) {
+        void apiFetch(`/api/books/upload-chunk?uploadId=${encodeURIComponent(createdUploadId)}`, { method: 'DELETE' }).catch(() => undefined);
+      }
       showError(err instanceof Error ? err.message : 'Could not save this book.');
     } finally {
       setIsUploading(false);
+      setUploadProgressLabel('');
     }
   }
 
@@ -878,8 +962,33 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           onSubmit={handleUpload}
         >
         <label className={styles.bookField}>
-          <span>Book file (PDF, EPUB, DOCX, TXT, MD, HTML)</span>
-          <input name="pdf" type="file" accept={BOOK_UPLOAD_ACCEPT} required className={`${styles.bookInput} ${styles.bookFileInput}`} />
+          <span>Book file (PDF, EPUB, DOCX, TXT, MD, HTML · up to 100 MB)</span>
+          <input
+            name="pdf"
+            type="file"
+            accept={BOOK_UPLOAD_ACCEPT}
+            required
+            className={`${styles.bookInput} ${styles.bookFileInput}`}
+            onChange={event => {
+              const chosen = event.currentTarget.files?.[0];
+              if (!chosen) {
+                setSelectedBookFile(null);
+                return;
+              }
+              setSelectedBookFile({ name: chosen.name, size: chosen.size });
+              const formEl = event.currentTarget.form;
+              const titleInput = formEl?.elements.namedItem('title') as HTMLInputElement | null;
+              if (titleInput && !titleInput.value.trim()) {
+                titleInput.value = chosen.name.replace(/\.[^.]+$/, '').replace(/\s+/g, ' ').trim().slice(0, 240);
+              }
+            }}
+          />
+          {selectedBookFile && (
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Selected: {selectedBookFile.name} ({(selectedBookFile.size / (1024 * 1024)).toFixed(1)} MB)
+              {selectedBookFile.size > 3 * 1024 * 1024 ? ' · uses automatic chunked upload' : ''}
+            </span>
+          )}
         </label>
         <div className={styles.formGridTwo}>
           <label className={styles.bookField}>
@@ -888,7 +997,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
           </label>
           <label className={styles.bookField}>
             <span>Author</span>
-            <input name="author" required maxLength={240} className={styles.bookInput} />
+            <input name="author" maxLength={240} placeholder="Author or publisher (optional)" className={styles.bookInput} />
           </label>
         </div>
         <label className={styles.bookField}>
@@ -986,7 +1095,7 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
             disabled={isUploading}
             style={{ cursor: isUploading ? 'wait' : 'pointer' }}
           >
-            <FileUp size={17} /> {isUploading ? 'Saving PDF…' : 'Queue daily Telegram delivery'}
+            <FileUp size={17} /> {isUploading ? (uploadProgressLabel || 'Saving PDF…') : 'Queue daily Telegram delivery'}
           </button>
         </div>
         </form>

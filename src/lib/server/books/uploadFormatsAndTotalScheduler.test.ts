@@ -489,4 +489,194 @@ describe('Book file format detection, diverse uploads, and Total Book Scheduler'
     expect(tsxSource).toContain('Reschedule Whole Book & Save');
     expect(tsxSource).not.toMatch(/>\s*Edit\s*<\/button>/);
   });
+
+  it('supports chunked upload assembly and serves Ethiopic Unicode filenames safely in PDF/Markdown downloads', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'samsspace-chunk-ethiopic-'));
+    prevBookDataDir = process.env.BOOK_DATA_DIR;
+    process.env.BOOK_DATA_DIR = tempDir;
+    vi.resetModules();
+
+    const { POST: uploadChunk, DELETE: deleteUploadChunk } = await import('@/app/api/books/upload-chunk/route');
+    const { POST: uploadBook } = await import('@/app/api/books/route');
+    const { GET: getPdf } = await import('@/app/api/books/[id]/pdf/route');
+    const { assembleStagedBookUpload, saveBookMarkdownExtraction } = await import('@/lib/server/books');
+    const { GET: getMarkdown } = await import('@/app/api/books/[id]/markdown/route');
+
+    const fullMdBytes = Buffer.from('# ሕግጋተ ስልጣን\n\nchunk one text\n\nchunk two text', 'utf8');
+    const splitAt = Math.floor(fullMdBytes.length / 2);
+    const uploadId = 'upload_ethiopic_12345';
+
+    const c0Res = await uploadChunk(
+      new Request(`http://localhost/api/books/upload-chunk?uploadId=${uploadId}&chunkIndex=0&totalChunks=2`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: new Uint8Array(fullMdBytes.subarray(0, splitAt)),
+      })
+    );
+    expect(c0Res.status).toBe(200);
+
+    const c1Res = await uploadChunk(
+      new Request(`http://localhost/api/books/upload-chunk?uploadId=${uploadId}&chunkIndex=1&totalChunks=2`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: new Uint8Array(fullMdBytes.subarray(splitAt)),
+      })
+    );
+    expect(c1Res.status).toBe(200);
+
+    const finalizeRes = await uploadBook(
+      new Request('http://localhost/api/books', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stagedUploadId: uploadId,
+          totalChunks: 2,
+          originalFilename: 'ሕግጋተ ስልጣን @ETHIO_PDF_BOOKS .md',
+          mimeType: 'text/markdown',
+          title: '',
+          author: '',
+          startPage: 1,
+          endPage: 30,
+          currentPage: 1,
+          durationDays: 10,
+          startDate: '2026-12-06',
+          studyMinutes: 60,
+          postingTime: '08:00',
+          timezone: 'Africa/Addis_Ababa',
+        }),
+      })
+    );
+    expect(finalizeRes.status).toBe(201);
+    const saved = (await finalizeRes.json()).book as BookRecord;
+    expect(saved.title).toBe('ሕግጋተ ስልጣን @ETHIO_PDF_BOOKS');
+    expect(saved.author).toBe('Unknown Author');
+    expect(saved.endPage).toBe(1);
+
+    // Staged chunks must be cleaned up automatically after finalize
+    await expect(assembleStagedBookUpload('owner-test', uploadId, 2)).rejects.toThrow();
+
+    // Non-ASCII Ethiopic Content-Disposition must never contain raw non-ASCII bytes (ERR_INVALID_CHAR)
+    const pdfRes = await getPdf(
+      new Request(`http://localhost/api/books/${saved.id}/pdf?inline=true`),
+      { params: Promise.resolve({ id: saved.id }) }
+    );
+    expect(pdfRes.status).toBe(200);
+    const pdfDisposition = pdfRes.headers.get('Content-Disposition') || '';
+    expect(pdfDisposition).toMatch(/^[\x20-\x7E]+$/);
+    expect(pdfDisposition).toContain("filename*=UTF-8''");
+
+    await saveBookMarkdownExtraction(saved, {
+      markdown: '<!-- page 1 -->\n\nሕግጋተ ስልጣን',
+      bookJson: {},
+      manifest: {},
+      assets: [],
+      pages: [],
+    });
+    const mdRes = await getMarkdown(
+      new Request(`http://localhost/api/books/${saved.id}/markdown?download=true`),
+      { params: Promise.resolve({ id: saved.id }) }
+    );
+    expect(mdRes.status).toBe(200);
+    const mdDisposition = mdRes.headers.get('Content-Disposition') || '';
+    expect(mdDisposition).toMatch(/^[\x20-\x7E]+$/);
+    expect(mdDisposition).toContain("filename*=UTF-8''");
+
+    // DELETE /api/books/upload-chunk cleans up aborted staged uploads
+    const abortedUploadId = 'aborted_upload_12345';
+    const abortedChunk = await uploadChunk(
+      new Request(`http://localhost/api/books/upload-chunk?uploadId=${abortedUploadId}&chunkIndex=0&totalChunks=1`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: new Uint8Array(Buffer.from('partial upload bytes', 'utf8')),
+      })
+    );
+    expect(abortedChunk.status).toBe(200);
+
+    const delRes = await deleteUploadChunk(
+      new Request(`http://localhost/api/books/upload-chunk?uploadId=${abortedUploadId}`, { method: 'DELETE' })
+    );
+    expect(delRes.status).toBe(200);
+    await expect(assembleStagedBookUpload('owner-test', abortedUploadId, 1)).rejects.toThrow();
+  });
+
+  it('configures Next.js proxyClientMaxBodySize >= 100mb so multipart book uploads >10MB are never truncated', async () => {
+    const nextConfigSource = await fs.readFile(path.join(process.cwd(), 'next.config.ts'), 'utf8');
+    expect(nextConfigSource).toContain("proxyClientMaxBodySize: '120mb'");
+  });
+
+  it('uploads and stores the real 50.2 MB Ethiopic scanned PDF cleanly when present on disk', async () => {
+    const realPdfPath = 'C:\\Users\\yosee\\Downloads\\Telegram Desktop\\ሕግጋተ ስልጣን @ETHIO_PDF_BOOKS .pdf';
+    const exists = await fs.access(realPdfPath).then(() => true, () => false);
+    if (!exists) return;
+
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'samsspace-real-50mb-pdf-'));
+    prevBookDataDir = process.env.BOOK_DATA_DIR;
+    process.env.BOOK_DATA_DIR = tempDir;
+    vi.resetModules();
+
+    const { POST: uploadChunk } = await import('@/app/api/books/upload-chunk/route');
+    const { POST: uploadBook } = await import('@/app/api/books/route');
+    const { GET: getPdf } = await import('@/app/api/books/[id]/pdf/route');
+    const { assembleStagedBookUpload } = await import('@/lib/server/books');
+
+    const pdfBytes = await fs.readFile(realPdfPath);
+    const chunkSize = 3 * 1024 * 1024;
+    const totalChunks = Math.ceil(pdfBytes.length / chunkSize);
+    const uploadId = 'real_ethiopic_50mb_01';
+
+    for (let idx = 0; idx < totalChunks; idx += 1) {
+      const start = idx * chunkSize;
+      const end = Math.min(pdfBytes.length, start + chunkSize);
+      const chunkRes = await uploadChunk(
+        new Request(`http://localhost/api/books/upload-chunk?uploadId=${uploadId}&chunkIndex=${idx}&totalChunks=${totalChunks}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: new Uint8Array(pdfBytes.subarray(start, end)),
+        })
+      );
+      expect(chunkRes.status).toBe(200);
+    }
+
+    const finalizeRes = await uploadBook(
+      new Request('http://localhost/api/books', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stagedUploadId: uploadId,
+          totalChunks,
+          originalFilename: 'ሕግጋተ ስልጣን @ETHIO_PDF_BOOKS .pdf',
+          mimeType: 'application/pdf',
+          title: '',
+          author: '',
+          startPage: 1,
+          endPage: 30,
+          currentPage: 1,
+          durationDays: 30,
+          startDate: '2026-12-06',
+          studyMinutes: 60,
+          postingTime: '08:00',
+          timezone: 'Africa/Addis_Ababa',
+        }),
+      })
+    );
+    expect(finalizeRes.status).toBe(201);
+    const saved = (await finalizeRes.json()).book as BookRecord;
+    expect(saved.title).toBe('ሕግጋተ ስልጣን @ETHIO_PDF_BOOKS');
+    expect(saved.author).toBe('Unknown Author');
+    expect(saved.fileSize).toBe(pdfBytes.length);
+    if (saved.totalPdfPages) {
+      expect(saved.totalPdfPages).toBe(333);
+    }
+
+    await expect(assembleStagedBookUpload('owner-test', uploadId, totalChunks)).rejects.toThrow();
+
+    const pdfRes = await getPdf(
+      new Request(`http://localhost/api/books/${saved.id}/pdf?inline=true`),
+      { params: Promise.resolve({ id: saved.id }) }
+    );
+    expect(pdfRes.status).toBe(200);
+    const disp = pdfRes.headers.get('Content-Disposition') || '';
+    expect(disp).toMatch(/^[\x20-\x7E]+$/);
+    expect(disp).toContain("filename*=UTF-8''");
+  }, 30_000);
 });

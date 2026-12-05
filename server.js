@@ -366,6 +366,9 @@ io.on('connection', (socket) => {
   });
 });
 
+server.requestTimeout = 900_000;
+server.headersTimeout = 120_000;
+
 server.on('error', (err) => {
   console.error('Failed to start server:', err);
   process.exit(1);

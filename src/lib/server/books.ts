@@ -140,6 +140,14 @@ async function ensureBookSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
         user_id VARCHAR(64) NOT NULL,
         deleted_at BIGINT NOT NULL
       )`;
+      await sql`CREATE TABLE IF NOT EXISTS staged_book_uploads (
+        upload_id VARCHAR(64) NOT NULL,
+        user_id VARCHAR(64) NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        data BYTEA NOT NULL,
+        updated_at BIGINT NOT NULL,
+        PRIMARY KEY(upload_id, chunk_index)
+      )`;
       await sql`CREATE INDEX IF NOT EXISTS idx_book_tombstones_user_deleted ON book_tombstones(user_id, deleted_at DESC)`;
 
       // Sync any local deletion tombstones before replaying disk records so deleted books never resurrect.
@@ -393,21 +401,32 @@ export async function saveBook(record: BookRecord, pdfBytes: Uint8Array) {
               updated_at = EXCLUDED.updated_at
           `;
         } else {
-          // Store large PDFs/books in bounded 4 MB chunks to avoid Neon HTTP query payload caps
+          // Store large PDFs/books in bounded 4 MB chunks (up to 3 concurrent queries)
           await sql`DELETE FROM book_file_chunks WHERE book_id = ${record.id}`;
           await sql`DELETE FROM book_files WHERE book_id = ${record.id}`;
           const now = Date.now();
+          const slices: Array<{ chunkIndex: number; sliceB64: string }> = [];
           let chunkIndex = 0;
           for (let offset = 0; offset < buffer.length; offset += chunkBytes) {
-            const sliceB64 = buffer.subarray(offset, offset + chunkBytes).toString('base64');
-            await sql`
-              INSERT INTO book_file_chunks (book_id, chunk_index, data, updated_at)
-              VALUES (${record.id}, ${chunkIndex}, decode(${sliceB64}, 'base64'), ${now})
-              ON CONFLICT (book_id, chunk_index) DO UPDATE SET
-                data = EXCLUDED.data,
-                updated_at = EXCLUDED.updated_at
-            `;
+            slices.push({
+              chunkIndex,
+              sliceB64: buffer.subarray(offset, offset + chunkBytes).toString('base64'),
+            });
             chunkIndex += 1;
+          }
+          const batchSize = 3;
+          for (let i = 0; i < slices.length; i += batchSize) {
+            await Promise.all(
+              slices.slice(i, i + batchSize).map(item =>
+                sql`
+                  INSERT INTO book_file_chunks (book_id, chunk_index, data, updated_at)
+                  VALUES (${record.id}, ${item.chunkIndex}, decode(${item.sliceB64}, 'base64'), ${now})
+                  ON CONFLICT (book_id, chunk_index) DO UPDATE SET
+                    data = EXCLUDED.data,
+                    updated_at = EXCLUDED.updated_at
+                `
+              )
+            );
           }
         }
       } catch (dbFileErr) {
@@ -774,19 +793,30 @@ export async function saveBookMarkdownExtraction(
         updated_at = EXCLUDED.updated_at
     `;
 
-    await sql`DELETE FROM book_assets WHERE book_id = ${book.id}`;
-    for (const asset of extraction.assets) {
-      const safePath = normalizeBookAssetPath(asset.assetPath);
-      if (!safePath || !asset.data) continue;
-      const b64 = asset.data.toString('base64');
-      await sql`
-        INSERT INTO book_assets (book_id, user_id, asset_path, mime_type, data, updated_at)
-        VALUES (${book.id}, ${book.userId}, ${safePath}, ${asset.mimeType}, decode(${b64}, 'base64'), ${now})
-        ON CONFLICT (book_id, asset_path) DO UPDATE SET
-          mime_type = EXCLUDED.mime_type,
-          data = EXCLUDED.data,
-          updated_at = EXCLUDED.updated_at
-      `;
+    try {
+      await sql`DELETE FROM book_assets WHERE book_id = ${book.id}`;
+      const validAssets = extraction.assets
+        .map(asset => ({ asset, safePath: normalizeBookAssetPath(asset.assetPath) }))
+        .filter((item): item is { asset: BookExtractionAsset; safePath: string } => Boolean(item.safePath && item.asset.data));
+
+      const batchSize = 5;
+      for (let i = 0; i < validAssets.length; i += batchSize) {
+        await Promise.all(
+          validAssets.slice(i, i + batchSize).map(({ asset, safePath }) => {
+            const b64 = asset.data!.toString('base64');
+            return sql`
+              INSERT INTO book_assets (book_id, user_id, asset_path, mime_type, data, updated_at)
+              VALUES (${book.id}, ${book.userId}, ${safePath}, ${asset.mimeType}, decode(${b64}, 'base64'), ${now})
+              ON CONFLICT (book_id, asset_path) DO UPDATE SET
+                mime_type = EXCLUDED.mime_type,
+                data = EXCLUDED.data,
+                updated_at = EXCLUDED.updated_at
+            `;
+          })
+        );
+      }
+    } catch (assetDbErr) {
+      console.warn(`[Books] Warning persisting book assets in Postgres for book ${book.id} (disk copy preserved):`, assetDbErr);
     }
   }
 
@@ -1033,4 +1063,99 @@ export async function deleteBook(userId: string, id: string) {
   fs.rmSync(path.join(storageDir, book.storedFilename), { force: true });
   fs.rmSync(path.join(storageDir, id), { recursive: true, force: true });
   return true;
+}
+
+function getStagedUploadDir(uploadId: string): string {
+  const safeId = uploadId.replace(/[^A-Za-z0-9_-]/g, '');
+  if (!safeId) throw new Error('Invalid upload ID.');
+  return path.join(getBooksStorageDir(), '_staging', safeId);
+}
+
+export async function saveStagedBookChunk(
+  userId: string,
+  uploadId: string,
+  chunkIndex: number,
+  chunkBytes: Uint8Array,
+): Promise<void> {
+  if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 500) {
+    throw new Error('Invalid chunk index.');
+  }
+  const stagingDir = getStagedUploadDir(uploadId);
+  fs.mkdirSync(stagingDir, { recursive: true });
+  fs.writeFileSync(path.join(stagingDir, `${String(chunkIndex).padStart(5, '0')}.part`), chunkBytes);
+
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    const b64 = Buffer.from(chunkBytes).toString('base64');
+    await sql`
+      INSERT INTO staged_book_uploads (upload_id, user_id, chunk_index, data, updated_at)
+      VALUES (${uploadId}, ${userId}, ${chunkIndex}, decode(${b64}, 'base64'), ${Date.now()})
+      ON CONFLICT (upload_id, chunk_index) DO UPDATE SET
+        user_id = EXCLUDED.user_id,
+        data = EXCLUDED.data,
+        updated_at = EXCLUDED.updated_at
+    `;
+  }
+}
+
+export async function cleanupStagedBookUpload(userId: string, uploadId: string): Promise<void> {
+  try {
+    fs.rmSync(getStagedUploadDir(uploadId), { recursive: true, force: true });
+  } catch {
+    // Ignore local cleanup failures
+  }
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql).catch(() => undefined);
+    await sql`DELETE FROM staged_book_uploads WHERE upload_id = ${uploadId} AND user_id = ${userId}`.catch(() => undefined);
+  }
+}
+
+export async function assembleStagedBookUpload(
+  userId: string,
+  uploadId: string,
+  totalChunks: number,
+): Promise<Uint8Array> {
+  if (!Number.isInteger(totalChunks) || totalChunks < 1 || totalChunks > 500) {
+    throw new Error('Invalid staged chunk count.');
+  }
+
+  const stagingDir = getStagedUploadDir(uploadId);
+  const diskParts: Buffer[] = [];
+  let hasAllDiskParts = true;
+  for (let idx = 0; idx < totalChunks; idx += 1) {
+    const partPath = path.join(stagingDir, `${String(idx).padStart(5, '0')}.part`);
+    if (!fs.existsSync(partPath)) {
+      hasAllDiskParts = false;
+      break;
+    }
+    diskParts.push(fs.readFileSync(partPath));
+  }
+  if (hasAllDiskParts && diskParts.length === totalChunks) {
+    return new Uint8Array(Buffer.concat(diskParts));
+  }
+
+  const sql = getDb();
+  if (sql) {
+    await ensureBookSchema(sql);
+    const rows = await sql`
+      SELECT chunk_index, encode(data, 'base64') AS data_base64
+      FROM staged_book_uploads
+      WHERE upload_id = ${uploadId} AND user_id = ${userId}
+      ORDER BY chunk_index ASC
+    `;
+    if (rows.length !== totalChunks) {
+      throw new Error(`Upload chunks incomplete (${rows.length}/${totalChunks}). Please retry the upload.`);
+    }
+    const dbParts = rows.map((row: Record<string, unknown>, idx: number) => {
+      if (Number(row.chunk_index) !== idx || !row.data_base64) {
+        throw new Error(`Missing upload chunk #${idx + 1}. Please retry the upload.`);
+      }
+      return Buffer.from(String(row.data_base64), 'base64');
+    });
+    return new Uint8Array(Buffer.concat(dbParts));
+  }
+
+  throw new Error('Uploaded file chunks were incomplete on the server. Please retry.');
 }

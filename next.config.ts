@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['node-cron'],
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    proxyClientMaxBodySize: '120mb',
+  },
   turbopack: {
     rules: {
       "*.css": {

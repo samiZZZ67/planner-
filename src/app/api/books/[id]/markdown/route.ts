@@ -16,6 +16,12 @@ function rewriteAssetLinks(markdown: string, bookId: string): string {
   });
 }
 
+function safeAttachmentDisposition(filename: string): string {
+  const asciiFallback = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_') || 'book.md';
+  const encodedUtf8 = encodeURIComponent(filename).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
+}
+
 export async function GET(request: Request, context: RouteContext<'/api/books/[id]/markdown'>) {
   const session = await getSessionUser(request);
   if (!session) return NextResponse.json({ error: 'Sign in to read extracted Markdown.' }, { status: 401 });
@@ -45,11 +51,10 @@ export async function GET(request: Request, context: RouteContext<'/api/books/[i
       return NextResponse.json({ error: 'Markdown output has not been generated for this book yet.' }, { status: 404 });
     }
     if (download) {
-      const safeName = `${book.title.replace(/[^A-Za-z0-9._-]+/g, '_')}_p${from}-${to}.md`;
       return new Response(range.markdown, {
         headers: {
           'Content-Type': 'text/markdown; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${safeName}"`,
+          'Content-Disposition': safeAttachmentDisposition(`${book.title}_p${from}-${to}.md`),
           'Cache-Control': 'private, no-store',
         },
       });
@@ -78,11 +83,10 @@ export async function GET(request: Request, context: RouteContext<'/api/books/[i
   }
 
   if (download) {
-    const safeName = `${book.title.replace(/[^A-Za-z0-9._-]+/g, '_')}.md`;
     return new Response(doc.markdown, {
       headers: {
         'Content-Type': 'text/markdown; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${safeName}"`,
+        'Content-Disposition': safeAttachmentDisposition(`${book.title}.md`),
         'Cache-Control': 'private, no-store',
       },
     });
