@@ -1,8 +1,8 @@
 const appUrl = process.env.MOON_APP_URL?.trim().replace(/\/+$/, '');
-const cronSecret = process.env.BOOKS_CRON_SECRET?.trim();
+const cronSecret = process.env.CRON_SECRET?.trim() || process.env.BOOKS_CRON_SECRET?.trim();
 
 if (!appUrl || !cronSecret) {
-  console.error('MOON_APP_URL and BOOKS_CRON_SECRET must both be configured.');
+  console.error('MOON_APP_URL and CRON_SECRET must both be configured.');
   process.exit(1);
 }
 
@@ -53,10 +53,11 @@ try {
 
   // Do not retry this POST automatically: a network timeout can occur after
   // Telegram accepted a message, and retrying could create a duplicate.
-  const response = await fetch(`${appUrl}/api/cron/books`, {
+  const response = await fetch(`${appUrl}/api/internal/cron/tick`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${cronSecret}`,
+      'x-cron-secret': cronSecret,
       'content-type': 'application/json',
     },
     signal: AbortSignal.timeout(300_000),

@@ -10,6 +10,7 @@ import {
   upsertBookPublishJob,
 } from '../bookScheduler';
 import { generateConceptReadingPlan } from '../readingPlan';
+import { getDeliveryZonedTimestamp } from '@/lib/date/bookDeliverySchedule';
 import { normalizeTimeString } from '@/lib/date/ethiopianTime';
 import {
   defaultPostingTimes,
@@ -115,6 +116,7 @@ export async function rescheduleWholeBookAssignments(params: {
             sectionNumber,
             scheduledDate,
             postingTime,
+            scheduledDeliveryAt: getDeliveryZonedTimestamp(scheduledDate, postingTime, updatedBook.timezone || 'Africa/Addis_Ababa'),
             rationale: `Day ${dayNumber}${sectionsPerDay > 1 ? ` · Part ${sectionNumber}` : ''}: ${item.concepts[0]?.title || 'Reading'} (PDF pages ${item.startPdfPage}–${item.endPdfPage}).`,
             updatedAt: Date.now(),
           };
@@ -157,7 +159,9 @@ export async function rescheduleWholeBookAssignments(params: {
       sectionNumber,
       scheduledDate,
       postingTime,
+      scheduledDeliveryAt: getDeliveryZonedTimestamp(scheduledDate, postingTime, updatedBook.timezone || 'Africa/Addis_Ababa'),
       deliveryStatus: item.status === 'approved' ? 'scheduled' : item.deliveryStatus || 'pending',
+      deliveryState: item.status === 'approved' ? 'ready' : item.deliveryState || 'pending',
       updatedAt: now,
     };
 

@@ -8,5 +8,5 @@ services:
     envVars:
       - key: MOON_APP_URL
         sync: false
-      - key: BOOKS_CRON_SECRET
+      - key: CRON_SECRET
         sync: false

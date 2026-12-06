@@ -1,8 +1,8 @@
-import { neon } from '@neondatabase/serverless';
+import { neon, Pool } from '@neondatabase/serverless';
 import type { Section, Task, TimeLog, Day, WeeklyPlan, MonthlyPlan } from '@/types';
 import { mergeServerDayRecord } from '@/lib/sync/syncLogic';
 
-export function getDb() {
+function normalizeDatabaseUrl(): string | null {
   let databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl || databaseUrl.includes('dummy')) {
     return null;
@@ -14,7 +14,33 @@ export function getDb() {
     databaseUrl = `${databaseUrl}${sep}sslmode=require`;
   }
 
+  return databaseUrl;
+}
+
+export function getDb() {
+  const databaseUrl = normalizeDatabaseUrl();
+  if (!databaseUrl) {
+    return null;
+  }
   return neon(databaseUrl);
+}
+
+let cachedPool: Pool | null = null;
+let cachedPoolUrl = '';
+
+/**
+ * Returns a Neon Pool for explicit multi-statement transactions (such as pg_try_advisory_xact_lock).
+ */
+export function getDbPool(): Pool | null {
+  const databaseUrl = normalizeDatabaseUrl();
+  if (!databaseUrl) {
+    return null;
+  }
+  if (!cachedPool || cachedPoolUrl !== databaseUrl) {
+    cachedPool = new Pool({ connectionString: databaseUrl, max: 3 });
+    cachedPoolUrl = databaseUrl;
+  }
+  return cachedPool;
 }
 
 export async function checkDbConnection(): Promise<{ ok: boolean; message?: string }> {

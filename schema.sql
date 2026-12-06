@@ -201,44 +201,74 @@ CREATE TABLE IF NOT EXISTS book_assignments (
   start_pdf_page INTEGER NOT NULL,
   end_pdf_page INTEGER NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'draft',
+  scheduled_delivery_at BIGINT,
+  delivery_status VARCHAR(24) NOT NULL DEFAULT 'pending',
+  has_content BOOLEAN NOT NULL DEFAULT FALSE,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  next_retry_at BIGINT,
+  last_error TEXT,
+  telegram_message_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  delivered_at BIGINT,
+  delivery_uncertain BOOLEAN NOT NULL DEFAULT FALSE,
   data JSONB NOT NULL,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL
 );
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS scheduled_delivery_at BIGINT;
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(24) NOT NULL DEFAULT 'pending';
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS has_content BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS retry_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS next_retry_at BIGINT;
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS last_error TEXT;
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS telegram_message_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS delivered_at BIGINT;
+ALTER TABLE book_assignments ADD COLUMN IF NOT EXISTS delivery_uncertain BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS idx_book_assignments_owner_date ON book_assignments(user_id, book_id, scheduled_date);
+CREATE INDEX IF NOT EXISTS idx_book_assignments_delivery_queue ON book_assignments(delivery_status, scheduled_delivery_at);
+CREATE INDEX IF NOT EXISTS idx_book_assignments_retry_queue ON book_assignments(delivery_status, next_retry_at);
 
--- Telegram delivery state; unique per owner and reading assignment to prevent duplicate sends.
-CREATE TABLE IF NOT EXISTS telegram_deliveries (
-  id VARCHAR(64) PRIMARY KEY,
-  user_id VARCHAR(64) NOT NULL,
-  book_id VARCHAR(64) NOT NULL,
-  assignment_id VARCHAR(64) NOT NULL,
-  status VARCHAR(20) NOT NULL,
-  data JSONB NOT NULL,
-  created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL,
-  UNIQUE(user_id, assignment_id)
-);
-CREATE INDEX IF NOT EXISTS idx_telegram_deliveries_owner ON telegram_deliveries(user_id, updated_at DESC);
-
--- Durable scheduling metadata used by the Render Cron trigger.
-CREATE TABLE IF NOT EXISTS book_publish_jobs (
-  id VARCHAR(64) PRIMARY KEY,
-  user_id VARCHAR(64) NOT NULL,
-  book_id VARCHAR(64) NOT NULL,
-  assignment_id VARCHAR(64) NOT NULL,
-  scheduled_at BIGINT NOT NULL,
-  status VARCHAR(20) NOT NULL,
-  data JSONB NOT NULL,
-  updated_at BIGINT NOT NULL,
-  UNIQUE(user_id, assignment_id)
-);
-CREATE INDEX IF NOT EXISTS idx_book_publish_jobs_due ON book_publish_jobs(status, scheduled_at);
 CREATE TABLE IF NOT EXISTS book_publish_settings (
   user_id VARCHAR(64) PRIMARY KEY,
   paused BOOLEAN NOT NULL DEFAULT FALSE,
   updated_at BIGINT NOT NULL
 );
+
+-- Persistent Telegram delivery attempt audit logs
+CREATE TABLE IF NOT EXISTS telegram_delivery_logs (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  course_id VARCHAR(64),
+  lesson_id VARCHAR(64),
+  trigger_type VARCHAR(32) NOT NULL,
+  attempt_number INTEGER NOT NULL DEFAULT 1,
+  delivery_result VARCHAR(24) NOT NULL,
+  telegram_message_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  error_code VARCHAR(64),
+  error_details TEXT,
+  is_permanent_error BOOLEAN NOT NULL DEFAULT FALSE,
+  retry_after_seconds INTEGER,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tg_delivery_logs_created ON telegram_delivery_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tg_delivery_logs_lesson ON telegram_delivery_logs(lesson_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tg_delivery_logs_course ON telegram_delivery_logs(course_id, created_at DESC);
+
+-- Distributed scheduler execution lock and heartbeat status
+CREATE TABLE IF NOT EXISTS scheduler_locks (
+  lock_key VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(128) NOT NULL,
+  acquired_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  last_tick_at BIGINT,
+  last_successful_tick_at BIGINT,
+  last_tick_duration_ms INTEGER,
+  last_error TEXT
+);
+ALTER TABLE scheduler_locks ADD COLUMN IF NOT EXISTS last_successful_tick_at BIGINT;
+
+-- Safe cleanup of obsolete Telegram poll-mapping table (quizzes are website-only)
+DROP TABLE IF EXISTS book_quiz_poll_map;
 
 CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id);
 

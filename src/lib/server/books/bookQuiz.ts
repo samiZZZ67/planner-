@@ -4,27 +4,16 @@ import { randomUUID } from 'node:crypto';
 import { getDb } from '../neon';
 import { sendChatCompletionWithFallback, getGatewayConfig } from '../freellm/gateway';
 import {
-  sendTelegramQuizPoll,
-  sendTelegramMessageWithKeyboard,
-  answerTelegramCallback,
-  editTelegramMessageText,
-  sendTelegramTextToChannel,
-  splitTelegramText,
-  formatTelegramMessage,
   sanitizeUtf8,
   truncateUnicode,
   type InlineKeyboardButton,
-  type TelegramPollResult,
 } from '../telegram';
-import { listBookPages, updateBook } from '../books';
-import { updateBookAssignment } from '../bookAssignments';
 import type { BookRecord, BookPageRecord, BookAssignmentRecord } from '../../books/types';
 import { distributeOptionsBalanced, shuffleOptionsWithKey } from './quizShuffle';
 
 const DATA_DIR = process.env.BOOK_DATA_DIR || path.join(process.cwd(), '.data');
 const SESSIONS_PATH = path.join(DATA_DIR, 'book-quiz-sessions.json');
 const SETTINGS_PATH = path.join(DATA_DIR, 'book-quiz-settings.json');
-const POLL_MAP_PATH = path.join(DATA_DIR, 'book-quiz-poll-map.json');
 
 // --- Types ---
 
@@ -172,15 +161,6 @@ async function ensureQuizSchema(sql: NonNullable<ReturnType<typeof getDb>>): Pro
         reveal_explanation VARCHAR(20) NOT NULL DEFAULT 'after_answer',
         updated_at BIGINT NOT NULL
       )`;
-
-      await sql`CREATE TABLE IF NOT EXISTS book_quiz_poll_map (
-        poll_id VARCHAR(64) PRIMARY KEY,
-        session_id VARCHAR(64) NOT NULL,
-        question_id VARCHAR(64) NOT NULL,
-        section_index INTEGER NOT NULL,
-        question_index INTEGER NOT NULL,
-        updated_at BIGINT NOT NULL
-      )`;
     })().catch(err => {
       schemaPromise = null;
       throw err;
@@ -318,49 +298,7 @@ export async function listRecentQuizSessions(userId: string, limit = 20): Promis
   return all.filter(s => s.userId === userId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
 }
 
-// --- Poll Mapping Helpers ---
-
-export async function registerPollMapping(mapping: PollToQuizMapping): Promise<void> {
-  const sql = getDb();
-  if (sql) {
-    await ensureQuizSchema(sql);
-    await sql`INSERT INTO book_quiz_poll_map (poll_id, session_id, question_id, section_index, question_index, updated_at)
-      VALUES (${mapping.pollId}, ${mapping.sessionId}, ${mapping.questionId}, ${mapping.sectionIndex}, ${mapping.questionIndex}, ${mapping.updatedAt})
-      ON CONFLICT (poll_id) DO UPDATE SET
-        session_id = EXCLUDED.session_id,
-        question_id = EXCLUDED.question_id,
-        section_index = EXCLUDED.section_index,
-        question_index = EXCLUDED.question_index,
-        updated_at = EXCLUDED.updated_at`;
-  }
-
-  const all = readJson<PollToQuizMapping[]>(POLL_MAP_PATH, []);
-  const index = all.findIndex(m => m.pollId === mapping.pollId);
-  if (index >= 0) all[index] = mapping; else all.push(mapping);
-  writeJson(POLL_MAP_PATH, all);
-}
-
-export async function getPollMapping(pollId: string): Promise<PollToQuizMapping | null> {
-  const sql = getDb();
-  if (sql) {
-    await ensureQuizSchema(sql);
-    const rows = await sql`SELECT poll_id, session_id, question_id, section_index, question_index, updated_at
-      FROM book_quiz_poll_map WHERE poll_id = ${pollId} LIMIT 1`;
-    if (rows[0]) {
-      return {
-        pollId: rows[0].poll_id,
-        sessionId: rows[0].session_id,
-        questionId: rows[0].question_id,
-        sectionIndex: Number(rows[0].section_index),
-        questionIndex: Number(rows[0].question_index),
-        updatedAt: Number(rows[0].updated_at),
-      };
-    }
-  }
-
-  const all = readJson<PollToQuizMapping[]>(POLL_MAP_PATH, []);
-  return all.find(m => m.pollId === pollId) || null;
-}
+// Website-only quiz session lookups (legacy Telegram poll mapping table eradicated)
 
 // --- AI Question Generation with Deterministic Grounded Fallback ---
 
@@ -708,23 +646,6 @@ export function formatLearningFeedbackCard(
   return lines.join('\n');
 }
 
-export async function sendQuizQuestion(
-  session: BookQuizSession,
-  sectionIndex: number,
-  questionIndex: number
-): Promise<{ pollResult: TelegramPollResult; controlMessageId: number }> {
-  void session; void sectionIndex; void questionIndex;
-  throw new Error('Quiz delivery is website-only; Telegram poll delivery is disabled.');
-}
-
-export async function sendSectionExcerpt(
-  session: BookQuizSession,
-  sectionIndex: number
-): Promise<{ excerptMessageIds: number[] }> {
-  void session; void sectionIndex;
-  return { excerptMessageIds: [] };
-}
-
 export async function startQuizSessionForAssignment(
   userId: string,
   book: BookRecord,
@@ -798,30 +719,4 @@ export async function startQuizSessionForAssignment(
   return session;
 }
 
-// --- Callback & Poll Update Handlers ---
-
-export async function handleQuizCallback(
-  callbackQueryId: string,
-  callbackData: string,
-  fromUser?: { id?: number; first_name?: string; username?: string }
-): Promise<{ handled: boolean; action: string; message?: string }> {
-  void callbackQueryId; void callbackData; void fromUser;
-  return { handled: false, action: 'website_only' };
-}
-
-export async function handlePollAnswer(pollAnswer: {
-  poll_id: string;
-  user?: { id?: number; first_name?: string; username?: string };
-  option_ids: number[];
-}): Promise<{ handled: boolean; isCorrect?: boolean; feedbackSent?: boolean }> {
-  void pollAnswer;
-  return { handled: false };
-}
-
-// --- Background / Polling Update Processor ---
-
-const lastProcessedUpdateId = 0;
-
-export async function processTelegramUpdates(): Promise<{ processedCount: number; lastUpdateId: number }> {
-  return { processedCount: 0, lastUpdateId: lastProcessedUpdateId };
-}
+// Website-only quiz lifecycle (old Telegram poll callbacks & polling removed)

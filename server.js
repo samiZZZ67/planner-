@@ -11,8 +11,8 @@ const dev = process.env.NODE_ENV !== 'production';
 const hostname = '0.0.0.0';
 const port = parseInt(process.env.PORT || '3000', 10);
 
-if (!process.env.BOOKS_CRON_SECRET?.trim()) {
-  console.warn('[Startup] BOOKS_CRON_SECRET is missing; /api/cron/books requests will be rejected.');
+if (!process.env.CRON_SECRET?.trim() && !process.env.BOOKS_CRON_SECRET?.trim()) {
+  console.warn('[Startup] CRON_SECRET is missing; /api/internal/cron/tick requests will be rejected.');
 }
 
 const WEB_CLIENT_HEADER = 'x-samsspace-client';
@@ -139,7 +139,8 @@ function isExemptPath(pathname) {
     pathname === '/health' ||
     pathname === '/api/health' ||
     pathname === '/api/telegram/webhook' ||
-    pathname.startsWith('/api/cron/')
+    pathname.startsWith('/api/cron/') ||
+    pathname.startsWith('/api/internal/cron/')
   );
 }
 
@@ -390,7 +391,7 @@ server.listen(port, hostname, () => {
     app.prepare().then(() => {
       nextReady = true;
       console.log('> Next.js application initialized');
-      console.log(`> Background scheduler: node-cron enabled (* * * * *)`);
+      console.log(`> Background scheduler: node-cron enabled (*/30 * * * * *)`);
     }).catch((err) => {
       console.error('Failed to start server:', err);
       process.exit(1);

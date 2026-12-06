@@ -62,6 +62,14 @@ export function SettingsScreen({
   const [nowDate, setNowDate] = useState(() => new Date());
   const [offlinePwdReady, setOfflinePwdReady] = useState(() => hasOfflinePasswordVerifierSync());
   const [hasSavedSessionToken, setHasSavedSessionToken] = useState(() => Boolean(getStoredSessionToken()));
+  const [verifyingTelegram, setVerifyingTelegram] = useState(false);
+  const [telegramVerification, setTelegramVerification] = useState<{
+    ok: boolean;
+    message: string;
+    channelTitle?: string;
+    botUsername?: string;
+    canPostMessages?: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const saved = (localStorage.getItem('np_calendar_mode') as 'ethiopian' | 'gregorian') || 'ethiopian';
@@ -366,7 +374,7 @@ export function SettingsScreen({
           Automatically sends your morning daily focus plan (08:00 EAT / ጠዋት 2:00) and evening reflection review (20:00 EAT / ማታ 2:00) directly to your Telegram channel. Supports Ethiopian calendar & Habesha clock displays, manual overrides, content attachments, and schedule skips.
         </p>
 
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
             onClick={() => setIsBriefModalOpen(true)}
@@ -376,7 +384,76 @@ export function SettingsScreen({
             <Clock size={14} />
             <span>Manage Daily Brief Schedules & Overrides</span>
           </button>
+
+          <button
+            type="button"
+            disabled={verifyingTelegram}
+            onClick={async () => {
+              setVerifyingTelegram(true);
+              try {
+                const res = await apiFetch('/api/telegram/verify');
+                const data = (await res.json()) as {
+                  ok?: boolean;
+                  canPost?: boolean;
+                  canPostMessages?: boolean;
+                  diagnostic?: string;
+                  message?: string;
+                  error?: string;
+                  channel?: { title?: string } | null;
+                  bot?: { username?: string } | null;
+                };
+                const canPost = Boolean(data.canPost ?? data.canPostMessages);
+                setTelegramVerification({
+                  ok: Boolean(res.ok && data.ok && canPost),
+                  message: data.diagnostic || data.message || data.error || (res.ok ? 'Telegram channel verified.' : 'Channel verification failed.'),
+                  channelTitle: data.channel?.title,
+                  botUsername: data.bot?.username ? `@${data.bot.username}` : undefined,
+                  canPostMessages: canPost,
+                });
+              } catch (err) {
+                setTelegramVerification({
+                  ok: false,
+                  message: err instanceof Error ? err.message : 'Unable to verify Telegram channel.',
+                });
+              } finally {
+                setVerifyingTelegram(false);
+              }
+            }}
+            className="v-pill-btn"
+            style={{ padding: '8px 16px', fontSize: 13, gap: 6 }}
+          >
+            {verifyingTelegram ? <LoaderCircle size={14} style={{ animation: 'sams-action-spin .8s linear infinite' }} /> : <Send size={14} />}
+            <span>{verifyingTelegram ? 'Verifying Channel…' : 'Verify Channel Connection'}</span>
+          </button>
         </div>
+
+        {telegramVerification && (
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: 10,
+              fontSize: 12,
+              background: telegramVerification.ok ? 'var(--sage-surface)' : 'var(--surface-elevated)',
+              border: `1px solid ${telegramVerification.ok ? 'var(--sage-border)' : 'var(--surface-border-bright)'}`,
+              color: 'var(--text-primary)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+            }}
+          >
+            <div style={{ fontWeight: 700 }}>
+              {telegramVerification.ok ? '✓ Channel Ready to Publish' : '⚠ Channel Verification Issue'}
+            </div>
+            <div>{telegramVerification.message}</div>
+            {(telegramVerification.channelTitle || telegramVerification.botUsername) && (
+              <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                {telegramVerification.channelTitle ? `Channel: ${telegramVerification.channelTitle}` : ''}
+                {telegramVerification.channelTitle && telegramVerification.botUsername ? ' · ' : ''}
+                {telegramVerification.botUsername ? `Bot: ${telegramVerification.botUsername}` : ''}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── 5. ETHIOPIAN CALENDAR & TRADITIONAL HABESHA CLOCK ── */}

@@ -1,8 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getDb } from './neon';
-import type { BookAssignmentRecord, BookRecord } from '../books/types';
+import { getDeliveryZonedTimestamp as zonedDateTimeToTimestamp } from '../date/bookDeliverySchedule';
 import { normalizeTimeString } from '../date/ethiopianTime';
+import type { BookAssignmentRecord, BookRecord, CanonicalLessonDeliveryStatus } from '../books/types';
+import {
+  claimLessonForSending,
+  deriveCanonicalDeliveryState,
+  ensureDeliveryQueueSchema,
+  queryDueLessons,
+  recoverStaleLessons,
+} from './telegram/deliveryQueue';
+
+export { zonedDateTimeToTimestamp };
 
 export type PublishJobStatus = 'scheduled' | 'processing' | 'completed' | 'failed' | 'paused';
 export interface BookPublishJob {
@@ -17,17 +27,26 @@ export interface BookPublishJob {
   lastError: string;
   updatedAt: number;
 }
-interface AutomationSetting { userId: string; paused: boolean; updatedAt: number }
+interface AutomationSetting {
+  userId: string;
+  paused: boolean;
+  updatedAt: number;
+}
 
 const DATA_DIR = process.env.BOOK_DATA_DIR?.trim() || path.join(process.cwd(), '.data');
-const JOBS_PATH = path.join(DATA_DIR, 'book-publish-jobs.json');
+const ASSIGNMENTS_PATH = path.join(DATA_DIR, 'book-assignments.json');
+const BOOKS_PATH = path.join(DATA_DIR, 'books.json');
 const SETTINGS_PATH = path.join(DATA_DIR, 'book-publish-settings.json');
-let schemaReady: Promise<void> | null = null;
 
 function readJson<T>(file: string, empty: T): T {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) as T; } catch { return empty; }
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+  } catch {
+    return empty;
+  }
 }
-function writeJson<T>(file: string, data: T) {
+
+function writeJson<T>(file: string, data: T): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
   fs.writeFileSync(temp, JSON.stringify(data, null, 2), 'utf8');
@@ -35,51 +54,66 @@ function writeJson<T>(file: string, data: T) {
     fs.renameSync(temp, file);
   } catch {
     fs.copyFileSync(temp, file);
-    try { fs.unlinkSync(temp); } catch {}
+    try {
+      fs.unlinkSync(temp);
+    } catch {}
   }
 }
-function readJobs() { return readJson<BookPublishJob[]>(JOBS_PATH, []); }
-function readSettings() { return readJson<AutomationSetting[]>(SETTINGS_PATH, []); }
 
-async function ensureSchema(sql: NonNullable<ReturnType<typeof getDb>>) {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      await sql`CREATE TABLE IF NOT EXISTS book_publish_jobs (
-        id VARCHAR(64) PRIMARY KEY,
-        user_id VARCHAR(64) NOT NULL,
-        book_id VARCHAR(64) NOT NULL,
-        assignment_id VARCHAR(64) NOT NULL,
-        scheduled_at BIGINT NOT NULL,
-        status VARCHAR(20) NOT NULL,
-        data JSONB NOT NULL,
-        updated_at BIGINT NOT NULL,
-        UNIQUE(user_id, assignment_id)
-      )`;
-      await sql`CREATE INDEX IF NOT EXISTS idx_book_publish_jobs_due ON book_publish_jobs(status, scheduled_at)`;
-      await sql`CREATE TABLE IF NOT EXISTS book_publish_settings (user_id VARCHAR(64) PRIMARY KEY, paused BOOLEAN NOT NULL DEFAULT FALSE, updated_at BIGINT NOT NULL)`;
-    })().catch(error => { schemaReady = null; throw error; });
-  }
-  await schemaReady;
+function readAssignments(): BookAssignmentRecord[] {
+  return readJson<BookAssignmentRecord[]>(ASSIGNMENTS_PATH, []);
 }
 
-import { getDeliveryZonedTimestamp as zonedDateTimeToTimestamp } from '../date/bookDeliverySchedule';
-export { zonedDateTimeToTimestamp };
+function readSettings(): AutomationSetting[] {
+  return readJson<AutomationSetting[]>(SETTINGS_PATH, []);
+}
 
-export async function cancelBookPublishJob(userId: string, assignmentId: string) {
-  const sql = getDb();
-  if (sql) {
-    await ensureSchema(sql);
-    await sql`DELETE FROM book_publish_jobs WHERE assignment_id = ${assignmentId} AND user_id = ${userId}`;
-  }
-  const all = readJobs().filter(item => !(item.assignmentId === assignmentId && item.userId === userId));
-  writeJson(JOBS_PATH, all);
+function toLegacyJobStatus(
+  state: CanonicalLessonDeliveryStatus,
+  userPaused: boolean,
+): PublishJobStatus {
+  if (state === 'delivered') return 'completed';
+  if (state === 'sending' || state === 'generating') return 'processing';
+  if (state === 'failed') return 'failed';
+  if (userPaused) return 'paused';
+  return 'scheduled';
+}
+
+function assignmentToJob(assignment: BookAssignmentRecord, paused = false, timezone = 'Africa/Addis_Ababa'): BookPublishJob {
+  const canonical = deriveCanonicalDeliveryState(assignment);
+  const scheduledAt =
+    assignment.scheduledDeliveryAt ??
+    (() => {
+      try {
+        return zonedDateTimeToTimestamp(
+          assignment.scheduledDate,
+          normalizeTimeString(assignment.postingTime || '08:00'),
+          timezone,
+        );
+      } catch {
+        return assignment.updatedAt || Date.now();
+      }
+    })();
+
+  return {
+    id: assignment.id,
+    userId: assignment.userId,
+    bookId: assignment.bookId,
+    assignmentId: assignment.id,
+    scheduledAt,
+    timezone,
+    status: toLegacyJobStatus(canonical, paused),
+    attemptCount: assignment.retryCount || 0,
+    lastError: assignment.lastDeliveryError || '',
+    updatedAt: assignment.updatedAt,
+  };
 }
 
 export function makeBookPublishJob(
   book: BookRecord,
   assignment: BookAssignmentRecord,
   scheduledDate = assignment.scheduledDate,
-  postingTime = assignment.postingTime || book.postingTime
+  postingTime = assignment.postingTime || book.postingTime,
 ): BookPublishJob {
   const effectiveTime = normalizeTimeString(postingTime || book.postingTime || '08:00');
   const timezone = book.timezone || 'Africa/Addis_Ababa';
@@ -91,193 +125,335 @@ export function makeBookPublishJob(
     scheduledAt: zonedDateTimeToTimestamp(scheduledDate, effectiveTime, timezone),
     timezone,
     status: 'scheduled',
-    attemptCount: 0,
-    lastError: '',
+    attemptCount: assignment.retryCount || 0,
+    lastError: assignment.lastDeliveryError || '',
     updatedAt: Date.now(),
   };
 }
 
-export async function upsertBookPublishJob(book: BookRecord, assignment: BookAssignmentRecord) {
-  if (assignment.status !== 'approved') throw new Error('Only approved assignments can be scheduled for publishing.');
-  const job = makeBookPublishJob(book, assignment, assignment.scheduledDate, assignment.postingTime || book.postingTime);
-  const sql = getDb();
-  if (sql) {
-    await ensureSchema(sql);
-    await sql`INSERT INTO book_publish_jobs (id, user_id, book_id, assignment_id, scheduled_at, status, data, updated_at)
-      VALUES (${job.id}, ${job.userId}, ${job.bookId}, ${job.assignmentId}, ${job.scheduledAt}, ${job.status}, ${JSON.stringify(job)}::jsonb, ${job.updatedAt})
-      ON CONFLICT (user_id, assignment_id) DO UPDATE SET scheduled_at = EXCLUDED.scheduled_at,
-      status = CASE WHEN book_publish_jobs.status IN ('completed','processing','failed') THEN book_publish_jobs.status ELSE 'scheduled' END,
-      data = CASE WHEN book_publish_jobs.status IN ('completed','processing','failed') THEN book_publish_jobs.data ELSE EXCLUDED.data END,
-      updated_at = EXCLUDED.updated_at`;
+export async function upsertBookPublishJob(book: BookRecord, assignment: BookAssignmentRecord): Promise<BookPublishJob> {
+  if (assignment.status !== 'approved') {
+    throw new Error('Only approved assignments can be scheduled for publishing.');
   }
-  const all = readJobs();
-  const index = all.findIndex(item => item.userId === job.userId && item.assignmentId === job.assignmentId);
-  if (index < 0) all.push(job);
-  else if (!['completed', 'processing', 'failed'].includes(all[index].status)) all[index] = job;
-  writeJson(JOBS_PATH, all);
-  return job;
-}
+  const effectiveTime = normalizeTimeString(assignment.postingTime || book.postingTime || '08:00');
+  const scheduledAt = zonedDateTimeToTimestamp(assignment.scheduledDate, effectiveTime, book.timezone || 'Africa/Addis_Ababa');
+  const now = Date.now();
+  const nextAssignment: BookAssignmentRecord = {
+    ...assignment,
+    postingTime: effectiveTime,
+    scheduledDeliveryAt: scheduledAt,
+    hasContent: true,
+    deliveryState: 'ready',
+    deliveryStatus: 'scheduled',
+    deliveryUncertain: false,
+    updatedAt: now,
+  };
 
-export async function rescheduleBookPublishJob(userId: string, book: BookRecord, assignment: BookAssignmentRecord, date: string, time: string) {
-  const normalizedTime = normalizeTimeString(time);
-  const job = makeBookPublishJob(book, assignment, date, normalizedTime);
   const sql = getDb();
   if (sql) {
-    await ensureSchema(sql);
-    const rows = await sql`
-      INSERT INTO book_publish_jobs (id, user_id, book_id, assignment_id, scheduled_at, status, data, updated_at)
-      VALUES (${job.id}, ${job.userId}, ${job.bookId}, ${job.assignmentId}, ${job.scheduledAt}, 'scheduled', ${JSON.stringify(job)}::jsonb, ${job.updatedAt})
-      ON CONFLICT (user_id, assignment_id) DO UPDATE SET
-        scheduled_at = EXCLUDED.scheduled_at,
-        status = CASE WHEN book_publish_jobs.status = 'completed' THEN book_publish_jobs.status ELSE 'scheduled' END,
-        data = CASE WHEN book_publish_jobs.status = 'completed' THEN book_publish_jobs.data ELSE EXCLUDED.data END,
+    await ensureDeliveryQueueSchema(sql);
+    await sql`
+      INSERT INTO book_assignments (
+        id, book_id, user_id, scheduled_date, start_pdf_page, end_pdf_page, status,
+        scheduled_delivery_at, delivery_status, has_content, retry_count, next_retry_at,
+        last_error, telegram_message_ids, delivered_at, delivery_uncertain, data, created_at, updated_at
+      ) VALUES (
+        ${nextAssignment.id}, ${book.id}, ${book.userId}, ${nextAssignment.scheduledDate},
+        ${nextAssignment.startPdfPage}, ${nextAssignment.endPdfPage}, ${nextAssignment.status},
+        ${scheduledAt}, 'ready', TRUE, ${nextAssignment.retryCount || 0}, NULL,
+        ${nextAssignment.lastDeliveryError || null},
+        ${JSON.stringify(nextAssignment.telegramMessageIds || [])}::jsonb,
+        ${nextAssignment.deliveredAt ?? null}, FALSE,
+        ${JSON.stringify(nextAssignment)}::jsonb, ${now}, ${now}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        scheduled_delivery_at = EXCLUDED.scheduled_delivery_at,
+        has_content = TRUE,
+        delivery_status = CASE
+          WHEN book_assignments.delivery_status IN ('delivered', 'sending', 'failed') THEN book_assignments.delivery_status
+          ELSE 'ready'
+        END,
+        data = CASE
+          WHEN book_assignments.delivery_status IN ('delivered', 'sending', 'failed') THEN book_assignments.data
+          ELSE EXCLUDED.data
+        END,
         updated_at = EXCLUDED.updated_at
-      RETURNING id, status
     `;
-    if (rows[0]?.status === 'completed') throw new Error('Completed Telegram publishing cannot be rescheduled.');
   }
-  const all = readJobs();
-  const index = all.findIndex(item => item.userId === userId && item.assignmentId === assignment.id);
-  if (index < 0) {
-    all.push(job);
-  } else if (all[index].status === 'completed') {
-    throw new Error('Completed Telegram publishing cannot be rescheduled.');
+
+  const all = readAssignments();
+  const idx = all.findIndex(item => item.userId === book.userId && item.id === assignment.id);
+  if (idx < 0) {
+    all.push(nextAssignment);
   } else {
-    all[index] = job;
+    const curState = deriveCanonicalDeliveryState(all[idx]);
+    if (!['delivered', 'sending', 'failed'].includes(curState)) {
+      all[idx] = nextAssignment;
+    }
   }
-  writeJson(JOBS_PATH, all);
-  return job;
+  writeJson(ASSIGNMENTS_PATH, all);
+  return assignmentToJob(nextAssignment, await getPublishingPaused(book.userId), book.timezone);
 }
 
-export async function setPublishingPaused(userId: string, paused: boolean) {
-  const setting = { userId, paused, updatedAt: Date.now() };
+export async function rescheduleBookPublishJob(
+  userId: string,
+  book: BookRecord,
+  assignment: BookAssignmentRecord,
+  date: string,
+  time: string,
+): Promise<BookPublishJob> {
+  const normalizedTime = normalizeTimeString(time);
+  const scheduledAt = zonedDateTimeToTimestamp(date, normalizedTime, book.timezone || 'Africa/Addis_Ababa');
+  const now = Date.now();
+  const curState = deriveCanonicalDeliveryState(assignment);
+  if (assignment.status === 'completed' || curState === 'delivered') {
+    throw new Error('Completed Telegram publishing cannot be rescheduled.');
+  }
+
+  const nextAssignment: BookAssignmentRecord = {
+    ...assignment,
+    scheduledDate: date,
+    postingTime: normalizedTime,
+    scheduledDeliveryAt: scheduledAt,
+    deliveryState: 'ready',
+    deliveryStatus: 'scheduled',
+    nextRetryAt: null,
+    deliveryUncertain: false,
+    hasContent: true,
+    updatedAt: now,
+  };
+
   const sql = getDb();
   if (sql) {
-    await ensureSchema(sql);
-    await sql`INSERT INTO book_publish_settings (user_id, paused, updated_at) VALUES (${userId}, ${paused}, ${setting.updatedAt})
-      ON CONFLICT (user_id) DO UPDATE SET paused = EXCLUDED.paused, updated_at = EXCLUDED.updated_at`;
-    await sql`UPDATE book_publish_jobs SET status = ${paused ? 'paused' : 'scheduled'},
-      data = jsonb_set(data, '{status}', to_jsonb(${paused ? 'paused' : 'scheduled'}::text)), updated_at = ${setting.updatedAt}
-      WHERE user_id = ${userId} AND status IN ('scheduled','paused')`;
+    await ensureDeliveryQueueSchema(sql);
+    const rows = await sql`
+      UPDATE book_assignments
+      SET scheduled_date = ${date},
+          scheduled_delivery_at = ${scheduledAt},
+          delivery_status = CASE WHEN delivery_status = 'delivered' THEN delivery_status ELSE 'ready' END,
+          next_retry_at = NULL,
+          has_content = TRUE,
+          delivery_uncertain = FALSE,
+          data = CASE WHEN delivery_status = 'delivered' THEN data ELSE ${JSON.stringify(nextAssignment)}::jsonb END,
+          updated_at = ${now}
+      WHERE id = ${assignment.id} AND user_id = ${userId}
+      RETURNING id, delivery_status
+    `;
+    if (rows[0]?.delivery_status === 'delivered') {
+      throw new Error('Completed Telegram publishing cannot be rescheduled.');
+    }
+  }
+
+  const all = readAssignments();
+  const idx = all.findIndex(item => item.userId === userId && item.id === assignment.id);
+  if (idx >= 0) {
+    if (deriveCanonicalDeliveryState(all[idx]) === 'delivered') {
+      throw new Error('Completed Telegram publishing cannot be rescheduled.');
+    }
+    all[idx] = nextAssignment;
+  } else {
+    all.push(nextAssignment);
+  }
+  writeJson(ASSIGNMENTS_PATH, all);
+  return assignmentToJob(nextAssignment, await getPublishingPaused(userId), book.timezone);
+}
+
+export async function cancelBookPublishJob(userId: string, assignmentId: string): Promise<void> {
+  const now = Date.now();
+  const sql = getDb();
+  if (sql) {
+    await ensureDeliveryQueueSchema(sql);
+    await sql`
+      UPDATE book_assignments
+      SET delivery_status = 'pending',
+          next_retry_at = NULL,
+          data = jsonb_set(jsonb_set(data, '{deliveryState}', '"pending"'::jsonb), '{deliveryStatus}', '"cancelled"'::jsonb),
+          updated_at = ${now}
+      WHERE id = ${assignmentId} AND user_id = ${userId} AND delivery_status <> 'delivered'
+    `;
+  }
+  const all = readAssignments().map(item =>
+    item.id === assignmentId && item.userId === userId && deriveCanonicalDeliveryState(item) !== 'delivered'
+      ? { ...item, deliveryState: 'pending' as const, deliveryStatus: 'cancelled' as const, nextRetryAt: null, updatedAt: now }
+      : item,
+  );
+  writeJson(ASSIGNMENTS_PATH, all);
+}
+
+export async function setPublishingPaused(userId: string, paused: boolean): Promise<AutomationSetting> {
+  const setting: AutomationSetting = { userId, paused, updatedAt: Date.now() };
+  const sql = getDb();
+  if (sql) {
+    await ensureDeliveryQueueSchema(sql);
+    await sql`
+      INSERT INTO book_publish_settings (user_id, paused, updated_at)
+      VALUES (${userId}, ${paused}, ${setting.updatedAt})
+      ON CONFLICT (user_id) DO UPDATE SET paused = EXCLUDED.paused, updated_at = EXCLUDED.updated_at
+    `;
   }
   const settings = readSettings();
-  const settingIndex = settings.findIndex(item => item.userId === userId);
-  if (settingIndex < 0) settings.push(setting); else settings[settingIndex] = setting;
+  const idx = settings.findIndex(item => item.userId === userId);
+  if (idx < 0) settings.push(setting);
+  else settings[idx] = setting;
   writeJson(SETTINGS_PATH, settings);
-  const jobs = readJobs().map(job => job.userId === userId && ['scheduled', 'paused'].includes(job.status)
-    ? { ...job, status: paused ? 'paused' as const : 'scheduled' as const, updatedAt: setting.updatedAt } : job);
-  writeJson(JOBS_PATH, jobs);
   return setting;
 }
 
-export async function getPublishingPaused(userId: string) {
+export async function getPublishingPaused(userId: string): Promise<boolean> {
   const sql = getDb();
   if (sql) {
-    await ensureSchema(sql);
+    await ensureDeliveryQueueSchema(sql);
     const rows = await sql`SELECT paused FROM book_publish_settings WHERE user_id = ${userId} LIMIT 1`;
     return Boolean(rows[0]?.paused);
   }
   return Boolean(readSettings().find(item => item.userId === userId)?.paused);
 }
 
-export async function listBookPublishJobs(userId: string) {
+export async function listBookPublishJobs(userId: string): Promise<BookPublishJob[]> {
+  const paused = await getPublishingPaused(userId);
   const sql = getDb();
   if (sql) {
-    await ensureSchema(sql);
-    const rows = await sql`SELECT data FROM book_publish_jobs WHERE user_id = ${userId} ORDER BY scheduled_at DESC LIMIT 200`;
-    return rows.map((row: any) => row.data as BookPublishJob);
+    await ensureDeliveryQueueSchema(sql);
+    const rows = await sql`
+      SELECT ba.*, COALESCE(b.data->>'timezone', 'Africa/Addis_Ababa') AS book_tz
+      FROM book_assignments ba
+      LEFT JOIN books b ON b.id = ba.book_id
+      WHERE ba.user_id = ${userId}
+        AND ba.status <> 'superseded'
+        AND (ba.status IN ('approved', 'completed') OR ba.delivery_status IN ('ready', 'sending', 'delivered', 'failed'))
+      ORDER BY COALESCE(ba.scheduled_delivery_at, ba.updated_at) DESC
+      LIMIT 200
+    `;
+    return rows.map(r => {
+      const row = r as Record<string, unknown>;
+      const data = (row.data && typeof row.data === 'object' ? row.data : {}) as BookAssignmentRecord;
+      const hydrated: BookAssignmentRecord = {
+        ...data,
+        deliveryState: (row.delivery_status as CanonicalLessonDeliveryStatus) || deriveCanonicalDeliveryState(data),
+        scheduledDeliveryAt: row.scheduled_delivery_at != null ? Number(row.scheduled_delivery_at) : data.scheduledDeliveryAt ?? null,
+        retryCount: row.retry_count != null ? Number(row.retry_count) : data.retryCount || 0,
+        lastDeliveryError: typeof row.last_error === 'string' && row.last_error ? row.last_error : data.lastDeliveryError,
+        updatedAt: Number(row.updated_at || data.updatedAt || Date.now()),
+      };
+      return assignmentToJob(hydrated, paused, String(row.book_tz || 'Africa/Addis_Ababa'));
+    });
   }
-  return readJobs().filter(item => item.userId === userId).sort((a, b) => b.scheduledAt - a.scheduledAt).slice(0, 200);
+
+  const bookTzById = new Map(
+    readJson<BookRecord[]>(BOOKS_PATH, []).map(b => [b.id, b.timezone || 'Africa/Addis_Ababa']),
+  );
+  return readAssignments()
+    .filter(item => item.userId === userId && item.status !== 'superseded')
+    .filter(item => item.status === 'approved' || item.status === 'completed' || ['ready', 'sending', 'delivered', 'failed'].includes(deriveCanonicalDeliveryState(item)))
+    .filter(item => item.deliveryStatus !== 'cancelled')
+    .map(item => assignmentToJob(item, paused, bookTzById.get(item.bookId) || 'Africa/Addis_Ababa'))
+    .sort((a, b) => b.scheduledAt - a.scheduledAt)
+    .slice(0, 200);
 }
 
-export async function countStaleBookPublishJobs(now = Date.now()) {
-  const staleBefore = now - 10 * 60 * 1000;
+export async function countStaleBookPublishJobs(now = Date.now()): Promise<number> {
+  const staleBefore = now - 5 * 60 * 1000;
   const sql = getDb();
   if (sql) {
-    await ensureSchema(sql);
-    const rows = await sql`SELECT COUNT(*) AS count FROM book_publish_jobs WHERE status = 'processing' AND updated_at < ${staleBefore}`;
+    await ensureDeliveryQueueSchema(sql);
+    const rows = await sql`
+      SELECT COUNT(*) AS count FROM book_assignments
+      WHERE delivery_status IN ('sending', 'generating') AND updated_at < ${staleBefore}
+    `;
     return Number(rows[0]?.count || 0);
   }
-  return readJobs().filter(item => item.status === 'processing' && item.updatedAt < staleBefore).length;
+  return readAssignments().filter(item => {
+    const state = deriveCanonicalDeliveryState(item);
+    return (state === 'sending' || state === 'generating') && item.updatedAt < staleBefore;
+  }).length;
 }
 
-export async function countFailedBookPublishJobs() {
+export async function countFailedBookPublishJobs(): Promise<number> {
   const sql = getDb();
   if (sql) {
-    await ensureSchema(sql);
-    const rows = await sql`SELECT COUNT(*) AS count FROM book_publish_jobs WHERE status = 'failed'`;
+    await ensureDeliveryQueueSchema(sql);
+    const rows = await sql`
+      SELECT COUNT(*) AS count FROM book_assignments
+      WHERE delivery_status = 'failed' AND status <> 'superseded'
+    `;
     return Number(rows[0]?.count || 0);
   }
-  return readJobs().filter(item => item.status === 'failed').length;
+  return readAssignments().filter(item => item.status !== 'superseded' && deriveCanonicalDeliveryState(item) === 'failed').length;
 }
 
-export async function claimDueBookPublishJobs(now = Date.now(), limit = 20) {
-  const sql = getDb();
-  if (sql) {
-    await ensureSchema(sql);
-    const staleBefore = now - 10 * 60 * 1000;
-    const interruptedMessage = 'Scheduler operation was interrupted. Check Telegram and delivery status before retrying.';
-    await sql`UPDATE book_publish_jobs SET status = 'failed',
-      data = jsonb_set(jsonb_set(data, '{status}', '"failed"'::jsonb), '{lastError}', to_jsonb(${interruptedMessage}::text)), updated_at = ${now}
-      WHERE status = 'processing' AND updated_at < ${staleBefore}`;
-    await sql`UPDATE telegram_deliveries SET status = 'uncertain',
-      data = jsonb_set(jsonb_set(jsonb_set(data, '{status}', '"uncertain"'::jsonb), '{lastError}', to_jsonb(${interruptedMessage}::text)), '{safeToRetry}', 'false'::jsonb), updated_at = ${now}
-      WHERE status = 'processing' AND updated_at < ${staleBefore}`;
-    const candidates = await sql`SELECT j.data FROM book_publish_jobs j
-      LEFT JOIN book_publish_settings s ON s.user_id = j.user_id
-      WHERE j.status = 'scheduled' AND j.scheduled_at <= ${now} AND COALESCE(s.paused, FALSE) = FALSE
-      ORDER BY j.scheduled_at ASC LIMIT ${limit}`;
-    const claimed: BookPublishJob[] = [];
-    for (const row of candidates) {
-      const job = row.data as BookPublishJob;
-      const next = { ...job, status: 'processing' as const, attemptCount: job.attemptCount + 1, updatedAt: now };
-      const rows = await sql`UPDATE book_publish_jobs SET status = 'processing', data = ${JSON.stringify(next)}::jsonb, updated_at = ${now}
-        WHERE id = ${job.id} AND status = 'scheduled' RETURNING id`;
-      if (rows.length) claimed.push(next);
+export async function claimDueBookPublishJobs(now = Date.now(), limit = 20): Promise<BookPublishJob[]> {
+  await recoverStaleLessons(now);
+  const due = await queryDueLessons(now, limit);
+  const claimed: BookPublishJob[] = [];
+  for (const item of due) {
+    const row = await claimLessonForSending(item.id, now);
+    if (row) {
+      claimed.push(assignmentToJob(row, false));
     }
-    return claimed;
   }
-  const settings = readSettings();
-  const staleBefore = now - 10 * 60 * 1000;
-  const interruptedMessage = 'Scheduler operation was interrupted. Check Telegram and delivery status before retrying.';
-  const priorJobs = readJobs();
-  const all = priorJobs.map(item => item.status === 'processing' && item.updatedAt < staleBefore
-    ? { ...item, status: 'failed' as const, lastError: interruptedMessage, updatedAt: now }
-    : item);
-  if (all.some((item, index) => item !== priorJobs[index])) writeJson(JOBS_PATH, all);
-  const deliveriesPath = path.join(DATA_DIR, 'telegram-deliveries.json');
-  const localDeliveries = readJson<Array<{ status: string; updatedAt: number; lastError?: string; safeToRetry?: boolean }>>(deliveriesPath, []);
-  const interruptedDeliveries = localDeliveries.map(item => item.status === 'processing' && item.updatedAt < staleBefore
-    ? { ...item, status: 'uncertain', lastError: interruptedMessage, safeToRetry: false, updatedAt: now }
-    : item);
-  if (interruptedDeliveries.some((item, index) => item !== localDeliveries[index])) writeJson(deliveriesPath, interruptedDeliveries);
-  const due = all.filter(item => item.status === 'scheduled' && item.scheduledAt <= now && !settings.find(setting => setting.userId === item.userId)?.paused)
-    .sort((a, b) => a.scheduledAt - b.scheduledAt).slice(0, limit);
-  const ids = new Set(due.map(item => item.id));
-  const claimed = all.map(item => ids.has(item.id) ? { ...item, status: 'processing' as const, attemptCount: item.attemptCount + 1, updatedAt: now } : item);
-  writeJson(JOBS_PATH, claimed);
-  return claimed.filter(item => ids.has(item.id));
+  return claimed;
 }
 
-export async function updateBookPublishJob(job: BookPublishJob) {
-  const updated = { ...job, updatedAt: Date.now() };
+export async function updateBookPublishJob(job: BookPublishJob): Promise<BookPublishJob> {
+  const now = Date.now();
+  const nextState: CanonicalLessonDeliveryStatus =
+    job.status === 'completed'
+      ? 'delivered'
+      : job.status === 'processing'
+        ? 'sending'
+        : job.status === 'failed'
+          ? 'failed'
+          : 'ready';
+  const legacyDeliveryStatus =
+    nextState === 'delivered'
+      ? 'sent'
+      : nextState === 'sending'
+        ? 'sending'
+        : nextState === 'failed'
+          ? 'failed'
+          : 'scheduled';
+
   const sql = getDb();
   if (sql) {
-    await ensureSchema(sql);
-    await sql`UPDATE book_publish_jobs SET status = ${updated.status}, scheduled_at = ${updated.scheduledAt}, data = ${JSON.stringify(updated)}::jsonb, updated_at = ${updated.updatedAt}
-      WHERE id = ${updated.id} AND user_id = ${updated.userId}`;
+    await ensureDeliveryQueueSchema(sql);
+    await sql`
+      UPDATE book_assignments
+      SET delivery_status = ${nextState},
+          scheduled_delivery_at = ${job.scheduledAt},
+          retry_count = ${job.attemptCount},
+          last_error = ${job.lastError || null},
+          data = jsonb_set(
+            jsonb_set(
+              jsonb_set(data, '{deliveryState}', to_jsonb(${nextState}::text)),
+              '{deliveryStatus}', to_jsonb(${legacyDeliveryStatus}::text)
+            ),
+            '{lastDeliveryError}', to_jsonb(${job.lastError || ''}::text)
+          ),
+          updated_at = ${now}
+      WHERE id = ${job.assignmentId} AND user_id = ${job.userId}
+    `;
   }
-  const all = readJobs();
-  const index = all.findIndex(item => item.id === updated.id && item.userId === updated.userId);
-  if (index >= 0) { all[index] = updated; writeJson(JOBS_PATH, all); }
-  return updated;
+
+  const all = readAssignments();
+  const idx = all.findIndex(item => item.id === job.assignmentId && item.userId === job.userId);
+  if (idx >= 0) {
+    all[idx] = {
+      ...all[idx],
+      deliveryState: nextState,
+      deliveryStatus: legacyDeliveryStatus,
+      scheduledDeliveryAt: job.scheduledAt,
+      retryCount: job.attemptCount,
+      lastDeliveryError: job.lastError || undefined,
+      updatedAt: now,
+    };
+    writeJson(ASSIGNMENTS_PATH, all);
+  }
+  return { ...job, updatedAt: now };
 }
 
-export async function deleteBookPublishJobs(userId: string, bookId: string) {
-  const sql = getDb();
-  if (sql) {
-    await ensureSchema(sql);
-    await sql`DELETE FROM book_publish_jobs WHERE book_id = ${bookId} AND user_id = ${userId}`;
-  }
-  writeJson(JOBS_PATH, readJobs().filter(item => !(item.bookId === bookId && item.userId === userId)));
+export async function deleteBookPublishJobs(userId: string, bookId: string): Promise<void> {
+  // Assignments themselves are owned/deleted via deleteBookAssignments(userId, bookId);
+  // keep as a safe no-op compatibility export so callers don't duplicate deletes.
+  void userId;
+  void bookId;
 }

@@ -17,26 +17,30 @@ interface GlobalSchedulerState {
   cronExpression: string;
   startedAt: number | null;
   lastRunAt: number | null;
+  lastSuccessfulRunAt: number | null;
   lastResult: SchedulerExecutionResult | null;
   consecutiveErrors: number;
 }
 
+const DEFAULT_POLL_CRON_EXPRESSION = '*/30 * * * * *';
+
 function getGlobalState(): GlobalSchedulerState {
-  const g = globalThis as any;
+  const g = globalThis as typeof globalThis & Record<symbol, GlobalSchedulerState | undefined>;
   if (!g[GLOBAL_SCHEDULER_KEY]) {
     g[GLOBAL_SCHEDULER_KEY] = {
       initialized: false,
       running: false,
       task: null,
       pid: process.pid,
-      cronExpression: '* * * * *',
+      cronExpression: DEFAULT_POLL_CRON_EXPRESSION,
       startedAt: null,
       lastRunAt: null,
+      lastSuccessfulRunAt: null,
       lastResult: null,
       consecutiveErrors: 0,
     };
   }
-  return g[GLOBAL_SCHEDULER_KEY];
+  return g[GLOBAL_SCHEDULER_KEY]!;
 }
 
 export interface InitSchedulerOptions {
@@ -56,30 +60,31 @@ export function initScheduler(options: InitSchedulerOptions = {}): SchedulerStat
     return getSchedulerStatus();
   }
 
-  const cronExpression = options.cronExpression || '* * * * *';
+  const cronExpression = options.cronExpression || DEFAULT_POLL_CRON_EXPRESSION;
   state.cronExpression = cronExpression;
   state.pid = process.pid;
   state.startedAt = Date.now();
   state.initialized = true;
 
   console.log(`[Scheduler] 🚀 Initializing NightPlanner Background Scheduler...`);
-  console.log(`[Scheduler] • Schedule: "${cronExpression}" (every minute)`);
+  console.log(`[Scheduler] • Schedule: "${cronExpression}" (every 30 seconds)`);
   console.log(`[Scheduler] • Process ID: ${process.pid}`);
   console.log(`[Scheduler] • Node version: ${process.version}`);
   console.log(`[Scheduler] • Timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`);
 
-  // Schedule task every minute
   const task = cron.schedule(
     cronExpression,
     async () => {
       try {
         state.lastRunAt = Date.now();
-        const res = await runScheduledDeliveryCycle(state.lastRunAt);
+        const res = await runScheduledDeliveryCycle(state.lastRunAt, 'scheduler');
         state.lastResult = res;
+        if (res.errors.length === 0) state.lastSuccessfulRunAt = state.lastRunAt;
         state.consecutiveErrors = 0;
-      } catch (err: any) {
+      } catch (err: unknown) {
         state.consecutiveErrors++;
-        console.error(`[Scheduler] ❌ Unhandled error during scheduled cycle (streak: ${state.consecutiveErrors}):`, err);
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[Scheduler] ❌ Unhandled error during scheduled cycle (streak: ${state.consecutiveErrors}): ${msg}`);
       }
     },
     {
@@ -90,7 +95,6 @@ export function initScheduler(options: InitSchedulerOptions = {}): SchedulerStat
   state.task = task;
   state.running = true;
 
-  // Graceful shutdown hooks
   const shutdown = () => {
     if (state.running) {
       console.log(`[Scheduler] 🛑 Stopping background scheduler on process termination (PID: ${process.pid})...`);
@@ -103,17 +107,21 @@ export function initScheduler(options: InitSchedulerOptions = {}): SchedulerStat
 
   console.log(`[Scheduler] ✅ Background scheduler successfully registered and running!`);
 
-  // Run an initial sweep 3 seconds after startup to immediately process any overdue messages
+  // Execute immediately on startup (async background microtask so startup isn't delayed)
   if (options.runImmediately !== false) {
-    setTimeout(async () => {
+    queueMicrotask(async () => {
       try {
-        console.log(`[Scheduler] ⚡ Running startup sweep for overdue messages...`);
+        console.log(`[Scheduler] ⚡ Running immediate startup sweep for overdue lessons & recovery...`);
         state.lastRunAt = Date.now();
-        state.lastResult = await runScheduledDeliveryCycle(state.lastRunAt);
-      } catch (err: any) {
-        console.error('[Scheduler] ❌ Error in startup sweep:', err.message);
+        state.lastResult = await runScheduledDeliveryCycle(state.lastRunAt, 'startup');
+        if (state.lastResult.errors.length === 0) state.lastSuccessfulRunAt = state.lastRunAt;
+        state.consecutiveErrors = 0;
+      } catch (err: unknown) {
+        state.consecutiveErrors++;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error('[Scheduler] ❌ Error in startup sweep:', msg);
       }
-    }, 3000);
+    });
   }
 
   return getSchedulerStatus();
@@ -145,6 +153,7 @@ export function getSchedulerStatus(): SchedulerStatus {
     cronExpression: state.cronExpression,
     startedAt: state.startedAt,
     lastRunAt: state.lastRunAt,
+    lastSuccessfulRunAt: state.lastSuccessfulRunAt,
     lastResult: state.lastResult,
     consecutiveErrors: state.consecutiveErrors,
     isCycleRunning: isSchedulerCycleRunning(),

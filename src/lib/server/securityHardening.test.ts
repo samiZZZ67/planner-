@@ -50,19 +50,16 @@ describe('Security Hardening & Misleading-Error Regression Suite', () => {
     expect(statusRes.headers.get('access-control-allow-origin')).not.toBe('*');
   });
 
-  it('fails closed on /api/cron/briefs when secret is unset or wrong', async () => {
+  it('fails closed on the single internal cron trigger when secret is unset or wrong', async () => {
     vi.stubEnv('BOOKS_CRON_SECRET', '');
-    vi.stubEnv('BRIEFS_CRON_SECRET', '');
-    const { GET, POST } = await import('@/app/api/cron/briefs/route');
+    vi.stubEnv('CRON_SECRET', '');
+    const { POST } = await import('@/app/api/internal/cron/tick/route');
 
-    const getRes = await GET(new Request('https://planner.example/api/cron/briefs'));
-    const postRes = await POST(new Request('https://planner.example/api/cron/briefs', { method: 'POST' }));
-    expect(getRes.status).toBe(401);
+    const postRes = await POST(new Request('https://planner.example/api/internal/cron/tick', { method: 'POST' }));
     expect(postRes.status).toBe(401);
 
-    vi.stubEnv('BRIEFS_CRON_SECRET', 'super-secret-cron-token');
     const badBearer = await POST(
-      new Request('https://planner.example/api/cron/briefs', {
+      new Request('https://planner.example/api/internal/cron/tick', {
         method: 'POST',
         headers: { authorization: 'Bearer wrong-token' },
       }),

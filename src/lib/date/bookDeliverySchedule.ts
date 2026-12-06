@@ -286,8 +286,13 @@ export interface NextBookDelivery {
   timezone: string;
   formattedTime12h: string;  // e.g. "08:00 AM EAT"
   ethiopianTimeStr: string;  // e.g. "ጠዋት 2:00 (2:00 Qen)"
-  status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'overdue' | 'draft';
+  status: 'scheduled' | 'ready' | 'generating' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'overdue' | 'draft';
   lastError?: string;
+  retryCount?: number;
+  nextRetryAt?: number | null;
+  deliveryUncertain?: boolean;
+  deliveredAt?: number;
+  telegramMessageIds?: number[];
   isTomorrow?: boolean;
   assignment?: BookAssignmentRecord;
   book: BookRecord;
@@ -325,10 +330,14 @@ export function resolveNextDeliveryForBook(
         const clock = getEthiopianClock(effectiveTime, tz, assignment.scheduledDate);
 
         let status: NextBookDelivery['status'] = 'scheduled';
-        if (assignment.deliveryStatus === 'sending') {
+        if (assignment.deliveryState === 'sending' || assignment.deliveryStatus === 'sending') {
           status = 'sending';
-        } else if (assignment.deliveryStatus === 'failed') {
+        } else if (assignment.deliveryState === 'generating' || assignment.deliveryStatus === 'generating') {
+          status = 'generating';
+        } else if (assignment.deliveryState === 'failed' || assignment.deliveryStatus === 'failed') {
           status = 'failed';
+        } else if (assignment.deliveryState === 'ready') {
+          status = scheduledAt <= nowMs - 60000 ? 'overdue' : 'ready';
         } else if (assignment.status === 'draft') {
           status = 'draft';
         } else if (scheduledAt <= nowMs - 60000) {
@@ -359,6 +368,11 @@ export function resolveNextDeliveryForBook(
           ethiopianTimeStr: clock.ethiopianTimeStr,
           status,
           lastError: assignment.lastDeliveryError,
+          retryCount: assignment.retryCount,
+          nextRetryAt: assignment.nextRetryAt,
+          deliveryUncertain: assignment.deliveryUncertain,
+          deliveredAt: assignment.deliveredAt,
+          telegramMessageIds: assignment.telegramMessageIds,
           assignment,
           book,
         });
@@ -424,6 +438,8 @@ export function resolveBookScheduleSummary(
   if (nextDelivery) {
     let statusText = `Scheduled: ${nextDelivery.scheduledDate} at ${nextDelivery.formattedTime12h}`;
     if (nextDelivery.status === 'sending') statusText = 'Sending to Telegram now…';
+    else if (nextDelivery.status === 'generating') statusText = 'Generating lesson notes…';
+    else if (nextDelivery.status === 'ready') statusText = `Ready: ${nextDelivery.scheduledDate} at ${nextDelivery.formattedTime12h}`;
     else if (nextDelivery.status === 'overdue') statusText = `Overdue (scheduled for ${nextDelivery.scheduledDate} at ${nextDelivery.formattedTime12h})`;
     else if (nextDelivery.status === 'failed') statusText = `Delivery failed (${nextDelivery.lastError || 'see error details'})`;
     else if (nextDelivery.status === 'draft') statusText = 'Draft section (not queued)';

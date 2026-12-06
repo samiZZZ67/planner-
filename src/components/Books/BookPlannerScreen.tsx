@@ -543,7 +543,17 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
 
       if (!response.ok) throw new Error(data.error || 'Could not send this section to Telegram.');
 
-      updateAssignmentState(book.id, { ...assignment, status: 'completed', deliveryStatus: 'sent', deliveredAt: Date.now() });
+      updateAssignmentState(book.id, {
+        ...assignment,
+        status: 'completed',
+        deliveryState: 'delivered',
+        deliveryStatus: 'sent',
+        deliveredAt: Date.now(),
+        nextRetryAt: null,
+        deliveryUncertain: false,
+        lastDeliveryError: undefined,
+        telegramMessageIds: data.delivery?.telegramMessageIds || assignment.telegramMessageIds,
+      });
       if (data.book) {
         setBooks(current => current.map(item => item.id === book.id ? data.book : item));
         setBaModalBook(current => current && current.id === book.id ? data.book : current);
@@ -1210,8 +1220,23 @@ export function BookPlannerScreen({ initialBookId, initialAssignmentId }: BookPl
                             padding: '2px 7px',
                             borderRadius: 6,
                           }}
+                          title={nextPending.lastDeliveryError || undefined}
                         >
-                          {nextPending.deliveryStatus === 'failed' ? 'Failed' : nextPending.status === 'approved' ? 'Scheduled' : 'Draft'}
+                          {nextPending.deliveryState === 'sending' || nextPending.deliveryStatus === 'sending'
+                            ? 'Sending…'
+                            : nextPending.deliveryState === 'generating'
+                              ? 'Generating…'
+                              : nextPending.deliveryState === 'failed' || nextPending.deliveryStatus === 'failed'
+                                ? nextPending.deliveryUncertain
+                                  ? 'Uncertain — Check Telegram'
+                                  : nextPending.nextRetryAt
+                                    ? `Failed (Retry ${Math.min(5, nextPending.retryCount || 1)}/5)`
+                                    : 'Failed'
+                                : nextPending.deliveryState === 'ready'
+                                  ? 'Ready'
+                                  : nextPending.status === 'approved'
+                                    ? 'Scheduled'
+                                    : 'Draft'}
                         </span>
                         <SendNowButton
                           assignment={nextPending}

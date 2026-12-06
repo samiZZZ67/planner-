@@ -44,6 +44,8 @@ describe('book publishing scheduler', () => {
     vi.resetModules();
     try {
       const scheduler = await import('./bookScheduler');
+      const { saveBook } = await import('./books');
+      await saveBook(book, new Uint8Array([1, 2, 3]));
       const dueAssignment = { ...assignment, scheduledDate: '2020-01-01' };
       await scheduler.upsertBookPublishJob(book, dueAssignment);
       expect((await scheduler.listBookPublishJobs('owner')).map(job => job.status)).toEqual(['scheduled']);

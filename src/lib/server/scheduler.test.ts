@@ -21,8 +21,7 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
     stopScheduler();
     _resetSchedulerCycleForTest();
     vi.restoreAllMocks();
-    vi.spyOn(telegramModule, 'getTelegramUpdates').mockResolvedValue([]);
-    vi.spyOn(autoPublishModule, 'prepareAutomaticBookPublishing').mockResolvedValue({ status: 'idle' } as any);
+    vi.spyOn(autoPublishModule, 'prepareAutomaticBookPublishing').mockResolvedValue({ status: 'idle' });
     vi.spyOn(briefsModule, 'processDueBriefs').mockResolvedValue({ processed: 0, completed: 0, skipped: 0, retried: 0, failed: 0 });
   });
 
@@ -37,7 +36,7 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
       const status1 = initScheduler({ runImmediately: false });
       expect(status1.initialized).toBe(true);
       expect(status1.running).toBe(true);
-      expect(status1.cronExpression).toBe('* * * * *');
+      expect(status1.cronExpression).toBe('*/30 * * * * *');
 
       // Calling initScheduler again returns the same running status without duplicating
       const status2 = initScheduler({ runImmediately: false });
@@ -353,7 +352,6 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
       const { saveBook, saveBookPages, getBook, deleteBook } = await import('./books');
       const { replaceDraftAssignments, listBookAssignments } = await import('./bookAssignments');
       const { upsertBookPublishJob, listBookPublishJobs } = await import('./bookScheduler');
-      const telegramModule = await import('./telegram');
 
       const failUser = `user_fail_test_${Date.now()}`;
       const failBookId = `book_fail_${Date.now()}`;
@@ -458,35 +456,48 @@ describe('Background Scheduler & Automatic Telegram Delivery Suite', () => {
       await upsertBookPublishJob(testBook, assignments[0]);
       await upsertBookPublishJob(testBook, assignments[1]);
 
-      // 1. Simulate Day 1 failing (e.g. simulated network/Telegram error)
-      const origPublish = telegramModule.publishApprovedAssignment;
-      vi.spyOn(telegramModule, 'publishApprovedAssignment').mockRejectedValueOnce(
-        new Error('Telegram simulated network error on Day 1')
-      );
-      vi.spyOn(telegramModule, 'publishLoadPlanPagesToTelegram').mockRejectedValueOnce(
-        new Error('Fallback also failed on Day 1')
-      );
+      process.env.TELEGRAM_BOT_TOKEN = 'test_bot_token_resilience';
+      process.env.TELEGRAM_CHANNEL_ID = '-1001234567890';
+      let failNextSend = true;
+      vi.spyOn(global, 'fetch').mockImplementation(async (url: string | URL | Request) => {
+        const u = String(url);
+        if (u.endsWith('/getMe')) {
+          return new Response(JSON.stringify({ ok: true, result: { id: 1, username: 'moon_bot', first_name: 'Moon Bot' } }), { status: 200 });
+        }
+        if (u.endsWith('/getChat')) {
+          return new Response(JSON.stringify({ ok: true, result: { id: -1001234567890, title: 'Channel', type: 'channel' } }), { status: 200 });
+        }
+        if (u.endsWith('/getChatMember')) {
+          return new Response(JSON.stringify({ ok: true, result: { status: 'administrator', can_post_messages: true } }), { status: 200 });
+        }
+        if (u.endsWith('/sendDocument') || u.endsWith('/sendMessage')) {
+          if (failNextSend) {
+            return new Response(JSON.stringify({ ok: false, error_code: 500, description: 'Internal Server Error: Telegram simulated network error on Day 1' }), { status: 500 });
+          }
+          return new Response(JSON.stringify({ ok: true, result: { message_id: 99901 } }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+      });
 
       // Run delivery cycle for Day 1
       const cycle1 = await runScheduledDeliveryCycle(day1ScheduledAt);
-      expect(cycle1.bookJobs.failed).toBeGreaterThanOrEqual(1);
+      expect(cycle1.bookJobs.retried + cycle1.bookJobs.failed).toBeGreaterThanOrEqual(1);
 
-      // Verify Day 1 is marked failed in assignment deliveryStatus
+      // Verify Day 1 is marked failed with retry metadata in assignment
       const assignmentsAfterDay1 = await listBookAssignments(failUser, failBookId);
       const day1Asg = assignmentsAfterDay1.find(a => a.dayNumber === 1);
       expect(day1Asg?.deliveryStatus).toBe('failed');
+      expect(day1Asg?.deliveryState).toBe('failed');
       expect(day1Asg?.status).toBe('approved'); // not completed
 
-      // Verify Day 1 job is failed
+      // Verify Day 1 job is failed in compatibility view
       const jobsAfterDay1 = await listBookPublishJobs(failUser);
       const day1Job = jobsAfterDay1.find(j => j.assignmentId === assignments[0].id);
       expect(day1Job?.status).toBe('failed');
 
-      // 2. Now run delivery cycle on Day 2!
+      // 2. Now run delivery cycle on Day 2 (with Telegram succeeding)!
       // Day 2 must succeed and must NOT be blocked by Day 1's failure
-      vi.spyOn(telegramModule, 'publishApprovedAssignment').mockResolvedValueOnce({
-        telegramMessageIds: [99901, 99902],
-      } as any);
+      failNextSend = false;
 
       const cycle2 = await runScheduledDeliveryCycle(day2ScheduledAt);
       expect(cycle2.bookJobs.completed).toBeGreaterThanOrEqual(1);

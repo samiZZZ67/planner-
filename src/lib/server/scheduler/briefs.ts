@@ -816,18 +816,21 @@ export async function processDueBriefs(now = Date.now(), targetUserId?: string):
       } catch (sendErr: any) {
         const errMsg = sendErr instanceof Error ? sendErr.message : 'Brief dispatch failed';
         console.error(`[BriefScheduler] ❌ Failed to dispatch ${briefType} brief:`, errMsg);
-        const sendFailure = sendErr as Error & { uncertain?: boolean; transient?: boolean; retryAfter?: number; messageIds?: number[] };
+        const sendFailure = sendErr as Error & { uncertain?: boolean; retryAfter?: number; retryAfterSeconds?: number | null; messageIds?: number[] };
         if (sendFailure.messageIds?.length) {
           deliveryRecord.telegramMessageIds = sendFailure.messageIds;
         }
-        const uncertain = Boolean(sendFailure.uncertain || sendFailure.transient || deliveryRecord.telegramMessageIds.length > 0);
+        const uncertain = Boolean(sendFailure.uncertain || deliveryRecord.telegramMessageIds.length > 0);
         if (uncertain) {
           deliveryRecord.status = 'failed';
           deliveryRecord.lastError = `Delivery status is uncertain; check Telegram before retrying. ${errMsg}`;
           stats.failed++;
         } else if (deliveryRecord.attemptCount < deliveryRecord.maxAttempts) {
           const retryDelayMs = Math.min(60 * 60 * 1000, 5 * 60 * 1000 * Math.pow(2, deliveryRecord.attemptCount - 1));
-          const retryAt = Math.max(now + retryDelayMs, now + (sendFailure.retryAfter || 0) * 1000);
+          const retryAfter = sendFailure.retryAfterSeconds ?? sendFailure.retryAfter ?? 0;
+          const retryAt = retryAfter > 0
+            ? now + (retryAfter + 2) * 1000
+            : now + retryDelayMs;
           deliveryRecord.status = 'pending';
           deliveryRecord.scheduledFor = retryAt;
           deliveryRecord.lastError = `Temporary error: ${errMsg}. Scheduled retry at ${new Date(retryAt).toISOString()}`;

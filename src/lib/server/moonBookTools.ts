@@ -266,10 +266,11 @@ export async function executeMoonBookIntent(
   }
   if (intent === 'connect_telegram') {
     const result = await checkTelegramChannel();
-    const botName = result.bot.username ? `@${result.bot.username}` : result.bot.name || 'Telegram Bot';
+    const botName = result.bot?.username ? `@${result.bot.username}` : result.bot?.name || 'Telegram Bot';
+    const channelTitle = result.channel?.title || 'Not connected';
     return {
       handled: true,
-      content: `Telegram connection status: ${result.canPost ? 'active' : result.message}. Bot: ${botName}; channel: ${result.channel.title}.`
+      content: `Telegram connection status: ${result.canPost ? 'active' : result.message}. Bot: ${botName}; channel: ${channelTitle}.`
     };
   }
   if (intent === 'failed_posts') {

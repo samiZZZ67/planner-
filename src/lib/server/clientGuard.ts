@@ -118,7 +118,7 @@ function isSafeBrowserMediaGet(pathname: string, method: string, cookieHeader: s
 
 function isExemptServerEndpoint(pathname: string): boolean {
   if (EXEMPT_SERVER_PATHS.includes(pathname)) return true;
-  return pathname.startsWith('/api/cron/');
+  return pathname.startsWith('/api/cron/') || pathname.startsWith('/api/internal/cron/');
 }
 
 export interface ClientGuardInput {

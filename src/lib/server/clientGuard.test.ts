@@ -116,7 +116,7 @@ describe('Web-only Client Guard (blocking Flutter & unauthorized callers)', () =
 
   it('allows legitimate health checks, cron triggers, and Telegram webhooks when non-mobile', () => {
     expect(evaluateClientRequest({ pathname: '/health', method: 'GET', userAgent: 'Render/1.0' })).toEqual({ allowed: true });
-    expect(evaluateClientRequest({ pathname: '/api/cron/books', method: 'POST', userAgent: 'node' })).toEqual({ allowed: true });
+    expect(evaluateClientRequest({ pathname: '/api/internal/cron/tick', method: 'POST', userAgent: 'node' })).toEqual({ allowed: true });
     expect(evaluateClientRequest({ pathname: '/api/telegram/webhook', method: 'POST', userAgent: 'TelegramBot' })).toEqual({ allowed: true });
     expect(WEB_CLIENT_HEADER).toBe('x-samsspace-client');
   });

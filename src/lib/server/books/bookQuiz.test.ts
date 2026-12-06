@@ -4,16 +4,11 @@ import {
   generateDeterministicQuestions,
   buildQuizSectionsForAssignment,
   startQuizSessionForAssignment,
-  sendQuizQuestion,
-  sendSectionExcerpt,
   formatLearningFeedbackCard,
   makeNavigationKeyboard,
-  handleQuizCallback,
-  handlePollAnswer,
   getQuizSession,
   getBookQuizSettings,
   updateBookQuizSettings,
-  type BookQuizSession,
 } from './bookQuiz';
 import type { BookRecord, BookPageRecord, BookAssignmentRecord } from '../../books/types';
 
@@ -247,8 +242,7 @@ describe('Interactive Telegram Book Quiz Mode Suite', () => {
   });
 
   describe('3. Website-only Quiz Session Lifecycle', () => {
-    it('keeps quiz generation website-accessible and sends no Telegram poll or messages', async () => {
-      const poll = vi.spyOn(telegramModule, 'sendTelegramQuizPoll');
+    it('keeps quiz generation website-accessible and sends no Telegram messages', async () => {
       const keyboard = vi.spyOn(telegramModule, 'sendTelegramMessageWithKeyboard');
       const text = vi.spyOn(telegramModule, 'sendTelegramTextToChannel');
 
@@ -263,14 +257,8 @@ describe('Interactive Telegram Book Quiz Mode Suite', () => {
       expect(session.status).toBe('active');
       expect(session.totalQuestions).toBeGreaterThan(0);
       expect(await getQuizSession(session.id)).not.toBeNull();
-      expect(poll).not.toHaveBeenCalled();
       expect(keyboard).not.toHaveBeenCalled();
       expect(text).not.toHaveBeenCalled();
-
-      const answerResult = await handlePollAnswer({ poll_id: 'old-poll', option_ids: [0] });
-      expect(answerResult.handled).toBe(false);
-      const callbackResult = await handleQuizCallback('old-callback', `quiz:next_q:${session.id}:0:1`);
-      expect(callbackResult).toEqual({ handled: false, action: 'website_only' });
     });
   });
 

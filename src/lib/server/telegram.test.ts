@@ -77,7 +77,7 @@ describe('Telegram reading assignment formatting', () => {
     try {
       const status = await checkTelegramChannel();
       expect(status.canPost).toBe(true);
-      expect(status.channel.title).toBe('Study Channel');
+      expect(status.channel?.title).toBe('Study Channel');
       expect(calls).toEqual(['getMe', 'getChat', 'getChatMember']);
       expect(JSON.stringify(status)).not.toContain('test-secret-token');
     } finally {

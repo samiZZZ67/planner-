@@ -38,6 +38,14 @@ export interface BookConcept {
   estimatedMinutes: number;
 }
 
+export type CanonicalLessonDeliveryStatus =
+  | 'pending'
+  | 'generating'
+  | 'ready'
+  | 'sending'
+  | 'delivered'
+  | 'failed';
+
 export interface BookAssignmentRecord {
   id: string;
   userId: string;
@@ -52,7 +60,24 @@ export interface BookAssignmentRecord {
   estimatedMinutes: number;
   rationale: string;
   status: 'draft' | 'approved' | 'completed' | 'superseded';
-  deliveryStatus?: 'pending' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'overdue';
+  deliveryStatus?:
+    | 'pending'
+    | 'generating'
+    | 'ready'
+    | 'scheduled'
+    | 'sending'
+    | 'sent'
+    | 'delivered'
+    | 'failed'
+    | 'cancelled'
+    | 'overdue';
+  deliveryState?: CanonicalLessonDeliveryStatus;
+  scheduledDeliveryAt?: number | null;
+  hasContent?: boolean;
+  retryCount?: number;
+  nextRetryAt?: number | null;
+  telegramMessageIds?: number[];
+  deliveryUncertain?: boolean;
   lastDeliveryError?: string;
   deliveredAt?: number;
   studyNotes?: BookStudyNotes;

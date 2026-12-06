@@ -342,6 +342,18 @@ function SingleBookDeliveryCard({
       color: 'var(--sage-text)',
       border: 'var(--sage-border)',
     },
+    ready: {
+      label: countdown.isZero ? (countdown.isOverdue ? 'Overdue' : 'Due Now') : 'Ready',
+      bg: 'var(--sage-surface)',
+      color: 'var(--sage-text)',
+      border: 'var(--sage-border)',
+    },
+    generating: {
+      label: 'Generating Notes…',
+      bg: 'var(--sage-surface)',
+      color: 'var(--sage-text)',
+      border: 'var(--sage-border)',
+    },
     sending: {
       label: 'Sending Now…',
       bg: 'var(--sage-surface-strong)',
@@ -355,7 +367,11 @@ function SingleBookDeliveryCard({
       border: 'var(--sage-border)',
     },
     failed: {
-      label: 'Delivery Failed',
+      label: nextDelivery.deliveryUncertain
+        ? 'Needs Verification'
+        : nextDelivery.nextRetryAt
+          ? `Retry ${Math.min(5, (nextDelivery.retryCount || 1))}/5 Pending`
+          : 'Delivery Failed',
       bg: 'var(--action-primary-soft)',
       color: 'var(--action-primary-text)',
       border: 'var(--action-primary-border)',
@@ -445,7 +461,7 @@ function SingleBookDeliveryCard({
               gap: 5,
             }}
           >
-            {nextDelivery.status === 'sending' ? (
+            {nextDelivery.status === 'sending' || nextDelivery.status === 'generating' ? (
               <Loader2 size={12} style={{ animation: 'sams-action-spin .8s linear infinite' }} />
             ) : nextDelivery.status === 'sent' ? (
               <CheckCircle2 size={12} />
@@ -621,6 +637,30 @@ function SingleBookDeliveryCard({
           </span>
         </div>
       </div>
+
+      {nextDelivery.status === 'failed' && (nextDelivery.lastError || nextDelivery.nextRetryAt) && (
+        <div
+          style={{
+            fontSize: 12,
+            padding: '8px 12px',
+            borderRadius: 10,
+            background: 'var(--action-primary-soft)',
+            border: '1px solid var(--action-primary-border)',
+            color: 'var(--text-primary)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <span>{nextDelivery.lastError || 'Telegram delivery failed.'}</span>
+          {nextDelivery.nextRetryAt && !nextDelivery.deliveryUncertain && (
+            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+              Next auto-retry: {new Date(nextDelivery.nextRetryAt).toLocaleTimeString()}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Interactive Controls Bar for this book */}
       <div

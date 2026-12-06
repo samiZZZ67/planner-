@@ -3,7 +3,12 @@ import { getBookPdfPath, isBookDeleted, listAllBooks, listBookPages, saveBookMar
 import { runMarkdownPdfExtractor } from './books/markdownExtractor';
 import { generateConceptReadingPlan } from './readingPlan';
 import { generateAssignmentStudyNotes } from './studyNotes';
-import { makeBookPublishJob, upsertBookPublishJob } from './bookScheduler';
+import {
+  claimLessonForGenerating,
+  computeScheduledDeliveryTimestamp,
+  deriveCanonicalDeliveryState,
+  markLessonReady,
+} from './telegram/deliveryQueue';
 import type { BookAssignmentRecord, BookRecord } from '../books/types';
 
 function localDate(timezone: string, date = new Date()) {
@@ -117,24 +122,29 @@ async function readyBook(book: BookRecord) {
 async function prepareDueAssignment(book: BookRecord, assignments: BookAssignmentRecord[], now: number) {
   const todayStr = localDate(book.timezone, new Date(now));
 
-  // 1. Ensure any approved assignment already has its publish job registered in book_publish_jobs
-  const approvedAssignments = assignments.filter(item => item.status === 'approved' && item.deliveryStatus !== 'sent' && item.deliveryStatus !== 'failed');
+  // 1. Sync any pre-approved assignments so canonical queue fields (`ready`, `hasContent`, `scheduledDeliveryAt`) are populated
+  const approvedAssignments = assignments.filter(
+    item =>
+      item.status === 'approved' &&
+      item.deliveryStatus !== 'sent' &&
+      item.deliveryStatus !== 'failed' &&
+      deriveCanonicalDeliveryState(item) !== 'delivered',
+  );
   for (const app of approvedAssignments) {
-    try {
-      await upsertBookPublishJob(book, app);
-    } catch {}
+    const scheduledAt = app.scheduledDeliveryAt ?? computeScheduledDeliveryTimestamp(app, book);
+    if (deriveCanonicalDeliveryState(app) !== 'ready' || !app.hasContent || app.scheduledDeliveryAt !== scheduledAt) {
+      try {
+        await markLessonReady(app.id, scheduledAt, now, { hasContent: true });
+      } catch {}
+    }
   }
 
   // 2. Filter uncompleted assignments (excluding superseded or completed)
   const pending = assignments.filter(item => item.status !== 'completed' && item.status !== 'superseded');
   if (!pending.length) return false;
 
-  // 3. Find the due assignment to prepare:
-  // If an assignment from a past day failed delivery, it must NOT deadlock the pipeline or block today's assignment!
-  // First priority: an uncompleted assignment scheduled for today (e.g. Day 2)
+  // 3. Find the earliest pending/draft lesson whose scheduled date/time is due
   const todayAssignment = pending.find(item => item.scheduledDate === todayStr && item.deliveryStatus !== 'sent' && item.deliveryStatus !== 'failed');
-
-  // Next priority: earliest pending assignment whose date is today or earlier and hasn't failed for today
   const due = todayAssignment || pending
     .filter(item => item.status === 'draft' && item.scheduledDate <= todayStr && item.deliveryStatus !== 'failed')
     .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.dayNumber - b.dayNumber)[0]
@@ -142,21 +152,38 @@ async function prepareDueAssignment(book: BookRecord, assignments: BookAssignmen
 
   if (!due || due.status !== 'draft') return false;
 
-  const dueAt = makeBookPublishJob(book, due).scheduledAt;
-  if (dueAt > now) return false;
+  const dueAt = due.scheduledDeliveryAt ?? computeScheduledDeliveryTimestamp(due, book);
+  if (!dueAt || dueAt > now) return false;
 
-  const pages = await listBookPages(book.userId, book.id, due.startPdfPage, due.endPdfPage);
-  const generated = await generateAssignmentStudyNotes({ book, assignment: due, pages });
-  const withNotes = await updateBookAssignment({ ...due, studyNotes: generated.studyNotes, updatedAt: Date.now() });
-  const approved = { ...withNotes, status: 'approved' as const, updatedAt: Date.now() };
-  await updateBookAssignment(approved);
+  const claimedForGen = await claimLessonForGenerating(due.id, now);
+  if (!claimedForGen) return false;
+
   try {
-    await upsertBookPublishJob(book, approved);
-  } catch (error) {
-    await updateBookAssignment({ ...withNotes, status: 'draft', updatedAt: Date.now() }).catch(() => undefined);
-    throw error;
+    const pages = await listBookPages(book.userId, book.id, due.startPdfPage, due.endPdfPage);
+    if (!pages.length) {
+      throw new Error(`No extracted PDF page text found for pages ${due.startPdfPage}-${due.endPdfPage}.`);
+    }
+    const generated = await generateAssignmentStudyNotes({ book, assignment: due, pages });
+    const updatedAt = Date.now();
+    await markLessonReady(due.id, dueAt, updatedAt, {
+      studyNotes: generated.studyNotes,
+      status: 'approved',
+      hasContent: true,
+      scheduledDeliveryAt: dueAt,
+    });
+    return true;
+  } catch (err) {
+    // Return to pending cleanly so the next scheduler tick or preparation cycle can retry
+    await updateBookAssignment({
+      ...due,
+      status: 'draft',
+      deliveryState: 'pending',
+      deliveryStatus: 'pending',
+      scheduledDeliveryAt: dueAt,
+      updatedAt: Date.now(),
+    }).catch(() => undefined);
+    throw err;
   }
-  return true;
 }
 
 /** Prepare at most one book or one daily assignment per cron invocation. */

@@ -57,13 +57,13 @@ c:\Users\yosee\Documents\planner\
 ├── server.js                      # Custom Node HTTP + Socket.IO production server (`npm start`); fast `/health` & CORS
 ├── next.config.ts                 # Next 16 config (`serverExternalPackages`, `cacheComponents`, `partialPrefetching`, Turbopack CSS)
 ├── schema.sql                     # Reference Neon Postgres DDL (partially out of sync with runtime DDL migrations)
-├── render.yaml                    # Render cron service (`nightplanner-delivery-trigger` every 15m via `npm run cron:trigger`)
+├── render.yaml                    # Single Render Cron trigger (`nightplanner-delivery-trigger`) every 15m
 ├── vitest.config.mts              # Vitest Node test environment (`@/*` alias, sequential files)
 ├── eslint.config.mjs              # Flat ESLint config (ignores vendored `pdf.js-extract/**`)
 ├── .env.example                   # Template env var reference (contains some stale names vs code — see Configuration)
 ├── .github/workflows/
 │   ├── ci.yml                     # Node 22: `npm ci`, `npm test`, `npm run build` on `main` (no `npm run lint`)
-│   └── books-cron.yml             # Backup GitHub Actions cron waking server & calling `POST /api/cron/books` every 15m
+│   └── books-cron.yml             # Manual GitHub workflow for operator-triggered recovery
 ├── public/
 │   ├── sw.js                      # Service worker (`sams-space-v2.0.0`): app shell precache, offline nav fallback, never caches `/api/`
 │   ├── manifest.json              # PWA standalone manifest (`#11120f`)
@@ -71,7 +71,7 @@ c:\Users\yosee\Documents\planner\
 │   └── icons/                     # App icons (`icon-192.png` default Sam's AI avatar, etc.)
 ├── scripts/
 │   ├── start-next.mjs             # Alternate `next start` spawner without `server.js` Socket.IO / `/health`
-│   ├── trigger-scheduled-delivery.mjs # Used by Render Cron & CI to wake `/health` & POST `/api/cron/books`
+│   ├── trigger-scheduled-delivery.mjs # Render Cron helper: wake `/health` & POST `/api/internal/cron/tick`
 │   ├── generate-lifetime-token.mjs # CLI helper to mint non-expiring (`expiresAt: 0`) HMAC session token
 │   ├── generate-icons.js / build-icons.js # Icon generators (`build-icons.js` imports missing `sharp`)
 ├── src/
@@ -86,7 +86,7 @@ c:\Users\yosee\Documents\planner\
 │   │   ├── quiz/page.tsx          # Standalone adaptive Book Quiz page (`localStorage` answers + `#separate-answer-key` + confetti)
 │   │   ├── mini-app/page.tsx      # Telegram Mini App wrapper -> `<TelegramMiniAppClient />`
 │   │   ├── health/route.ts        # Duplicate of `/api/health` (intercepted by `server.js` under `npm start`)
-│   │   └── api/                   # 51 API Route Handler files (auth, sync, tasks, files, ai, voice, books, quiz, telegram, cron, health)
+│   │   └── api/                   # API route handlers (auth, sync, tasks, files, AI, voice, books, quiz, Telegram, internal cron, health)
 │   ├── components/
 │   │   ├── Header.tsx             # Top bar: mobile menu button, sync status pill (`useSync()`), Pomodoro widget, theme toggle, settings, lock
 │   │   ├── Auth/MasterLockScreen.tsx # Fullscreen password unlock screen (`POST /api/login`)
@@ -187,7 +187,7 @@ c:\Users\yosee\Documents\planner\
 | **Sam's AI Chat, Text Selection & Copilot** | `src/components/Chat/{AIChatPanel,FormattedMessage,SelectionAIButton}.tsx`, `src/app/api/ai/chat/route.ts`, `src/lib/server/ai/{providers,copilot,prompts,interview,validator,responseInstructions}.ts` | `src/lib/chat/selectionUtils.ts`, `src/lib/server/moonBookTools.ts`, `src/app/api/ai/{config,history,plan-interview,generate-day-plan,weekly-report}/route.ts` | Note deterministic pre-LLM intercepts (`moonBookTools`), `ACTIONS:` JSON prompt extraction, `providers.ts` `_1.._3` key rotation vs `gateway.ts`, and `ai/history` localDb-only storage. |
 | **Book Upload, Markdown Extraction & Reader** | `src/components/Books/{BookPlannerScreen,BookMarkdownModal,BookAnalyticsModal}.tsx`, `src/lib/server/books.ts`, `src/lib/server/books/markdownExtractor.ts`, `extract_order_pdf.py` | `src/app/api/books/{route,[id]/route,[id]/extract/route,[id]/markdown/route,[id]/assets/[...assetPath]/route,[id]/pages/route,[id]/pdf/route}.ts`, `src/lib/books/types.ts` | Read `BOOK_DATA_DIR` disk + Neon `book_files`/`book_markdown`/`book_assets`/`book_tombstones` persistence, `extract_order_pdf.py` invocation, Markdown section range slicing, and protected image serving. |
 | **Reading Plan, Study Notes, Quiz & Enrichment** | `src/lib/server/{readingPlan,studyNotes,bookAssignments,autoBookPublishing,bookScheduler}.ts`, `src/lib/server/books/{learningContent,bookQuiz,quizShuffle,sourceCoverage}.ts`, `src/app/quiz/page.tsx`, `src/app/api/quiz/route.ts` | `src/lib/books/questionStrategy.ts`, `src/lib/server/sources/*`, `src/app/api/books/[id]/assignments/**`, `src/app/api/books/assignment-lookup/route.ts`, `src/lib/date/bookDeliverySchedule.ts`, `src/components/Books/{InteractiveQuizCard,LiveBookDeliveryCountdown}.tsx` | Check source completeness + OCR review guards, `dayN.md` + 7-part Post-Reading Analysis sanitization rules, 8-dimension quiz rules (answer key stripped on `GET /api/quiz`), and `sourceCoverage.ts`. |
-| **Telegram Bot, Mini App & Schedulers** | `src/lib/server/{telegram,telegramAiChat,telegramFormatter,telegramTaskAlerts,telegramWebAppAuth}.ts`, `src/lib/server/scheduler/{index,service,briefs,scheduledMessages,types}.ts`, `src/instrumentation.ts` | `src/app/api/telegram/**`, `src/app/api/cron/{books,briefs}/route.ts`, `src/components/Telegram/{TelegramMiniAppClient,BriefSchedulingModal}.tsx`, `src/app/mini-app/page.tsx`, `render.yaml`, `.github/workflows/books-cron.yml`, `scripts/trigger-scheduled-delivery.mjs` | Understand `* * * * *` cycle mutex, `claimDueBookPublishJobs` / `claimBriefDelivery`, `uncertain` delivery retry blocks, `[BookTitle][Day].md` Telegram attachments, webhook allowlist, and `initData` HMAC checks. |
+| **Telegram Bot, Mini App & Schedulers** | `src/lib/server/telegram/{client,deliveryQueue}.ts`, `src/lib/server/{telegram,telegramAiChat,telegramFormatter,telegramTaskAlerts,telegramWebAppAuth}.ts`, `src/lib/server/scheduler/{index,service,briefs,scheduledMessages,types}.ts`, `src/instrumentation.ts` | `src/app/api/telegram/**`, `src/app/api/internal/cron/tick/route.ts`, `src/components/Telegram/{TelegramMiniAppClient,BriefSchedulingModal}.tsx`, `src/app/mini-app/page.tsx`, `render.yaml`, `.github/workflows/books-cron.yml`, `scripts/trigger-scheduled-delivery.mjs` | Understand the 30-second cycle mutex, atomic `book_assignments` claims, `uncertain` delivery recovery, `[BookTitle][Day].md` Telegram attachments, channel verification, webhook allowlist, and `initData` HMAC checks. |
 | **Voice / TTS & Legacy FreeLLM** | `src/lib/server/voice/{synthesizer,textChunker,types,providers/*}.ts`, `src/lib/server/voiceAssistantService.ts`, `src/lib/server/freellm/{gateway,multimodal,catalog}.ts` | `src/app/api/voice/{config,synthesize}/route.ts`, `src/app/api/ai/{voice-assistant,freellm/*}/route.ts`, `src/lib/voice/*`, `src/components/FreeLLM/*` | Separate active `/api/voice/*` & `freellm/gateway.ts` server callers from unmounted `FreeLLMAssistant.tsx` / `TelegramQuickSend.tsx` / unused `freellm/{speech,generate-*}` routes. |
 | **Web-Only Access Guard & Auth** | `src/lib/server/{clientGuard,auth}.ts`, `server.js`, `src/proxy.ts` | `src/app/api/{login,logout,auth/verify}/route.ts`, `src/lib/api/apiClient.ts`, `src/lib/sync/socketClient.ts` | Blocks Dart/Flutter/mobile clients (`403`), enforces `x-samsspace-client` + allowed origins, and scopes session tokens to `client: 'web'` & `ver` epoch. |
 
@@ -260,22 +260,18 @@ c:\Users\yosee\Documents\planner\
 
 ### 5.5 Telegram Integration & Background Automation
 - **Background Scheduler (`src/lib/server/scheduler/`):**
-  - Single-process `node-cron` (`'* * * * *'`, `noOverlap: true`) guarded by module mutex `isCycleRunning` and tracked on `global[Symbol.for('__NIGHTPLANNER_CRON_SCHEDULER__')]`.
-  - **6-step `runScheduledDeliveryCycle`:**
-    1. Recover stale (`> 10m`) `processing` book jobs/deliveries as `failed`/`uncertain` (`safeToRetry: false`), claim due non-paused `book_publish_jobs`, dispatch `dayN.md` + quiz link via Telegram, advance `book.currentPage`, auto-advance completely blank assignments, retry safe failures (max 5, exponential backoff), or queue Day N+1 on terminal Day N failure.
-    2. `prepareAutomaticBookPublishing`: prepares up to 1 book or due draft per tick (extract -> OCR gate -> plan -> shift overdue drafts -> generate notes -> approve -> enqueue `book_publish_jobs`).
-    3. Dispatch due `scheduled_messages` (`daily_plan`, `weekly_report`, `book_reading`, `custom_message`).
-    4. `processDueBriefs`: single-owner (`'owner'`) daily `morning` (`08:00`) & `evening` (`20:00`) briefs in `Africa/Addis_Ababa`, honoring one-time skips/overrides/custom notes (`BriefSchedulingModal.tsx`), injecting Ethiopian date/clock + today's book load plan + planner tasks/reviews, using idempotency key `${briefType}_${userId}_${today}` (`telegram_brief_deliveries`).
-    5. `processTelegramUpdates()` (currently stub no-op).
-    6. Count unresolved failed/uncertain deliveries into diagnostic summary.
-- **External Cron Keep-Alive:** Render cron (`render.yaml`, minutes `7,22,37,52`) runs `scripts/trigger-scheduled-delivery.mjs` (`MOON_APP_URL`, `BOOKS_CRON_SECRET`) and GitHub Actions (`.github/workflows/books-cron.yml`, minutes `12,27,42,57`) wakes `/health` and POSTs `/api/cron/books` so Render free-tier sleep does not skip deliveries.
+  - `node-cron` ticks every 30 seconds, runs immediately at startup, and is guarded by `isCycleRunning` plus PostgreSQL advisory lock `913741629` and a renewed `scheduler_locks` lease.
+  - `runScheduledDeliveryCycle` recovers stale `book_assignments`, queries only due/retryable lessons, atomically claims lessons, dispatches the channel document and quiz link, and advances the course only after the full study day succeeds. It also processes the existing `scheduled_messages` and morning/evening brief queues.
+  - `book_assignments` is the canonical lesson queue; `telegram_delivery_logs` records attempts. Legacy `book_publish_jobs` and `telegram_deliveries` rows are imported and the duplicate tables are dropped by the one-time schema migration.
+  - Retries use the required 60/300/900/1800/3600 second backoff, respect Telegram `retry_after + 2`, and stop automatic retries for ambiguous sends.
+- **External Cron Keep-Alive:** The Render cron (`render.yaml`, minutes `7,22,37,52`) runs `scripts/trigger-scheduled-delivery.mjs` (`MOON_APP_URL`, `CRON_SECRET`) and posts to `/api/internal/cron/tick`; the GitHub workflow is manual-only.
 - **Telegram Bot Webhook & Mini App (`webhook/route.ts`, `telegramAiChat.ts`, `telegramWebAppAuth.ts`, `mini-app/auth/route.ts`):**
   - Verifies `x-telegram-bot-api-secret-token` against `TELEGRAM_WEBHOOK_SECRET`, restricts private chats to numeric IDs in `TELEGRAM_MINI_APP_ALLOWED_USER_IDS`, serializes per-user updates in `userLocks`, handles `/start`, `/app`, `/ai`, `/model`, `/new`, `/history`, `/help`, inline callbacks (`tgai:*`), and delegates text directly in-process to `handleSamAIChat` (`POST /api/ai/chat`) with a 1-hour `'owner'` token, persisting history in `telegram_ai_chat_state` (Neon) / `server_db.json`.
   - Mini App exchanges Telegram WebApp `initData` (HMAC-SHA256 with `WebAppData` + bot token, `timingSafeEqual`, max 24h `auth_date` age, allowlist check) for a 12-hour `'owner'` session token.
 
 ### 5.6 Web-Only Request Guard & Session Revocation (`clientGuard.ts`, `server.js`, `src/proxy.ts`, `auth.ts`)
 - Both `server.js` (HTTP + Socket.IO `io.use`) and `src/proxy.ts` enforce `evaluateClientRequest()` before Next.js route handlers execute.
-- Explicitly blocks Dart/Flutter/mobile user-agents (`Dart/`, `Flutter/`, `okhttp`, `CFNetwork`, `Alamofire`, `Dalvik`) across all endpoints with HTTP `403 FLUTTER_CLIENT_BLOCKED`, enforces strict `CLIENT_URL` origin checks, and requires `x-samsspace-client` web verification (or browser `np_session` cookie for safe media GETs) on all protected `/api/*` endpoints while preserving `/health`, `/api/cron/*`, and `/api/telegram/webhook`.
+- Explicitly blocks Dart/Flutter/mobile user-agents (`Dart/`, `Flutter/`, `okhttp`, `CFNetwork`, `Alamofire`, `Dalvik`) across all endpoints with HTTP `403 FLUTTER_CLIENT_BLOCKED`, enforces strict `CLIENT_URL` origin checks, and requires `x-samsspace-client` web verification (or browser `np_session` cookie for safe media GETs) on all protected `/api/*` endpoints while preserving `/health`, `/api/internal/cron/tick`, and `/api/telegram/webhook`.
 - `createSessionToken()` embeds `client: 'web'` and `ver: SESSION_EPOCH` (`web-only-v2`), invalidating all previously issued Flutter/legacy session tokens.
 
 ---
@@ -314,9 +310,9 @@ c:\Users\yosee\Documents\planner\
 | **Telegram AI Bot Chat** | `telegram_ai_chat_state` | `src/lib/server/telegramAiChat.ts` | `.data/server_db.json` (`telegramAiChats`) |
 | **AI / Gateway Settings** | `gateway_settings` (`freellm/gateway.ts` only) | `src/lib/server/freellm/gateway.ts` | `.data/ai_config.json`, `.data/freellm_config.json` (ignores `BOOK_DATA_DIR`) |
 | **Books, PDFs & Markdown** | `books`, `book_pages`, `book_files` (`BYTEA`), `book_markdown`, `book_assets` (`BYTEA`), `book_tombstones` | `schema.sql` (`books`, `book_pages` partial) + `src/lib/server/books.ts` | `<BOOK_DATA_DIR>/books.json`, `book-tombstones.json`, `books/<id>.pdf`, `books/<id>/pages.json`, `books/<id>/extracted/{book.md,book.json,manifest.json,images/*}`, `books/<id>/day<N>.md` |
-| **Book Assignments & Jobs** | `book_assignments`, `book_publish_jobs`, `book_publish_settings` | `schema.sql` + `bookAssignments.ts` / `bookScheduler.ts` | `<BOOK_DATA_DIR>/book-assignments.json`, `book-publish-jobs.json`, `book-publish-settings.json` |
+| **Book Assignments & Delivery Queue** | `book_assignments`, `book_publish_settings`, `telegram_delivery_logs`, `scheduler_locks` | `schema.sql` + `bookAssignments.ts` / `telegram/deliveryQueue.ts` | `<BOOK_DATA_DIR>/book-assignments.json`, `book-publish-settings.json` |
 | **Book Quizzes** | `book_quiz_sessions`, `book_quiz_settings`, `book_quiz_poll_map` | `src/lib/server/books/bookQuiz.ts` | `<BOOK_DATA_DIR>/book-quiz-sessions.json`, `book-quiz-settings.json`, `book-quiz-poll-map.json` |
-| **Telegram State & Briefs** | `telegram_deliveries`, `telegram_manual_sends`, `telegram_settings`, `telegram_brief_configs`, `telegram_brief_deliveries`, `scheduled_messages` | `schema.sql` (`telegram_deliveries`) + `telegram.ts`, `briefs.ts`, `scheduledMessages.ts` | `<BOOK_DATA_DIR>/telegram-deliveries.json`, `telegram-send-receipts.json`, `telegram-brief-settings.json`, `telegram-brief-deliveries.json`, `scheduled-messages.json` |
+| **Telegram State & Briefs** | `telegram_manual_sends`, `telegram_settings`, `telegram_brief_settings`, `telegram_brief_deliveries`, `scheduled_messages` | `telegram.ts`, `briefs.ts`, `scheduledMessages.ts` | `<BOOK_DATA_DIR>/telegram-send-receipts.json`, `telegram-brief-settings.json`, `telegram-brief-deliveries.json`, `scheduled-messages.json` |
 
 ---
 
@@ -367,7 +363,7 @@ c:\Users\yosee\Documents\planner\
 | `/api/books/[id]/assignments` | `GET, POST` | Session (`401`) | Lists reading assignments + publish jobs, or runs `generateReadingPlan` (`replaceDraftAssignments`). |
 | `/api/books/[id]/assignments/[assignmentId]` | `GET, PATCH` | Session (`401`) | Fetches assignment + original pages + missing/unreviewed checks, or updates assignment fields & reschedules approved job. |
 | `/api/books/[id]/assignments/[assignmentId]/schedule` | `PATCH` | Session (`401`) | `action: 'reschedule' \| 'skip' \| 'cancel'`. |
-| `/api/books/[id]/assignments/[assignmentId]/notes` | `POST, PATCH` | Session (`401`) | `POST`: generates AI `BookStudyNotes`. `PATCH`: edits/approves notes and upserts `book_publish_jobs`. |
+| `/api/books/[id]/assignments/[assignmentId]/notes` | `POST, PATCH` | Session (`401`) | `POST`: generates AI `BookStudyNotes`. `PATCH`: edits/approves notes and updates the canonical assignment queue. |
 | `/api/books/[id]/assignments/[assignmentId]/learning-package` | `GET, POST` | Session (`401`) | Returns or regenerates study package (`summary` / `examples` / `quiz`), blocked `409` if pages missing or OCR unreviewed. |
 | `/api/books/[id]/assignments/[assignmentId]/quiz` | `GET, POST` | Session (`401`) | Inline modal quiz session (`regenerate`, `submit_answer`, `finish_session`). |
 | `/api/books/[id]/assignments/[assignmentId]/publish` | `POST` | Session (`401`) | Publishes `dayN.md` + quiz link to Telegram immediately (supports `sendNow`, `override`, `forceRetryBlockedDelivery`, blank-page auto-advance). |
@@ -378,17 +374,17 @@ c:\Users\yosee\Documents\planner\
 ### Telegram & Cron Routes
 | Endpoint | Methods | Auth | Responsibilities & Key Shapes |
 |---|---|---|---|
-| `/api/telegram/status` | `GET, POST` | Session (`401`) | Inspects channel bot membership/admin permission (`getMe`, `getChat`, `getChatMember`) or persists `{ botToken, chatId }` to `telegram_settings`. |
+| `/api/telegram/status` | `GET, POST` | Session (`401`) | `GET` checks the configured channel and queue; `POST` updates legacy persisted credentials when used. Backend environment variables take precedence. |
+| `/api/telegram/verify` | `POST` | Session (`401`) | Verifies the configured bot token and channel, including bot administrator status and `can_post_messages`. |
 | `/api/telegram/send` | `POST` | Session (`401`) | Direct channel send: JSON `{ text }` or multipart JPEG/PNG/WebP photo (`<= 10 MB`) / OGG/MP3/M4A voice (`<= 50 MB`). |
-| `/api/telegram/deliveries` | `GET` | Session (`401`) | Lists `telegram_deliveries` history for owner. |
-| `/api/telegram/automation` | `GET, POST` | Session (`401`) | Reads or toggles global `{ paused }` flag (`book_publish_settings`) + returns `book_publish_jobs`. |
+| `/api/telegram/deliveries` | `GET` | Session (`401`) | Lists persistent `telegram_delivery_logs` history for owner. |
+| `/api/telegram/automation` | `GET, POST` | Session (`401`) | Reads or toggles the global `{ paused }` flag (`book_publish_settings`) and reports queued assignments. |
 | `/api/telegram/briefs` | `GET, POST` | Session (`401`) | Inspects morning/evening brief config/previews, updates schedule, triggers `send_now`, or manages one-time `skipNext`/`overrideTime`/`temporaryContent`. |
 | `/api/telegram/task-alerts` | `GET, POST` | Session (`401`) | Previews/dispatches `morning_briefing`, `evening_review`, `task_reminder`, or `test_alert`. |
 | `/api/telegram/quiz` | `GET, POST` | None | Deprecated: always returns `410 Gone` (`'Book quizzes are available on the website only.'`). |
 | `/api/telegram/mini-app/auth` | `POST` | Telegram `initData` HMAC (`timingSafeEqual`) + User ID allowlist | Validates WebApp `initData` (<= 24h) + `TELEGRAM_MINI_APP_ALLOWED_USER_IDS`, returns 12-hour `np_session_token` & sets cookie. |
 | `/api/telegram/webhook` | `POST, GET` | `x-telegram-bot-api-secret-token` (`TELEGRAM_WEBHOOK_SECRET`) + allowlist | Handles private bot commands (`/start`, `/model`, `/new`, `/history`, `/help`, `/app`), callbacks (`tgai:*`), and private AI chat (`handleSamAIChat`). Always returns HTTP `200`. |
-| `/api/cron/books` | `GET, POST` | `GET`: None; `POST`: `BOOKS_CRON_SECRET` (`timingSafeEqual`) | `GET` ensures scheduler & returns status; `POST` runs `runScheduledDeliveryCycle(now)` (`503` if execution/job failures occur). |
-| `/api/cron/briefs` | `GET, POST` | `GET`: None; `POST`: `BOOKS_CRON_SECRET \|\| BRIEFS_CRON_SECRET` *(skipped if both unset!)* | Ensures scheduler and runs `runScheduledDeliveryCycle(now)`, returning HTTP `200`. |
+| `/api/internal/cron/tick` | `POST` | `CRON_SECRET` (`Authorization: Bearer` or `X-Cron-Secret`, timing-safe compare) | Calls the same authoritative scheduler cycle as the in-process 30s job; protected by the database advisory lock and atomic claims. |
 
 ---
 
@@ -444,8 +440,8 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
 1. **Upload:** User uploads PDF in `BookPlannerScreen.tsx` -> `POST /api/books` validates `%PDF-`/size/page range, writes `<BOOK_DATA_DIR>/books/<id>.pdf` + Neon `book_files` (`BYTEA`) + `books` metadata (`status: 'draft'`, `extractionStatus: 'pending'`), and immediately triggers extraction.
 2. **Markdown Extraction:** `POST /api/books/[id]/extract` invokes `extract_order_pdf.py` via `markdownExtractor.ts` -> stores `book.md`, `book.json`, `manifest.json`, and `images/*` on disk & Neon (`book_markdown`, `book_assets`), syncs `book_pages` directly from `book.md`, and sets `extractionStatus: 'completed'`.
 3. **Markdown Reader:** `BookMarkdownModal.tsx` and `BookAnalyticsModal.tsx` fetch `/api/books/[id]/markdown` and render headings, lists, code, tables, and authenticated `/api/books/[id]/assets/images/*` figures through `FormattedMessage.tsx`.
-4. **Plan & Notes:** `POST /api/books/[id]/assignments` splits uncompleted pages into daily ranges (`readingPlan.ts`); `POST/PATCH .../notes` generates/approves `BookStudyNotes` and queues `book_publish_jobs`.
-5. **Scheduled/Manual Delivery:** `runScheduledDeliveryCycle` (`scheduler/service.ts`) or `POST .../publish` verifies complete pages via `sourceCoverage.ts`, generates 7-part Post-Reading Analysis (`learningContent.ts`), builds `dayN.md` (verbatim pages + analysis, zero quiz answers), uploads via Telegram `sendDocument` as `[PascalCaseBookTitle][Day].md` (`telegram.ts`), and sends `<origin>/quiz?assignmentId=<id>` in a follow-up `sendMessage`. `telegram_deliveries` `UNIQUE(user_id, assignment_id)` prevents duplicates.
+4. **Plan & Notes:** `POST /api/books/[id]/assignments` splits uncompleted pages into daily ranges (`readingPlan.ts`); `POST/PATCH .../notes` generates/approves `BookStudyNotes` and updates `book_assignments` delivery state.
+5. **Scheduled/Manual Delivery:** `runScheduledDeliveryCycle` (`scheduler/service.ts`) or `POST .../publish` atomically claims the assignment, verifies complete pages via `sourceCoverage.ts`, generates the Post-Reading Analysis, builds the lesson Markdown document, and sends it with the website quiz link to the configured Telegram channel. `book_assignments` stores the canonical state and message IDs; `telegram_delivery_logs` records each attempt.
 6. **Quiz:** User opens `/quiz?assignmentId=<id>` -> `GET /api/quiz` (answers stripped) -> answers MCQs/open-ended questions (`localStorage` backed) -> `POST /api/quiz` grades and unlocks `#separate-answer-key`.
 
 ### 9.4 Text Selection -> Sam's AI Composer -> Reply & Planner Mutations
@@ -455,9 +451,9 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
 4. **Persistence & UI Update:** `AIChatPanel.tsx` renders sanitized Markdown (`FormattedMessage.tsx`), persists conversation history via `/api/ai/history` (`localDb.ts`) + Dexie (`aiConversations`, `aiMessages`), and executes parsed `ACTIONS:` in Dexie (`executeLocalAction`) + `syncEngine.notifyLocalMutation()`.
 
 ### 9.5 Background Delivery & Morning/Evening Brief Cycle
-1. **Trigger:** `node-cron` (`* * * * *` via `src/instrumentation.ts`) OR external Render/GitHub Actions wake -> `POST /api/cron/books` (`BOOKS_CRON_SECRET` Bearer auth).
-2. **Orchestration (`runScheduledDeliveryCycle` in `src/lib/server/scheduler/service.ts`):** Acquires `isCycleRunning` mutex -> recovers stale (>10m) processing jobs -> atomically claims due `book_publish_jobs` (`bookScheduler.ts`) -> runs 1 unit of `prepareAutomaticBookPublishing` -> claims due `scheduled_messages` -> runs `processDueBriefs` (`briefs.ts` + `telegramTaskAlerts.ts` with Ethiopian clock & daily book load context).
-3. **Delivery & Idempotency:** Uploads `dayN.md` & sends quiz/brief HTML messages via Telegram Bot API (`telegram.ts`), persisting state in `telegram_deliveries` / `telegram_brief_deliveries` (`uncertain` network failures block unsafe duplicate retries).
+1. **Trigger:** `node-cron` (every 30 seconds via `src/instrumentation.ts`) plus the Render Cron helper's authenticated `POST /api/internal/cron/tick` trigger.
+2. **Orchestration (`runScheduledDeliveryCycle` in `src/lib/server/scheduler/service.ts`):** Acquires the in-process guard and PostgreSQL advisory lock with a refreshed lease, recovers stale states, queries due assignments, atomically claims only eligible lessons, processes existing scheduled messages and briefs, and advances the course after the full study day succeeds.
+3. **Delivery & Idempotency:** The centralized Telegram client sends lesson documents and text. `book_assignments` stores delivery state and message IDs; `telegram_delivery_logs` records outcomes. Ambiguous send failures remain uncertain and are never automatically resent.
 
 ### 9.6 Auth Gate, Idle Lock & Telegram Mini App Launch
 1. **Web Unlock (`MasterLockScreen.tsx` -> `POST /api/login` -> `src/lib/server/auth.ts`):** Password verified against `APP_PASSWORD` (5-attempt / 15-min rate limit) -> returns 100-year HMAC token stored in `localStorage['np_session_token']` + `np_session` HttpOnly cookie; `page.tsx` enforces `sessionStorage['np_active_tab_session']` and a 1-hour idle timeout (`POST /api/logout`).
@@ -508,7 +504,7 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
 | `FREELLM_API_BASE_URL` / `FREE_LLM_API_URL` (+ aliases), `FREELLM_API_KEY` / `FREE_LLM_API_KEY_1..16`, `FREE_LLM_MODEL` | `src/lib/server/freellm/gateway.ts` | Legacy FreeLLM Render gateway base URL, key rotation pool, and default model (`auto`) |
 | `TTS_PROVIDER`, `ELEVENLABS_API_KEY` / `_KEYS` / `_1..N`, `ELEVENLABS_VOICE_ID` / `_IDS` / `_1..N`, `ELEVENLABS_MODEL_ID`, `OPENAI_API_KEY`, `OPENAI_TTS_MODEL`, `PIPER_TTS_URL`, `PIPER_VOICE` | `src/lib/server/voice/*` | Speech synthesis provider priority, key pools, voice selection, and endpoints |
 | `YOUTUBE_API_KEY`, `PODCAST_INDEX_API_KEY`, `PODCAST_INDEX_API_SECRET`, `ZENQUOTES_API_KEY`, `WIKIPEDIA_USER_AGENT` | `src/lib/server/sources/*`, `api/books/external-sources` | External book enrichment API credentials and Wikimedia compliant User-Agent |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_MINI_APP_URL`, `TELEGRAM_MINI_APP_ALLOWED_USER_IDS`, `BOOKS_CRON_SECRET`, `BRIEFS_CRON_SECRET` | `telegram.ts`, `telegramWebAppAuth.ts`, `instrumentation.ts`, `api/telegram/webhook`, `api/cron/{books,briefs}`, `server.js`, `trigger-scheduled-delivery.mjs` | Telegram Bot credentials, webhook secret, HTTPS Mini App override, numeric user ID allowlist, and cron Bearer secrets |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_MINI_APP_URL`, `TELEGRAM_MINI_APP_ALLOWED_USER_IDS`, `CRON_SECRET` | `telegram.ts`, `telegramWebAppAuth.ts`, `instrumentation.ts`, `api/telegram/webhook`, `api/internal/cron/tick`, `server.js`, `trigger-scheduled-delivery.mjs` | Telegram bot/channel credentials, webhook secret, HTTPS Mini App override, numeric user ID allowlist, and cron Bearer secret |
 | `VITEST`, `RUN_PDF_OCR_INTEGRATION` | Test guards across `freellm/gateway.ts`, `bookQuiz.ts`, `learningContent.ts`, `readingPlan.ts`, `enrichment.ts`, `telegram.ts`, `pdfExtraction.test.ts` | Suppresses external API/disk/DB side effects during automated Vitest runs |
 
 ---
@@ -516,10 +512,10 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
 ## 13. Known Issues & Technical Debt
 
 ### A. Security & Auth Weaknesses (Verified)
-1. **Endpoint auth review:** The previously listed voice, FreeLLM, and briefs-cron endpoints now require a valid session or cron secret. `/api/cron/books` is POST-only and requires `BOOKS_CRON_SECRET`; its former unauthenticated GET status endpoint has been removed. Keep auth checks in place when adding new handlers.
+1. **Endpoint auth review:** Protected endpoints require a valid session or cron secret. The only external scheduler route is `POST /api/internal/cron/tick`, protected by `CRON_SECRET` using Bearer or `X-Cron-Secret` authentication.
 2. **Hardcoded Fallback Credentials in Source Code (Do not rely on defaults in prod):**
    - `src/lib/server/freellm/gateway.ts` exports a hardcoded fallback `DEFAULT_FREELLM_API_KEY`.
-   - `src/lib/server/telegram.ts` defines fallback `DEFAULT_TELEGRAM_BOT_TOKEN` & `DEFAULT_TELEGRAM_CHAT_ID` outside Vitest whenever env/DB settings are empty.
+   - Telegram publishing requires `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHANNEL_ID`; there are no hardcoded fallback credentials.
 3. **Session bearer exposure:** Cross-origin clients need a bearer token in tab-scoped `sessionStorage`; this limits persistence across browser restarts and tabs but remains readable to same-origin JavaScript. Continue to treat XSS prevention as a security requirement.
 
 ### B. Data, Sync & Concurrency Bugs
@@ -541,21 +537,21 @@ Screens communicate cross-component updates using dual-namespaced events (`samss
     - `voiceAssistantService.ts` does not handle `tasks.generate_plan`, `books.reschedule`, or `briefs.reschedule` from `voiceIntentParser.ts`, hardcodes `8 * 60` for `tasks.budget`, and targets only `books[0]` for book voice actions.
 
 ### D. Unused / Duplicate Code, Config & Documentation Drift
-15. **Dead / Unmounted Components & Routes:** `TodayScreen.tsx`, `TodoScreen.tsx`, `ProgressScreen.tsx`, `FreeLLMAssistant.tsx` (5,090 lines, duplicates `FreeLLM/types.ts` & `utils.ts` inline), `TelegramQuickSend.tsx`, `/api/ai/freellm/{speech,generate-image,generate-video}`, and `bookQuiz.ts` Telegram poll handlers / `processTelegramUpdates` stub. `freellm/catalog.ts` exists in both `src/lib/freellm/` and `src/lib/server/freellm/` (re-export), with duplicate `gemini-3.5-flash` entries. `cleanMarkdownForSpeech` is duplicated 3x.
-16. **Env & Origin Drift:** `render.yaml`, `books-cron.yml`, `trigger-scheduled-delivery.mjs`, and `telegram.ts` read **`MOON_APP_URL`**, whereas `.env.example` and `DEPLOY.md` document unused **`NIGHTPLANNER_URL`**. Under split Vercel (`CLIENT_URL`) + Render deployment without `MOON_APP_URL`/`APP_URL`/`TELEGRAM_MINI_APP_URL`, `getAppOrigin()` can register Telegram webhooks against Vercel instead of Render.
+15. **Dead / Unmounted Components & Routes:** `TodayScreen.tsx`, `TodoScreen.tsx`, `ProgressScreen.tsx`, `FreeLLMAssistant.tsx` (5,090 lines, duplicates `FreeLLM/types.ts` & `utils.ts` inline), `TelegramQuickSend.tsx`, `/api/ai/freellm/{speech,generate-image,generate-video}`, and website-only `bookQuiz.ts`. `freellm/catalog.ts` exists in both `src/lib/freellm/` and `src/lib/server/freellm/` (re-export), with duplicate `gemini-3.5-flash` entries. `cleanMarkdownForSpeech` is duplicated 3x.
+16. **Env & Origin Drift:** `render.yaml`, `books-cron.yml`, `trigger-scheduled-delivery.mjs`, and `telegram.ts` read **`MOON_APP_URL`**. Under split Vercel (`CLIENT_URL`) + Render deployment without `MOON_APP_URL`/`APP_URL`/`TELEGRAM_MINI_APP_URL`, `getAppOrigin()` can register Telegram webhooks against Vercel instead of Render.
 17. **Duplicate Health Routes & Font/SW Asset Drift:** `src/app/health/route.ts` and `src/app/api/health/route.ts` are duplicates (with `server.js` shadowing `/health`). `public/sw.js` attempts to precache missing `/fonts/BloodyHell.woff2`, while `globals.css` references `SpaceGrotesk` font faces and `SettingsScreen.tsx` labels themes `"Obsidian Dark Glass"` / `"High-Contrast White Glass"` even though `backdrop-filter: none` is active. `scripts/build-icons.js` requires missing `sharp`.
 18. **Doc Drift in Older `.md` Files:** `ARCHITECTURE.md` falsely lists non-existent Dexie `notes`/`diaryEntries` stores, claims 15s sync debounce (actually 120s), says diary is encrypted, and omits routes/stores; `MOBILE_MIGRATION_PLAN.md` says 10 tabs and `PlanScreen` unwired (actually 11 tabs); `README.md` describes legacy `ProgressScreen` analytics and mislinks `.github/workflows/book-delivery-cron.yml` (actual: `books-cron.yml`).
 19. **Leaked Test Artifacts & Broken/Unlinted Checks:**
     - `scheduler.test.ts`, `bookAnalytics.test.ts`, and `quizApi.test.ts` write test PDFs/JSON/tombstones into workspace `.data/books/` and `.data/books.json` without isolating `BOOK_DATA_DIR` to `os.tmpdir()` (22 leaked 4-byte test PDFs + 25 test records observed).
     - `src/app/api/telegram/webhook/route.test.ts:59` still asserts legacy `'Chat with Moon here'` while `webhook/route.ts:31` sends `'Chat with Sam’s AI here'`. `offlineSyncAudit.test.ts:176` mocks `'lastSyncedAt'` instead of `'lastSyncedTime'`.
     - `.github/workflows/ci.yml` omits `npm run lint`; ~195 pre-existing ESLint issues exist across Book modules (`BookPlannerScreen.tsx`, `BookReviewModal.tsx`, `BookAnalyticsModal.tsx`, `pdfExtraction.ts`, `bookQuiz.ts`, etc.).
-    - Note on `cacheComponents: true`: `/api/cron/books` & `/api/cron/briefs` call `initScheduler()` in `GET` handlers (which reads `Date.now()`), warranting care during `next build` route evaluation.
+    - The former `/api/cron/books` and `/api/cron/briefs` routes have been removed; use the authenticated internal tick endpoint for the Render Cron trigger.
 
 ---
 
 ## Version & Verification Status
 
-- **Last Documentation Update:** `2026-11-29`
+- **Last Documentation Update:** `2026-12-06`
 - **Documented System Areas:** Full Next.js `16.4.0` App Router web application (`src/app`, `src/components`, `src/lib`, `src/types`), custom `server.js` + Socket.IO + Web-Only Client Guard, `src/proxy.ts`, `src/instrumentation.ts`, all `/api/**` route handlers plus `src/app/health/route.ts`, Neon Postgres + local JSON `.data/` persistence + Dexie `NightPlannerDB` v1–v4, AI/Voice/FreeLLM providers, Books Markdown extraction (`extract_order_pdf.py`)/Quiz/External Sources, Telegram Bot/Mini App/Cron schedulers, PWA assets, and Render/GitHub Actions CI configs. (Removed `mobile_app/` Flutter client and mobile access.)
 - **Areas Not Fully Verified at Runtime in This Documentation Session:**
   - `.env` secret values were intentionally never read (security policy).

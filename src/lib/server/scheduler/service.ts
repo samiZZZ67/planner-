@@ -1,15 +1,45 @@
-import { claimDueBookPublishJobs, countFailedBookPublishJobs, countStaleBookPublishJobs, listBookPublishJobs, updateBookPublishJob, upsertBookPublishJob } from '../bookScheduler';
+import { randomUUID } from 'crypto';
 import { listBookAssignments, updateBookAssignment } from '../bookAssignments';
 import { getBook, listBookPages, updateBook } from '../books';
-import { countUncertainTelegramDeliveries, envConfig, publishApprovedAssignment, publishLoadPlanPagesToTelegram, sendTelegramTextToChannel } from '../telegram';
-import { getBookQuizSettings, startQuizSessionForAssignment, processTelegramUpdates } from '../books/bookQuiz';
+import { generateAssignmentStudyNotes } from '../studyNotes';
+import {
+  deliverLessonToChannel,
+  redactBotToken,
+  sendTelegramTextToChannel,
+  TelegramClientError,
+} from '../telegram';
+import {
+  acquireSchedulerDistributedLock,
+  claimLessonForGenerating,
+  claimLessonForSending,
+  computeScheduledDeliveryTimestamp,
+  deriveCanonicalDeliveryState,
+  getDeliveryQueueDiagnostics,
+  markLessonDelivered,
+  markLessonFailed,
+  markLessonReady,
+  queryDueLessons,
+  recordDeliveryLog,
+  recoverStaleLessons,
+  renewSchedulerDistributedLock,
+  releaseSchedulerDistributedLock,
+  type DeliveryTriggerType,
+} from '../telegram/deliveryQueue';
 import { prepareAutomaticBookPublishing } from '../autoBookPublishing';
-import { claimDueScheduledMessages, countFailedScheduledMessages, updateScheduledMessage } from './scheduledMessages';
+import {
+  claimDueScheduledMessages,
+  countFailedScheduledMessages,
+  updateScheduledMessage,
+} from './scheduledMessages';
 import { countFailedBriefDeliveries, processDueBriefs } from './briefs';
-import type { SchedulerExecutionResult } from './types';
-import type { BookAssignmentRecord } from '../../books/types';
+import type { SchedulerExecutionResult, SchedulerTriggerType } from './types';
+import type { BookAssignmentRecord, BookRecord } from '../../books/types';
 
 let isCycleRunning = false;
+
+function toDeliveryTrigger(trigger: SchedulerTriggerType): DeliveryTriggerType {
+  return trigger === 'manual' ? 'manual_send' : trigger;
+}
 
 export function isSchedulerCycleRunning(): boolean {
   return isCycleRunning;
@@ -19,260 +49,469 @@ export function _resetSchedulerCycleForTest(): void {
   isCycleRunning = false;
 }
 
+function createEmptyResult(now: number, triggerType: SchedulerTriggerType): SchedulerExecutionResult {
+  return {
+    timestamp: now,
+    isoTime: new Date(now).toISOString(),
+    triggerType,
+    errors: [],
+    unresolved: { bookJobs: 0, scheduledMessages: 0, briefs: 0, telegramDeliveries: 0 },
+    coursesAdvanced: 0,
+    bookJobs: { claimed: 0, completed: 0, retried: 0, failed: 0, alreadyCompleted: 0 },
+    scheduledMessages: { claimed: 0, completed: 0, retried: 0, failed: 0 },
+    durationMs: 0,
+  };
+}
+
 /**
- * Authoritative single execution cycle that queries and delivers all due
- * book reading sections, scheduled plans, and custom Telegram messages.
+ * Advances the course reading pointer ONLY once every active lesson belonging to
+ * the delivered study day (`dayNumber`) has been delivered.
  */
-export async function runScheduledDeliveryCycle(now: number = Date.now()): Promise<SchedulerExecutionResult> {
-  if (isCycleRunning) {
-    console.log(`[Scheduler] ⚠️ Execution cycle already running at ${new Date(now).toISOString()}; skipping tick.`);
+async function advanceCourseScheduleIfDayComplete(
+  book: BookRecord,
+  deliveredAssignment: BookAssignmentRecord,
+  assignments: BookAssignmentRecord[],
+): Promise<{ book: BookRecord; advanced: boolean }> {
+  const activeDayLessons = assignments.filter(
+    item => item.dayNumber === deliveredAssignment.dayNumber && item.status !== 'superseded',
+  );
+  const allDayLessonsDelivered = activeDayLessons.every(
+    item =>
+      item.id === deliveredAssignment.id ||
+      item.status === 'completed' ||
+      deriveCanonicalDeliveryState(item) === 'delivered',
+  );
+
+  if (!allDayLessonsDelivered) {
+    return { book, advanced: false };
+  }
+
+  const maxDayEndPage = Math.max(
+    deliveredAssignment.endPdfPage,
+    ...activeDayLessons.map(item => item.endPdfPage),
+  );
+  const nextCurrentPage = Math.min(book.endPage + 1, Math.max(book.currentPage, maxDayEndPage + 1));
+  const nextStatus = nextCurrentPage > book.endPage ? 'ready' : book.status;
+
+  if (nextCurrentPage === book.currentPage && nextStatus === book.status) {
+    return { book, advanced: false };
+  }
+
+  const updatedBook = await updateBook({
+    ...book,
+    currentPage: nextCurrentPage,
+    status: nextStatus,
+    updatedAt: Date.now(),
+  });
+  return { book: updatedBook, advanced: true };
+}
+
+/**
+ * Prepares a `pending` due lesson (or a lesson missing `hasContent`/`studyNotes`) into `ready` state.
+ * Returns updated assignment record if ready, or `null` if it could not be prepared right now.
+ */
+async function prepareDuePendingLesson(
+  book: BookRecord,
+  lesson: BookAssignmentRecord,
+  now: number,
+  triggerType: SchedulerTriggerType,
+): Promise<{ assignment: BookAssignmentRecord | null; failedPermanent: boolean; failedRetryable: boolean }> {
+  const startMs = Date.now();
+  const state = deriveCanonicalDeliveryState(lesson);
+  const needsContent = !lesson.hasContent || (!lesson.studyNotes && lesson.status === 'draft');
+
+  if (state !== 'pending' && !needsContent) {
+    return { assignment: lesson, failedPermanent: false, failedRetryable: false };
+  }
+
+  if (state === 'pending') {
+    const claimedGen = await claimLessonForGenerating(lesson.id, Date.now());
+    if (!claimedGen) {
+      return { assignment: null, failedPermanent: false, failedRetryable: false };
+    }
+  }
+
+  const scheduledAt = lesson.scheduledDeliveryAt ?? computeScheduledDeliveryTimestamp(lesson, book);
+  const pages = await listBookPages(lesson.userId, lesson.id ? lesson.bookId : book.id, lesson.startPdfPage, lesson.endPdfPage);
+
+  if (!pages.length) {
+    if (book.extractionStatus !== 'completed') {
+      // Extraction hasn't completed yet; return cleanly to `pending` so preparation handles it without false errors.
+      await updateBookAssignment({
+        ...lesson,
+        deliveryState: 'pending',
+        deliveryStatus: 'pending',
+        scheduledDeliveryAt: scheduledAt,
+        updatedAt: Date.now(),
+      }).catch(() => undefined);
+      return { assignment: null, failedPermanent: false, failedRetryable: false };
+    }
+
+    const msg = `No extracted PDF page text found for assignment pages ${lesson.startPdfPage}-${lesson.endPdfPage}.`;
+    const failRes = await markLessonFailed(
+      lesson.id,
+      { errorMessage: msg, isPermanent: true, isUncertain: false },
+      Date.now(),
+    );
+    await recordDeliveryLog({
+      userId: lesson.userId,
+      courseId: book.id,
+      lessonId: lesson.id,
+      triggerType: toDeliveryTrigger(triggerType),
+      attemptNumber: failRes.attemptNumber,
+      deliveryResult: 'failed',
+      telegramMessageIds: [],
+      errorCode: 'MISSING_CONTENT',
+      errorDetails: msg,
+      isPermanentError: true,
+      retryAfterSeconds: null,
+      durationMs: Date.now() - startMs,
+    });
+    return { assignment: null, failedPermanent: true, failedRetryable: false };
+  }
+
+  try {
+    let studyNotes = lesson.studyNotes;
+    if (!studyNotes) {
+      const generated = await generateAssignmentStudyNotes({ book, assignment: lesson, pages });
+      studyNotes = generated.studyNotes;
+    }
+
+    await markLessonReady(lesson.id, scheduledAt, Date.now(), {
+      studyNotes,
+      status: lesson.status === 'draft' ? 'approved' : lesson.status,
+      hasContent: true,
+      scheduledDeliveryAt: scheduledAt,
+    });
+
+    const refreshed = (await listBookAssignments(lesson.userId, book.id)).find(item => item.id === lesson.id) || {
+      ...lesson,
+      studyNotes,
+      status: lesson.status === 'draft' ? 'approved' : lesson.status,
+      deliveryState: 'ready' as const,
+      deliveryStatus: 'scheduled' as const,
+      hasContent: true,
+      scheduledDeliveryAt: scheduledAt,
+    };
+    return { assignment: refreshed, failedPermanent: false, failedRetryable: false };
+  } catch (genErr: unknown) {
+    const errMsg = redactBotToken(genErr instanceof Error ? genErr.message : 'Study note generation failed.');
+    const failRes = await markLessonFailed(
+      lesson.id,
+      { errorMessage: errMsg, isPermanent: false, isUncertain: false },
+      Date.now(),
+    );
+    await recordDeliveryLog({
+      userId: lesson.userId,
+      courseId: book.id,
+      lessonId: lesson.id,
+      triggerType: toDeliveryTrigger(triggerType),
+      attemptNumber: failRes.attemptNumber,
+      deliveryResult: failRes.scheduledRetryAt ? 'retry_scheduled' : 'failed',
+      telegramMessageIds: [],
+      errorCode: 'CONTENT_GENERATION_FAILED',
+      errorDetails: errMsg,
+      isPermanentError: false,
+      retryAfterSeconds: null,
+      durationMs: Date.now() - startMs,
+    });
     return {
-      timestamp: now,
-      isoTime: new Date(now).toISOString(),
+      assignment: null,
+      failedPermanent: !failRes.scheduledRetryAt,
+      failedRetryable: Boolean(failRes.scheduledRetryAt),
+    };
+  }
+}
+
+/**
+ * Authoritative single execution cycle that recovers stale states, acquires the
+ * distributed PostgreSQL advisory lock, and delivers all due lessons, scheduled
+ * messages, and briefs to the configured single Telegram channel.
+ */
+export async function runScheduledDeliveryCycle(
+  now: number = Date.now(),
+  triggerType: SchedulerTriggerType = 'scheduler',
+): Promise<SchedulerExecutionResult> {
+  if (isCycleRunning) {
+    console.log(`[Scheduler] ⚠️ In-process execution guard active at ${new Date(now).toISOString()}; skipping ${triggerType} tick.`);
+    return {
+      ...createEmptyResult(now, triggerType),
       skipped: true,
-      errors: [],
-      unresolved: { bookJobs: 0, scheduledMessages: 0, briefs: 0, telegramDeliveries: 0 },
-      bookJobs: { claimed: 0, completed: 0, retried: 0, failed: 0, alreadyCompleted: 0 },
-      scheduledMessages: { claimed: 0, completed: 0, retried: 0, failed: 0 },
-      durationMs: 0,
+      lockSkipped: true,
+      lockReason: 'in_process_guard',
     };
   }
 
   isCycleRunning = true;
   const startTime = Date.now();
-  console.log(`[Scheduler] 🕒 Running scheduled check at ${new Date(now).toISOString()}...`);
-
-  const result: SchedulerExecutionResult = {
-    timestamp: now,
-    isoTime: new Date(now).toISOString(),
-    errors: [],
-    unresolved: { bookJobs: 0, scheduledMessages: 0, briefs: 0, telegramDeliveries: 0 },
-    bookJobs: { claimed: 0, completed: 0, retried: 0, failed: 0, alreadyCompleted: 0 },
-    scheduledMessages: { claimed: 0, completed: 0, retried: 0, failed: 0 },
-    durationMs: 0,
-  };
+  const lockOwnerId = `pid-${process.pid}-${randomUUID().slice(0, 8)}`;
+  const result = createEmptyResult(now, triggerType);
+  let distributedLockAcquired = false;
+  let cycleFatalError: string | null = null;
+  let leaseHeartbeat: ReturnType<typeof setInterval> | null = null;
 
   try {
-    // Process already-approved due jobs before any potentially slow PDF or AI preparation.
-    // Newly prepared assignments are picked up by the next scheduler tick.
-    // ── 1. Process Due Book Publishing Jobs ───────────────────────────
-    let dueBookJobs: Awaited<ReturnType<typeof claimDueBookPublishJobs>> = [];
+    const lockRes = await acquireSchedulerDistributedLock(lockOwnerId, now);
+    if (!lockRes.acquired) {
+      console.log(`[Scheduler] 🔒 Distributed Postgres advisory lock held (${lockRes.reason}); skipping ${triggerType} tick.`);
+      return {
+        ...createEmptyResult(now, triggerType),
+        skipped: true,
+        lockSkipped: true,
+        lockReason: lockRes.reason || 'distributed_lock_held',
+        durationMs: Date.now() - startTime,
+      };
+    }
+    distributedLockAcquired = true;
+
+    // Keep the database lease alive while this cycle runs. The advisory lock
+    // serializes lease acquisition; the heartbeat prevents a long send or AI
+    // preparation step from letting another process take over mid-cycle.
+    leaseHeartbeat = setInterval(() => {
+      void renewSchedulerDistributedLock(lockOwnerId, Date.now()).then(renewed => {
+        if (!renewed) {
+          console.error('[SchedulerLock] Lost or could not refresh the distributed scheduler lease.');
+        }
+      });
+    }, 30_000);
+    leaseHeartbeat.unref?.();
+
+    console.log(`[Scheduler] 🕒 Running ${triggerType} cycle at ${new Date(now).toISOString()}...`);
+
+    // ── 1. Stale-State Recovery (> 5 min in `generating` or `sending`) ──
     try {
-      const staleBookJobCount = await countStaleBookPublishJobs(now);
-      if (staleBookJobCount > 0) {
-        result.errors.push(`${staleBookJobCount} interrupted book publishing job(s) require Telegram delivery review before retrying.`);
+      const recovery = await recoverStaleLessons(now);
+      result.recoveredStale = recovery;
+      if (recovery.recoveredGenerating > 0 || recovery.markedUncertainSending > 0) {
+        console.warn(
+          `[Scheduler] 🛠️ Recovered stale lessons: generating->pending=${recovery.recoveredGenerating}, sending->uncertain/failed=${recovery.markedUncertainSending}`,
+        );
       }
-      dueBookJobs = await claimDueBookPublishJobs(now);
-      result.bookJobs.claimed = dueBookJobs.length;
-      if (dueBookJobs.length > 0) {
-        console.log(`[Scheduler] 📚 Claimed ${dueBookJobs.length} due book publishing job(s)`);
-      }
-    } catch (claimErr: any) {
-      console.error('[Scheduler] ❌ Error claiming due book jobs:', claimErr.message);
-      result.errors.push(`Claiming due book jobs failed: ${claimErr instanceof Error ? claimErr.message : String(claimErr)}`);
+    } catch (recErr: unknown) {
+      const msg = recErr instanceof Error ? recErr.message : String(recErr);
+      console.error('[Scheduler] ❌ Stale lesson recovery error:', msg);
+      result.errors.push(`Stale recovery failed: ${msg}`);
     }
 
-    for (const job of dueBookJobs) {
-      let currentAssignment: BookAssignmentRecord | undefined;
-      try {
-        const book = await getBook(job.userId, job.bookId);
-        const assignments = book ? await listBookAssignments(job.userId, job.bookId) : [];
-        const assignment = assignments.find(item => item.id === job.assignmentId);
-        currentAssignment = assignment;
+    // ── 2. Query Indexed Due / Retryable Lessons ──────────────────────
+    let dueLessons: BookAssignmentRecord[] = [];
+    try {
+      const rawDue = await queryDueLessons(now, 25);
+      // Prepare due lessons that still need content before any Telegram send can
+      // occupy the worker on network I/O. Each preparation is independently claimed.
+      dueLessons = [...rawDue].sort((a, b) => {
+        const aNeedsPreparation = !a.hasContent || deriveCanonicalDeliveryState(a) === 'pending' ? 0 : 1;
+        const bNeedsPreparation = !b.hasContent || deriveCanonicalDeliveryState(b) === 'pending' ? 0 : 1;
+        return aNeedsPreparation - bNeedsPreparation;
+      });
+      if (dueLessons.length > 0) {
+        console.log(`[Scheduler] 📚 Found ${dueLessons.length} due or retryable lesson(s)`);
+      }
+    } catch (queryErr: unknown) {
+      const msg = queryErr instanceof Error ? queryErr.message : String(queryErr);
+      console.error('[Scheduler] ❌ Error querying due lessons:', msg);
+      result.errors.push(`Querying due lessons failed: ${msg}`);
+    }
 
-        if (!book || !assignment) {
-          throw new Error('Book or reading assignment record no longer exists.');
+    for (const lesson of dueLessons) {
+      let currentBook: BookRecord | null = null;
+      let currentAssignments: BookAssignmentRecord[] = [];
+
+      try {
+        currentBook = await getBook(lesson.userId, lesson.bookId);
+        currentAssignments = currentBook ? await listBookAssignments(lesson.userId, lesson.bookId) : [];
+        const latestLesson = currentAssignments.find(item => item.id === lesson.id) || lesson;
+
+        if (!currentBook) {
+          await updateBookAssignment({
+            ...latestLesson,
+            status: 'superseded',
+            deliveryStatus: 'cancelled',
+            nextRetryAt: null,
+            updatedAt: Date.now(),
+          }).catch(() => undefined);
+          continue;
         }
 
-        // Idempotency safeguard: if user already pressed "Send Now", do not send again!
-        if (assignment.status === 'completed') {
-          console.log(`[Scheduler] ⏭️ Assignment ${job.assignmentId} (Day ${assignment.dayNumber}) already completed; marking job completed.`);
-          await updateBookPublishJob({
-            ...job,
-            status: 'completed',
-            lastError: 'Assignment was already marked completed (sent via Send Now or previous delivery).',
-          });
+        // Idempotency safeguard: never resend already delivered lessons
+        if (latestLesson.status === 'completed' || deriveCanonicalDeliveryState(latestLesson) === 'delivered') {
+          await markLessonDelivered(latestLesson.id, latestLesson.telegramMessageIds || [], Date.now()).catch(() => undefined);
           result.bookJobs.alreadyCompleted++;
           continue;
         }
 
-        const pages = await listBookPages(job.userId, job.bookId, assignment.startPdfPage, assignment.endPdfPage);
+        // Skip uncertain deliveries from automatic resend
+        if (latestLesson.deliveryUncertain) {
+          console.warn(`[Scheduler] ⚠️ Skipping lesson ${latestLesson.id} (Day ${latestLesson.dayNumber}) marked delivery_uncertain.`);
+          result.bookJobs.failed++;
+          continue;
+        }
+
+        // Ensure content exists cleanly before claiming for delivery
+        const prepared = await prepareDuePendingLesson(currentBook, latestLesson, Date.now(), triggerType);
+        if (!prepared.assignment) {
+          if (prepared.failedRetryable) result.bookJobs.retried++;
+          else if (prepared.failedPermanent) result.bookJobs.failed++;
+          continue;
+        }
+
+        const claimed = await claimLessonForSending(prepared.assignment.id, Date.now());
+        if (!claimed) {
+          console.log(`[Scheduler] ⏭️ Lesson ${lesson.id} (Day ${lesson.dayNumber}) already claimed by another worker; skipping.`);
+          continue;
+        }
+
+        result.bookJobs.claimed++;
+        const pages = await listBookPages(claimed.userId, claimed.bookId, claimed.startPdfPage, claimed.endPdfPage);
         if (!pages.length) {
-          throw new Error(`No extracted PDF page text found for assignment pages ${assignment.startPdfPage}-${assignment.endPdfPage}.`);
-        }
-
-        const previous = assignments.find(item => item.dayNumber === assignment.dayNumber - 1);
-
-        console.log(`[Scheduler] 🚀 Dispatching Day ${assignment.dayNumber} of "${book.title}" to Telegram...`);
-        let telegramMessageIds: number[] = [];
-
-        if (assignment.status === 'approved' && assignment.studyNotes) {
-          try {
-            const delivery = await publishApprovedAssignment(job.userId, book, assignment, pages, previous);
-            telegramMessageIds = delivery.telegramMessageIds;
-          } catch (approveErr: any) {
-            console.warn(`[Scheduler] ⚠️ publishApprovedAssignment failed (${approveErr.message}); falling back to extracted load plan pages.`);
-            const fallback = await publishLoadPlanPagesToTelegram(job.userId, book, assignment, pages, previous);
-            telegramMessageIds = fallback.telegramMessageIds;
-          }
-        } else {
-          const loadPlanResult = await publishLoadPlanPagesToTelegram(job.userId, book, assignment, pages, previous);
-          telegramMessageIds = loadPlanResult.telegramMessageIds;
-        }
-
-        // Quizzes remain strictly on the website (/quiz) — never dispatched to Telegram
-        const isEntirelyBlank = pages.every(p => !p.text?.trim() || p.method === 'empty');
-
-        // Mark assignment completed and update deliveryStatus
-        await updateBookAssignment({
-          ...assignment,
-          status: 'completed',
-          deliveryStatus: 'sent',
-          deliveredAt: Date.now(),
-          lastDeliveryError: undefined,
-          updatedAt: Date.now(),
-        });
-
-        // Automatically advance book.currentPage
-        let nextCurrentPage = Math.min(book.endPage + 1, Math.max(book.currentPage, assignment.endPdfPage + 1));
-        let updatedBook = await updateBook({
-          ...book,
-          currentPage: nextCurrentPage,
-          status: nextCurrentPage > book.endPage ? 'ready' : book.status,
-        });
-
-        await updateBookPublishJob({
-          ...job,
-          status: 'completed',
-          lastError: `Telegram message IDs: ${telegramMessageIds.join(', ')}`,
-        });
-
-        console.log(`[Scheduler] ✅ Successfully published Day ${assignment.dayNumber} of "${book.title}"! Telegram IDs: [${telegramMessageIds.join(', ')}]`);
-        result.bookJobs.completed++;
-
-        // If the section was completely blank/illustration pages, automatically advance to and publish the next section!
-        if (isEntirelyBlank) {
-          const nextAssignment = assignments.find(item => item.dayNumber === assignment.dayNumber + 1);
-          if (nextAssignment && nextAssignment.status !== 'completed') {
-            const nextPages = await listBookPages(job.userId, job.bookId, nextAssignment.startPdfPage, nextAssignment.endPdfPage);
-            if (nextPages.length > 0) {
-              try {
-                console.log(`[Scheduler] ⏩ Auto-advancing from blank section Day ${assignment.dayNumber} to Day ${nextAssignment.dayNumber}...`);
-                let nextTelegramIds: number[] = [];
-                if (nextAssignment.status === 'approved' && nextAssignment.studyNotes) {
-                  try {
-                    const nextDel = await publishApprovedAssignment(job.userId, updatedBook, nextAssignment, nextPages, assignment);
-                    nextTelegramIds = nextDel.telegramMessageIds;
-                  } catch {
-                    const nextFallback = await publishLoadPlanPagesToTelegram(job.userId, updatedBook, nextAssignment, nextPages, assignment);
-                    nextTelegramIds = nextFallback.telegramMessageIds;
-                  }
-                } else {
-                  const nextFallback = await publishLoadPlanPagesToTelegram(job.userId, updatedBook, nextAssignment, nextPages, assignment);
-                  nextTelegramIds = nextFallback.telegramMessageIds;
-                }
-                await updateBookAssignment({
-                  ...nextAssignment,
-                  status: 'completed',
-                  deliveryStatus: 'sent',
-                  deliveredAt: Date.now(),
-                  lastDeliveryError: undefined,
-                  updatedAt: Date.now(),
-                });
-                nextCurrentPage = Math.min(updatedBook.endPage + 1, Math.max(updatedBook.currentPage, nextAssignment.endPdfPage + 1));
-                updatedBook = await updateBook({
-                  ...updatedBook,
-                  currentPage: nextCurrentPage,
-                  status: nextCurrentPage > updatedBook.endPage ? 'ready' : updatedBook.status,
-                });
-                const nextJob = (await listBookPublishJobs(job.userId)).find(item => item.assignmentId === nextAssignment.id);
-                if (nextJob) await updateBookPublishJob({ ...nextJob, status: 'completed', lastError: `Telegram IDs: ${nextTelegramIds.join(', ')}` });
-                result.bookJobs.completed++;
-              } catch (nextErr) {
-                console.warn('[Scheduler] Auto-advance next assignment dispatch warning:', nextErr);
-              }
-            }
-          }
-        }
-      } catch (jobErr: any) {
-        const errMsg = jobErr instanceof Error ? jobErr.message : 'Publishing failed';
-        console.error(`[Scheduler] ❌ Failed publishing assignment ${job.assignmentId}:`, errMsg);
-
-        const deliveryMeta = (jobErr as any)?.delivery as { safeToRetry?: boolean; retryAfterAt?: number | null } | undefined;
-        const canRetrySafely = Boolean(deliveryMeta?.safeToRetry) && job.attemptCount < 5;
-        if (currentAssignment) {
-          await updateBookAssignment({
-            ...currentAssignment,
-            deliveryStatus: canRetrySafely ? 'scheduled' : 'failed',
-            lastDeliveryError: errMsg,
-            updatedAt: Date.now(),
-          }).catch(() => undefined);
-        }
-
-        if (canRetrySafely) {
-          const retryDelayMs = Math.min(60 * 60 * 1000, 60 * 1000 * Math.pow(2, Math.max(0, job.attemptCount - 1)));
-          const retryAt = deliveryMeta?.retryAfterAt && deliveryMeta.retryAfterAt > Date.now()
-            ? deliveryMeta.retryAfterAt
-            : Date.now() + retryDelayMs;
-          await updateBookPublishJob({
-            ...job,
-            status: 'scheduled',
-            scheduledAt: retryAt,
-            lastError: `Temporary Telegram failure: ${errMsg}. Scheduled retry at ${new Date(retryAt).toISOString()}`,
-          });
-          console.log(`[Scheduler] 🔁 Rescheduled assignment ${job.assignmentId} for retry at ${new Date(retryAt).toISOString()}`);
-          result.bookJobs.retried++;
-        } else {
-          await updateBookPublishJob({
-            ...job,
-            status: 'failed',
-            lastError: errMsg,
+          const missingMsg = `No extracted PDF page text found for pages ${claimed.startPdfPage}-${claimed.endPdfPage}.`;
+          await markLessonFailed(claimed.id, { errorMessage: missingMsg, isPermanent: true, isUncertain: false }, Date.now());
+          await recordDeliveryLog({
+            userId: claimed.userId,
+            courseId: currentBook.id,
+            lessonId: claimed.id,
+            triggerType: toDeliveryTrigger(triggerType),
+            attemptNumber: (claimed.retryCount || 0) + 1,
+            deliveryResult: 'failed',
+            telegramMessageIds: [],
+            errorCode: 'MISSING_CONTENT',
+            errorDetails: missingMsg,
+            isPermanentError: true,
+            retryAfterSeconds: null,
+            durationMs: 0,
           });
           result.bookJobs.failed++;
+          continue;
+        }
 
-          // Ensure that failure of this day does not stall the entire pipeline:
-          // Automatically prepare and queue the next day's reading assignment if available
-          try {
-            const book = await getBook(job.userId, job.bookId);
-            if (book && book.autoPublish !== false) {
-              const allAssignments = await listBookAssignments(job.userId, job.bookId);
-              const nextAssignment = allAssignments.find(item => item.dayNumber === (currentAssignment?.dayNumber || 0) + 1);
-              if (nextAssignment && nextAssignment.status !== 'completed') {
-                if (nextAssignment.status === 'approved') {
-                  await upsertBookPublishJob(book, nextAssignment).catch(() => undefined);
-                } else if (nextAssignment.status === 'draft') {
-                  const nextPages = await listBookPages(job.userId, job.bookId, nextAssignment.startPdfPage, nextAssignment.endPdfPage);
-                  if (nextPages.length > 0) {
-                    const { generateAssignmentStudyNotes } = await import('../studyNotes');
-                    const gen = await generateAssignmentStudyNotes({ book, assignment: nextAssignment, pages: nextPages }).catch(() => null);
-                    if (gen?.studyNotes) {
-                      const approvedNext = await updateBookAssignment({ ...nextAssignment, studyNotes: gen.studyNotes, status: 'approved', updatedAt: Date.now() });
-                      await upsertBookPublishJob(book, approvedNext).catch(() => undefined);
-                      console.log(`[Scheduler] ⏩ Auto-scheduled Day ${approvedNext.dayNumber} for delivery on ${approvedNext.scheduledDate}.`);
-                    }
+        const previous = currentAssignments.find(item => item.dayNumber === claimed.dayNumber - 1);
+        console.log(`[Scheduler] 🚀 Delivering Day ${claimed.dayNumber} ("${currentBook.title}") [${triggerType}]...`);
+
+        const delivery = await deliverLessonToChannel({
+          userId: claimed.userId,
+          book: currentBook,
+          assignment: claimed,
+          pages,
+          previousAssignment: previous,
+          triggerType: toDeliveryTrigger(triggerType),
+          requireApproved: false,
+          alreadyClaimed: true,
+        });
+
+        console.log(
+          `[Scheduler] ✅ Delivered Day ${claimed.dayNumber} of "${currentBook.title}". Telegram IDs: [${delivery.telegramMessageIds.join(', ')}]`,
+        );
+        result.bookJobs.completed++;
+
+        // Re-read assignments so course day advancement checks accurate persisted statuses
+        const refreshedAssignments = await listBookAssignments(claimed.userId, currentBook.id);
+        const advResult = await advanceCourseScheduleIfDayComplete(currentBook, claimed, refreshedAssignments);
+        let updatedBook = advResult.book;
+        if (advResult.advanced) {
+          result.coursesAdvanced = (result.coursesAdvanced || 0) + 1;
+        }
+
+        // If every page in this section was blank/illustration, advance immediately to the next study day if ready
+        const isEntirelyBlank = pages.every(p => !p.text?.trim() || p.method === 'empty');
+        if (isEntirelyBlank) {
+          const nextAssignment = refreshedAssignments.find(
+            item =>
+              item.dayNumber === claimed.dayNumber + 1 &&
+              item.status !== 'completed' &&
+              item.status !== 'superseded' &&
+              !item.deliveryUncertain,
+          );
+          if (nextAssignment) {
+            const nextPrepared = await prepareDuePendingLesson(updatedBook, nextAssignment, Date.now(), triggerType);
+            const nextClaimed = nextPrepared.assignment
+              ? await claimLessonForSending(nextPrepared.assignment.id, Date.now())
+              : null;
+            if (nextClaimed) {
+              const nextPages = await listBookPages(nextClaimed.userId, updatedBook.id, nextClaimed.startPdfPage, nextClaimed.endPdfPage);
+              if (nextPages.length > 0) {
+                try {
+                  console.log(`[Scheduler] ⏩ Auto-advancing from blank Day ${claimed.dayNumber} to Day ${nextClaimed.dayNumber}...`);
+                  await deliverLessonToChannel({
+                    userId: nextClaimed.userId,
+                    book: updatedBook,
+                    assignment: nextClaimed,
+                    pages: nextPages,
+                    previousAssignment: claimed,
+                    triggerType: toDeliveryTrigger(triggerType),
+                    alreadyClaimed: true,
+                  });
+                  result.bookJobs.completed++;
+                  const afterNext = await listBookAssignments(nextClaimed.userId, updatedBook.id);
+                  const nextAdv = await advanceCourseScheduleIfDayComplete(updatedBook, nextClaimed, afterNext);
+                  updatedBook = nextAdv.book;
+                  if (nextAdv.advanced) {
+                    result.coursesAdvanced = (result.coursesAdvanced || 0) + 1;
                   }
+                } catch (nextErr: unknown) {
+                  const nextMsg = nextErr instanceof Error ? nextErr.message : String(nextErr);
+                  console.warn('[Scheduler] Auto-advance next assignment warning:', nextMsg);
                 }
               }
             }
-          } catch (queueNextErr) {
-            console.warn('[Scheduler] Non-fatal notice preparing next day assignment after failure:', queueNextErr);
           }
+        }
+      } catch (lessonErr: unknown) {
+        const errMsg = redactBotToken(lessonErr instanceof Error ? lessonErr.message : 'Publishing failed');
+        console.error(`[Scheduler] ❌ Delivery failure for lesson ${lesson.id}:`, errMsg);
+
+        // `deliverLessonToChannel` already called `markLessonFailed` + `recordDeliveryLog` when claimed.
+        // Inspect current persisted row to report whether a retry was scheduled or permanent failure occurred.
+        const updatedList = await listBookAssignments(lesson.userId, lesson.bookId).catch(() => []);
+        const persisted = updatedList.find(item => item.id === lesson.id);
+
+        if (persisted && deriveCanonicalDeliveryState(persisted) === 'sending') {
+          // Edge guard: if failure happened outside deliverLessonToChannel while state was `sending`, unlock cleanly
+          const isPermanent = lessonErr instanceof TelegramClientError && lessonErr.isPermanent;
+          const failRes = await markLessonFailed(
+            lesson.id,
+            { errorMessage: errMsg, isPermanent, isUncertain: false },
+            Date.now(),
+          );
+          await recordDeliveryLog({
+            userId: lesson.userId,
+            courseId: lesson.bookId,
+            lessonId: lesson.id,
+            triggerType: toDeliveryTrigger(triggerType),
+            attemptNumber: failRes.attemptNumber,
+            deliveryResult: failRes.scheduledRetryAt ? 'retry_scheduled' : 'failed',
+            telegramMessageIds: [],
+            errorCode: isPermanent ? 'PERMANENT_DELIVERY_ERROR' : 'TEMPORARY_DELIVERY_ERROR',
+            errorDetails: errMsg,
+            isPermanentError: isPermanent,
+            retryAfterSeconds: null,
+            durationMs: 0,
+          });
+          if (failRes.scheduledRetryAt) result.bookJobs.retried++;
+          else result.bookJobs.failed++;
+        } else if (persisted?.nextRetryAt && !persisted.deliveryUncertain) {
+          console.log(
+            `[Scheduler] 🔁 Retry #${(persisted.retryCount || 0) + 1} scheduled for lesson ${lesson.id} at ${new Date(persisted.nextRetryAt).toISOString()}`,
+          );
+          result.bookJobs.retried++;
+        } else {
+          result.bookJobs.failed++;
         }
       }
     }
 
-    // ── 2. Automatic Book Publishing Preparation ──────────────────────
+    // ── 3. Automatic Book Publishing Preparation ──────────────────────
     try {
       result.automaticPreparation = await prepareAutomaticBookPublishing(now);
       if (result.automaticPreparation?.status && result.automaticPreparation.status !== 'idle') {
         console.log('[Scheduler] 📖 Automatic book preparation result:', result.automaticPreparation);
       }
-    } catch (prepErr: any) {
-      console.error('[Scheduler] ⚠️ Error during automatic book preparation (non-fatal):', prepErr.message);
-      result.errors.push(`Automatic book preparation failed: ${prepErr instanceof Error ? prepErr.message : String(prepErr)}`);
+    } catch (prepErr: unknown) {
+      const msg = prepErr instanceof Error ? prepErr.message : String(prepErr);
+      console.error('[Scheduler] ⚠️ Automatic book preparation error (non-fatal):', msg);
+      result.errors.push(`Automatic book preparation failed: ${msg}`);
     }
 
-    // ── 3. Process Due Scheduled Messages ─────────────────────────────
+    // ── 4. Process Due Scheduled Messages ─────────────────────────────
     let dueMessages: Awaited<ReturnType<typeof claimDueScheduledMessages>> = [];
     try {
       dueMessages = await claimDueScheduledMessages(now);
@@ -280,14 +519,16 @@ export async function runScheduledDeliveryCycle(now: number = Date.now()): Promi
       if (dueMessages.length > 0) {
         console.log(`[Scheduler] ✉️ Claimed ${dueMessages.length} due scheduled message(s)`);
       }
-    } catch (claimMsgErr: any) {
-      console.error('[Scheduler] ❌ Error claiming due scheduled messages:', claimMsgErr.message);
-      result.errors.push(`Claiming scheduled messages failed: ${claimMsgErr instanceof Error ? claimMsgErr.message : String(claimMsgErr)}`);
+    } catch (claimMsgErr: unknown) {
+      const msg = claimMsgErr instanceof Error ? claimMsgErr.message : String(claimMsgErr);
+      console.error('[Scheduler] ❌ Error claiming due scheduled messages:', msg);
+      result.errors.push(`Claiming scheduled messages failed: ${msg}`);
     }
 
     for (const msg of dueMessages) {
+      const msgStart = Date.now();
       try {
-        console.log(`[Scheduler] 🚀 Dispatching scheduled message ${msg.id} (${msg.type}) to Telegram...`);
+        console.log(`[Scheduler] 🚀 Dispatching scheduled message ${msg.id} (${msg.type})...`);
 
         let payload = msg.content;
         if (msg.type === 'daily_plan') {
@@ -296,7 +537,12 @@ export async function runScheduledDeliveryCycle(now: number = Date.now()): Promi
           payload = `📊 *NightPlanner Weekly Report*\n\n${msg.content}`;
         }
 
-        const telegramRes = await sendTelegramTextToChannel(payload, msg.userId);
+        const telegramRes = await sendTelegramTextToChannel(payload, msg.userId, {
+          courseId: typeof msg.metadata?.bookId === 'string' ? msg.metadata.bookId : null,
+          lessonId: msg.id,
+          triggerType: toDeliveryTrigger(triggerType),
+          skipFailureLog: true,
+        });
 
         await updateScheduledMessage({
           ...msg,
@@ -305,25 +551,46 @@ export async function runScheduledDeliveryCycle(now: number = Date.now()): Promi
           lastError: '',
         });
 
-        console.log(`[Scheduler] ✅ Delivered scheduled message ${msg.id} to Telegram! Message ID: ${telegramRes.messageId}`);
+        console.log(`[Scheduler] ✅ Delivered scheduled message ${msg.id}. Message ID: ${telegramRes.messageId}`);
         result.scheduledMessages.completed++;
-      } catch (msgErr: any) {
-        const errMsg = msgErr instanceof Error ? msgErr.message : 'Message dispatch failed';
+      } catch (msgErr: unknown) {
+        const errMsg = redactBotToken(msgErr instanceof Error ? msgErr.message : 'Message dispatch failed');
         console.error(`[Scheduler] ❌ Failed to dispatch scheduled message ${msg.id}:`, errMsg);
-        const sendFailure = msgErr as Error & { uncertain?: boolean; transient?: boolean; retryAfter?: number; messageIds?: number[] };
-        const messageIds = sendFailure.messageIds?.length ? sendFailure.messageIds : msg.telegramMessageIds;
+        const sendFailure = msgErr as Error & {
+          uncertain?: boolean;
+          isUncertain?: boolean;
+          isPermanent?: boolean;
+          transient?: boolean;
+          retryAfter?: number;
+          retryAfterSeconds?: number | null;
+          messageIds?: number[];
+          partialMessageIds?: number[];
+        };
+        const messageIds =
+          sendFailure.partialMessageIds?.length
+            ? sendFailure.partialMessageIds
+            : sendFailure.messageIds?.length
+              ? sendFailure.messageIds
+              : msg.telegramMessageIds;
+        const isUncertain = Boolean(sendFailure.isUncertain || sendFailure.uncertain || (messageIds?.length || 0) > 0);
+        const isPermanent = Boolean(sendFailure.isPermanent);
 
-        if (sendFailure.uncertain || sendFailure.transient || (messageIds?.length || 0) > 0) {
+        if (isUncertain || isPermanent || msg.attemptCount >= msg.maxAttempts) {
           await updateScheduledMessage({
             ...msg,
             status: 'failed',
             telegramMessageIds: messageIds || [],
-            lastError: `Delivery status is uncertain; check Telegram before retrying. ${errMsg}`,
+            lastError: isUncertain
+              ? `Delivery status is uncertain; check Telegram before retrying. ${errMsg}`
+              : errMsg,
           });
           result.scheduledMessages.failed++;
-        } else if (msg.attemptCount < msg.maxAttempts) {
-          const retryDelayMs = Math.min(60 * 60 * 1000, 5 * 60 * 1000 * Math.pow(2, msg.attemptCount - 1));
-          const retryAt = Math.max(Date.now() + retryDelayMs, Date.now() + (sendFailure.retryAfter || 0) * 1000);
+        } else {
+          const retryDelayMs = Math.min(60 * 60 * 1000, 60 * 1000 * Math.pow(2, Math.max(0, msg.attemptCount - 1)));
+          const retryAfterSec = sendFailure.retryAfterSeconds ?? sendFailure.retryAfter ?? 0;
+          const retryAt = retryAfterSec > 0
+            ? Date.now() + (retryAfterSec + 2) * 1000
+            : Date.now() + retryDelayMs;
           await updateScheduledMessage({
             ...msg,
             status: 'scheduled',
@@ -332,66 +599,94 @@ export async function runScheduledDeliveryCycle(now: number = Date.now()): Promi
           });
           console.log(`[Scheduler] 🔁 Rescheduled message ${msg.id} for retry at ${new Date(retryAt).toISOString()}`);
           result.scheduledMessages.retried++;
-        } else {
-          await updateScheduledMessage({
-            ...msg,
-            status: 'failed',
-            lastError: errMsg,
-          });
-          result.scheduledMessages.failed++;
         }
+
+        await recordDeliveryLog({
+          userId: msg.userId,
+          courseId: typeof msg.metadata?.bookId === 'string' ? msg.metadata.bookId : null,
+          lessonId: msg.id,
+          triggerType: toDeliveryTrigger(triggerType),
+          attemptNumber: msg.attemptCount,
+          deliveryResult: isUncertain ? 'uncertain' : !isPermanent && msg.attemptCount < msg.maxAttempts ? 'retry_scheduled' : 'failed',
+          telegramMessageIds: messageIds || [],
+          errorCode: isUncertain ? 'UNCERTAIN_MESSAGE_DELIVERY' : isPermanent ? 'PERMANENT_MESSAGE_ERROR' : 'TEMPORARY_MESSAGE_ERROR',
+          errorDetails: errMsg,
+          isPermanentError: isPermanent,
+          retryAfterSeconds: sendFailure.retryAfterSeconds ?? sendFailure.retryAfter ?? null,
+          durationMs: Date.now() - msgStart,
+        }).catch(() => undefined);
       }
     }
 
-    // ── 4. Process Morning & Evening Telegram Briefs ─────────────────
+    // ── 5. Process Morning & Evening Telegram Briefs ─────────────────
     try {
       result.briefs = await processDueBriefs(now);
       if (result.briefs && (result.briefs.completed > 0 || result.briefs.retried > 0 || result.briefs.failed > 0)) {
         console.log(`[Scheduler] 🌅 Briefs processing result:`, result.briefs);
       }
-    } catch (briefsErr: any) {
-      console.error('[Scheduler] ❌ Error processing due briefs:', briefsErr.message);
-      result.errors.push(`Processing scheduled briefs failed: ${briefsErr instanceof Error ? briefsErr.message : String(briefsErr)}`);
+    } catch (briefsErr: unknown) {
+      const msg = briefsErr instanceof Error ? briefsErr.message : String(briefsErr);
+      console.error('[Scheduler] ❌ Error processing due briefs:', msg);
+      result.errors.push(`Processing scheduled briefs failed: ${msg}`);
     }
 
-    // ── 5. Process Background Telegram Updates (Polls & Callbacks) ────
+    // ── 6. Queue Diagnostics & Unresolved Counts ──────────────────────
     try {
-      const updateResult = await processTelegramUpdates();
-      if (updateResult.processedCount > 0) {
-        console.log(`[Scheduler] 📬 Processed ${updateResult.processedCount} Telegram update(s) in background.`);
-      }
-    } catch {
-      // Non-fatal if offline or in test
-    }
-
-    try {
-      const [failedBookJobs, failedScheduledMessages, failedBriefs, uncertainTelegramDeliveries] = await Promise.all([
-        countFailedBookPublishJobs(),
+      const [queueDiag, failedScheduledMessages, failedBriefs] = await Promise.all([
+        getDeliveryQueueDiagnostics(),
         countFailedScheduledMessages(),
         countFailedBriefDeliveries(),
-        countUncertainTelegramDeliveries(),
       ]);
       result.unresolved = {
-        bookJobs: failedBookJobs,
+        bookJobs: queueDiag.failedCount,
         scheduledMessages: failedScheduledMessages,
         briefs: failedBriefs,
-        telegramDeliveries: uncertainTelegramDeliveries,
+        telegramDeliveries: queueDiag.uncertainCount,
       };
-    } catch (statusErr: any) {
-      console.error('[Scheduler] ❌ Could not inspect unresolved delivery failures:', statusErr?.message || statusErr);
-      result.errors.push(`Could not inspect unresolved delivery failures: ${statusErr instanceof Error ? statusErr.message : String(statusErr)}`);
+    } catch (statusErr: unknown) {
+      const msg = statusErr instanceof Error ? statusErr.message : String(statusErr);
+      console.error('[Scheduler] ❌ Could not inspect unresolved delivery diagnostics:', msg);
+      result.errors.push(`Could not inspect unresolved delivery diagnostics: ${msg}`);
     }
+  } catch (outerErr: unknown) {
+    cycleFatalError = outerErr instanceof Error ? outerErr.message : String(outerErr);
+    result.errors.push(cycleFatalError);
   } finally {
     isCycleRunning = false;
+    if (leaseHeartbeat) clearInterval(leaseHeartbeat);
     result.durationMs = Date.now() - startTime;
-    if (result.bookJobs.claimed > 0 || result.scheduledMessages.claimed > 0 || (result.briefs && result.briefs.processed > 0)) {
-      console.log(`[Scheduler] 🏁 Completed cycle in ${result.durationMs}ms:`, {
+    if (distributedLockAcquired) {
+      await releaseSchedulerDistributedLock(lockOwnerId, {
+        tickAt: now,
+        durationMs: result.durationMs,
+        lastError: cycleFatalError || (result.errors.length ? result.errors[0] : null),
+        successful: result.errors.length === 0,
+      });
+    }
+    if (
+      dueLessonsLogged(result) ||
+      result.errors.length > 0 ||
+      (result.recoveredStale && (result.recoveredStale.recoveredGenerating > 0 || result.recoveredStale.markedUncertainSending > 0))
+    ) {
+      console.log(`[Scheduler] 🏁 Completed ${triggerType} cycle in ${result.durationMs}ms:`, {
         bookJobs: result.bookJobs,
+        coursesAdvanced: result.coursesAdvanced,
         scheduledMessages: result.scheduledMessages,
         briefs: result.briefs,
+        recoveredStale: result.recoveredStale,
+        errorCount: result.errors.length,
       });
     }
   }
 
   return result;
+}
+
+function dueLessonsLogged(res: SchedulerExecutionResult): boolean {
+  return (
+    res.bookJobs.claimed > 0 ||
+    res.bookJobs.alreadyCompleted > 0 ||
+    res.scheduledMessages.claimed > 0 ||
+    Boolean(res.briefs && res.briefs.processed > 0)
+  );
 }
