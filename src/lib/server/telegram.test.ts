@@ -248,6 +248,31 @@ describe('Telegram reading assignment formatting', () => {
     }
   });
 
+  it('uses the stable public frontend origin for quiz links while preserving the backend origin', async () => {
+    const { getAppOrigin, getQuizAppOrigin } = await import('./telegram');
+    const envNames = ['MOON_APP_URL', 'APP_URL', 'CLIENT_URL', 'NEXT_PUBLIC_APP_URL'] as const;
+    const previous = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
+
+    try {
+      process.env.MOON_APP_URL = 'https://nightplanner-api.onrender.com';
+      process.env.APP_URL = 'https://legacy-preview.vercel.app';
+      process.env.CLIENT_URL = 'https://planner-production.vercel.app,https://*.vercel.app';
+      delete process.env.NEXT_PUBLIC_APP_URL;
+
+      expect(getAppOrigin()).toBe('https://nightplanner-api.onrender.com');
+      expect(getQuizAppOrigin()).toBe('https://planner-production.vercel.app');
+
+      process.env.NEXT_PUBLIC_APP_URL = 'https://planner-stable.example.com';
+      expect(getQuizAppOrigin()).toBe('https://planner-stable.example.com');
+    } finally {
+      for (const name of envNames) {
+        const value = previous[name];
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   it('sends the website quiz link after the required original-first section sequence', () => {
     const text = formatReadingAssignment(book, approved, [page]).join('');
     const headings = [

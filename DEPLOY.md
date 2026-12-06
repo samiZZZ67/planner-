@@ -48,9 +48,10 @@ Add the following environment variables in your Render Web Service dashboard und
 | `DATABASE_URL` | **Yes** | `postgres://user:pass@ep-xyz-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require` | Neon Postgres pooled connection string with SSL. |
 | `APP_PASSWORD` | **Yes** | `MySecurePlanner2026!` | The master password to log into cloud sync and use AI planning. |
 | `SESSION_SECRET` | **Yes** | `7f8a9b2c3d4e5f6a1b2c3d4e5f6a7b8c` | Random string (32+ chars) for HMAC signing session tokens. |
-| `CLIENT_URL` | Required for a separated Vercel frontend | `https://your-planner.vercel.app,https://*.vercel.app` | Comma-separated allowed frontend origins for Render API CORS & Socket.IO (supports wildcard subdomains like `https://*.vercel.app` for preview deployments). |
+| `CLIENT_URL` | Required for a separated Vercel frontend | `https://planner-krep.vercel.app,https://*.vercel.app` | Comma-separated allowed frontend origins for Render API CORS & Socket.IO. The first exact origin is also used for generated quiz links; wildcard-only entries are not used for links. |
 | `NEXT_PUBLIC_API_URL` | Set on the Vercel frontend | `https://sams-space-backend.onrender.com` | Render backend origin used by the website and Telegram Mini App for all API calls, including login & Telegram authentication. Enter without quotes and redeploy Vercel after changing it. |
-| `APP_URL` | Optional | `https://your-planner.onrender.com` | Public app URL used when generating Telegram links. |
+| `APP_URL` | Optional | `https://your-planner.onrender.com` | Backend origin fallback for Telegram webhook configuration and all-in-one deployments. |
+| `NEXT_PUBLIC_APP_URL` | Recommended for split deployments | `https://planner-krep.vercel.app` | Stable public frontend origin used for quiz links. Set this on the Render backend or configure the exact Vercel origin first in `CLIENT_URL`. |
 | `FREE_LLM_API_URL` | Optional legacy integration | `https://free-llm-api-7fue.onrender.com/v1` | OpenAI-compatible gateway URL for remaining legacy FreeLLM routes. Main website chat and the Telegram Mini App use the Gemini/Groq provider chain. |
 | `FREE_LLM_API_KEY` | Optional legacy integration | (secret) | Gateway key for remaining legacy FreeLLM routes. It is not required for main website or Mini App chat. Keep it server-side; `RELAY_TOKEN` is not this key. |
 | `FREE_LLM_MODEL` | Optional legacy integration | `auto` | Default model for remaining legacy gateway routes. |
@@ -130,7 +131,8 @@ Deploy both the frontend UI and backend API together on Render as a single Web S
 ### Option B: Frontend on Vercel + Backend on Render
 If you prefer hosting the Next.js frontend on Vercel and the backend on Render:
 1. **On Render (Backend)**:
-   - Set `CLIENT_URL` = `https://your-planner.vercel.app`
+   - Set `CLIENT_URL` = `https://planner-krep.vercel.app`
+   - Set `NEXT_PUBLIC_APP_URL` = `https://planner-krep.vercel.app` so Telegram quiz links target the stable frontend deployment.
 2. **On Vercel (Frontend)**:
    - Set `NEXT_PUBLIC_API_URL` = `https://sams-space-backend.onrender.com`
    - Set `APP_PASSWORD` and `SESSION_SECRET` (matching Render).
@@ -171,7 +173,7 @@ git push origin main
    - `SESSION_SECRET`: *(A random 32+ character string)*
    - `GEMINI_API_KEY_1`: *(Your Google AI Studio API key)*
    - `GROQ_API_KEY_1`: *(Your Groq API key, e.g. `gsk_...`)*
-   - *(If using Vercel for frontend)*: `CLIENT_URL` = `https://your-planner.vercel.app`
+   - *(If using Vercel for frontend)*: `CLIENT_URL` = `https://planner-krep.vercel.app`
 7. Click **Create Web Service**.
 8. Wait 2–3 minutes for the build and deployment to finish. Render will display:
    `> Sam'Space server ready on http://0.0.0.0:10000`

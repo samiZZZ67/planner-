@@ -122,6 +122,27 @@ export function getAppOrigin(): string {
   return 'https://your-planner-app.vercel.app';
 }
 
+/** Resolve the stable browser origin used for links sent to readers. */
+export function getQuizAppOrigin(): string {
+  const candidates = [
+    process.env.NEXT_PUBLIC_APP_URL?.trim(),
+    ...(process.env.CLIENT_URL || '').split(',').map(value => value.trim()),
+  ].filter((value): value is string => typeof value === 'string' && value.length > 0 && value !== '*' && !value.includes('*'));
+
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate.startsWith('http') ? candidate : `https://${candidate}`);
+      if (url.protocol === 'https:' || url.protocol === 'http:') {
+        return `${url.protocol}//${url.host}`;
+      }
+    } catch {
+      // Ignore malformed or wildcard-only origins and try the next configured origin.
+    }
+  }
+
+  return getAppOrigin();
+}
+
 export function getTelegramMiniAppUrl(): string {
   const configuredUrl = process.env.TELEGRAM_MINI_APP_URL?.trim();
   const appUrl = configuredUrl || `${getAppOrigin()}/mini-app`;
@@ -769,7 +790,7 @@ export function createLearningDocumentMarkdownFile(
 }
 
 function formatTelegramQuizLink(assignment: BookAssignmentRecord): string {
-  const quizUrl = `${getAppOrigin()}/quiz?assignmentId=${encodeURIComponent(assignment.id)}`;
+  const quizUrl = `${getQuizAppOrigin()}/quiz?assignmentId=${encodeURIComponent(assignment.id)}`;
   return `Quiz for Day ${assignment.dayNumber}: ${quizUrl}`;
 }
 
@@ -846,7 +867,7 @@ function buildAssignmentTelegramContent(
     : enrichment?.quotes?.length
       ? enrichment.quotes.map(item => `<i>"${escapeTelegramHtml(item.quote)}"</i> - <b>${escapeTelegramHtml(item.author)}</b> (${escapeTelegramHtml(item.attribution)})${item.sourceUrl ? ` <a href="${escapeTelegramAttr(item.sourceUrl)}">Source</a>` : ''}`).join('\n')
       : 'No verified quotation was found in the extracted source for this unit.';
-  const quizUrl = `${getAppOrigin() || 'http://localhost:3000'}/quiz?assignmentId=${encodeURIComponent(assignment.id)}`;
+  const quizUrl = `${getQuizAppOrigin() || 'http://localhost:3000'}/quiz?assignmentId=${encodeURIComponent(assignment.id)}`;
   const content = [
     `<b>${escapeTelegramHtml(book.title)}${book.author ? ` - ${escapeTelegramHtml(book.author)}` : ''}</b>\n${requireApproved ? 'Approved reading assignment' : `Reading Load Plan \u00b7 Day ${assignment.dayNumber} (${assignment.scheduledDate})`}\n${requireApproved ? `PDF pages ${assignment.startPdfPage}\u2013${assignment.endPdfPage}` : `PDF Pages: ${assignment.startPdfPage}\u2013${assignment.endPdfPage}`}`,
     ...(includeOriginalText ? ['<b>1. Original Extracted Text</b>', ...original] : []),
